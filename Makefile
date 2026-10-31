@@ -62,7 +62,8 @@ KERNEL_OBJS = \
     $(BUILD_DIR)/gdt.o \
     $(BUILD_DIR)/pmm.o \
     $(BUILD_DIR)/vmm.o \
-    $(BUILD_DIR)/process.o
+    $(BUILD_DIR)/process.o \
+    $(BUILD_DIR)/pipe.o
 
 KERNEL_ELF  = $(BUILD_DIR)/ao-os.elf
 KERNEL_BIN  = $(BUILD_DIR)/ao-os.bin
@@ -217,6 +218,11 @@ $(BUILD_DIR)/vmm.o: $(KERNEL_DIR)/memory/vmm.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/process.o: $(KERNEL_DIR)/process/process.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+# ── IPC ────────────────────────────────────────────────────────────────────
+
+$(BUILD_DIR)/pipe.o: $(KERNEL_DIR)/ipc/pipe.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 # ── Link kernel binary ──────────────────────────────────────────────────────

@@ -53,7 +53,7 @@ static int valid_user_range(uint64_t vaddr, uint64_t size) {
     return 1;
 }
 
-int elf_spawn(const char* filename, const char* cmdline, int background) {
+int elf_spawn(const char* filename, const char* cmdline, int background, int stdin_pipe, int stdout_pipe) {
     if (!filename) return -1;
 
     uint32_t file_size = 0;
@@ -95,6 +95,8 @@ int elf_spawn(const char* filename, const char* cmdline, int background) {
 
     process_t* proc = process_create(pname, eh->entry, 1);
     if (!proc) return -1;
+    proc->stdin_pipe = stdin_pipe;
+    proc->stdout_pipe = stdout_pipe;
 
     elf64_phdr_t* ph = (elf64_phdr_t*)(elf_buffer + eh->phoff);
     for (uint16_t i = 0; i < eh->phnum; i++) {
@@ -134,13 +136,14 @@ int elf_spawn(const char* filename, const char* cmdline, int background) {
     }
 
     /* Only the foreground process may consume keyboard input - see
-     * process_set_foreground(). */
-    process_set_foreground(proc->pid);
+     * process_set_foreground(). A process reading from a pipe instead of
+     * the real keyboard has no need to claim it. */
+    if (stdin_pipe < 0) process_set_foreground(proc->pid);
     process_wait(proc->pid);
-    process_set_foreground(0);
+    if (stdin_pipe < 0) process_set_foreground(0);
     return 0;
 }
 
 int elf_execute(const char* filename, const char* cmdline) {
-    return elf_spawn(filename, cmdline, 0);
+    return elf_spawn(filename, cmdline, 0, -1, -1);
 }

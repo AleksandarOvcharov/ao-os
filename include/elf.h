@@ -34,6 +34,9 @@ typedef struct {
 } __attribute__((packed)) elf64_phdr_t;
 
 int elf_execute(const char* filename, const char* cmdline);
-int elf_spawn(const char* filename, const char* cmdline, int background);
+/* stdin_pipe/stdout_pipe: -1 for normal keyboard/terminal, or a pipe index
+ * from pipe_create() to redirect this process's I/O (see process_t in
+ * process.h). elf_execute()/the 3-arg call site pass -1, -1. */
+int elf_spawn(const char* filename, const char* cmdline, int background, int stdin_pipe, int stdout_pipe);
 
 #endif

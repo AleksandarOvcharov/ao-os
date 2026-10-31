@@ -69,6 +69,13 @@ typedef struct {
     uint64_t wait_target;
     uint64_t wake_tick;
 
+    /* -1 = normal terminal/keyboard; else an index into pipe.c's pipe
+     * table - SYS_PRINT/PUTCHAR/WRITE and SYS_GETCHAR/READLINE transparently
+     * redirect through it instead (see syscall.c). Set only by
+     * aob_spawn()/elf_spawn() at spawn time, before process_activate(). */
+    int stdin_pipe;
+    int stdout_pipe;
+
     uint64_t user_pages[PROCESS_MAX_USER_PAGES];
     int user_page_count;
 } process_t;

@@ -6,6 +6,7 @@
 #include "klog.h"
 #include "timer.h"
 #include "syscall.h"
+#include "pipe.h"
 
 static process_t processes[MAX_PROCESSES];
 static process_t* current_process = 0;
@@ -51,6 +52,8 @@ void process_init(void) {
     p->detached = 0;
     p->wait_target = 0;
     p->wake_tick = 0;
+    p->stdin_pipe = -1;
+    p->stdout_pipe = -1;
     p->user_page_count = 0;
 
     current_process = p;
@@ -90,6 +93,11 @@ static void process_cleanup(process_t* p) {
     if (!p || p->pid == 0) return;
 
     syscall_close_process_fds(p->pid);
+    /* Redundant with process_exit()/process_terminate() (both already close
+     * these immediately on exit, not just at reap time) - harmless no-op
+     * if already closed, kept here as a safety net. */
+    if (p->stdout_pipe >= 0) pipe_close_write_end(p->stdout_pipe);
+    if (p->stdin_pipe >= 0) pipe_close_read_end(p->stdin_pipe);
 
     for (int i = 0; i < p->user_page_count; i++) {
         if (p->user_pages[i]) pmm_free_page(p->user_pages[i]);
@@ -224,6 +232,8 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     p->detached = 0;
     p->wait_target = 0;
     p->wake_tick = 0;
+    p->stdin_pipe = -1;
+    p->stdout_pipe = -1;
     p->user_page_count = 0;
 
     /* Set up kernel stack */
@@ -316,6 +326,17 @@ void process_exit(int exit_code) {
         }
     }
     asm volatile("sti");
+
+    /* Close any pipe ends this process owned immediately, not only once
+     * someone reaps it (process_cleanup() does the same, redundantly and
+     * harmlessly, in case nobody ever waits on this pid). A process on the
+     * other end of one of these pipes may be blocked waiting for exactly
+     * this - e.g. a reader blocked on an empty buffer needs write_open to
+     * drop to see EOF, and if closure waited for process_waitpid() (reap
+     * time) instead, waiting for the *other* side first (because it
+     * happened to exit earlier) would deadlock both of them. */
+    if (current_process->stdout_pipe >= 0) pipe_close_write_end(current_process->stdout_pipe);
+    if (current_process->stdin_pipe >= 0) pipe_close_read_end(current_process->stdin_pipe);
 
     /* Spin until scheduler switches us out */
     while (1) {
@@ -410,6 +431,11 @@ void process_terminate(uint64_t pid) {
         }
     }
     asm volatile("sti");
+
+    /* Same reasoning as process_exit(): close this process's pipe ends now,
+     * not only at reap time. */
+    if (p->stdout_pipe >= 0) pipe_close_write_end(p->stdout_pipe);
+    if (p->stdin_pipe >= 0) pipe_close_read_end(p->stdin_pipe);
 }
 
 /* Called from timer IRQ handler (interrupt.asm).

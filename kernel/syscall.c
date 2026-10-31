@@ -7,6 +7,37 @@
 #include "version.h"
 #include "process.h"
 #include "vmm.h"
+#include "pipe.h"
+
+/* Writes len bytes to this process's stdout - the real terminal, or a pipe
+ * if redirected via process_t.stdout_pipe (see aob_spawn()/elf_spawn()).
+ * Returns the byte count written (always len, unless a redirected pipe's
+ * reader has gone away, in which case it stops early - see pipe_write()). */
+static int write_stdout(process_t* self, const char* data, uint32_t len) {
+    if (self && self->stdout_pipe >= 0) return pipe_write(self->stdout_pipe, data, len);
+    for (uint32_t i = 0; i < len; i++) terminal_putchar(data[i]);
+    return (int)len;
+}
+
+/* Blocks until one byte of input is available on this process's stdin -
+ * the real keyboard (only once this process is the foreground owner - see
+ * process_is_foreground()), or a pipe if redirected via
+ * process_t.stdin_pipe. Returns the byte, or -1 on pipe EOF (never
+ * returned on the keyboard path, which always blocks until a real key
+ * arrives). */
+static int read_stdin_byte(process_t* self) {
+    if (self && self->stdin_pipe >= 0) {
+        uint8_t c;
+        int n = pipe_read(self->stdin_pipe, &c, 1);
+        return n > 0 ? (int)c : -1;
+    }
+    uint64_t pid = self ? self->pid : 0;
+    unsigned char c = 0;
+    while (c == 0) {
+        if (process_is_foreground(pid)) c = keyboard_getchar();
+    }
+    return (int)c;
+}
 
 /* Longest NUL-terminated string (filename, print message, ...) a syscall
  * will scan for from user memory before giving up. */
@@ -83,28 +114,27 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
     (void)arg3;
 
     switch (num) {
-        case SYS_PRINT:
+        case SYS_PRINT: {
             if (!arg1) return 0;
-            if (user_str_len(arg1) < 0) return -1;
-            terminal_writestring((const char*)(uintptr_t)arg1);
+            long slen = user_str_len(arg1);
+            if (slen < 0) return -1;
+            write_stdout(process_get_current(), (const char*)(uintptr_t)arg1, (uint32_t)slen);
             return 0;
+        }
 
-        case SYS_PUTCHAR:
-            terminal_putchar((char)arg1);
+        case SYS_PUTCHAR: {
+            char c = (char)arg1;
+            write_stdout(process_get_current(), &c, 1);
             return 0;
+        }
 
         case SYS_CLEAR:
             terminal_clear();
             return 0;
 
         case SYS_GETCHAR: {
-            process_t* self = process_get_current();
-            uint64_t pid = self ? self->pid : 0;
-            unsigned char c = 0;
-            while (c == 0) {
-                if (process_is_foreground(pid)) c = keyboard_getchar();
-            }
-            return (int)c;
+            int c = read_stdin_byte(process_get_current());
+            return c;
         }
 
         case SYS_READLINE: {
@@ -113,24 +143,27 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
             if (!buf || maxlen == 0) return -1;
             if (!user_buf_ok(arg1, maxlen)) return -1;
             process_t* self = process_get_current();
-            uint64_t pid = self ? self->pid : 0;
+            int piped = self && self->stdin_pipe >= 0;
             uint32_t i = 0;
             while (i < maxlen - 1) {
-                unsigned char c = 0;
-                while (c == 0) {
-                    if (process_is_foreground(pid)) c = keyboard_getchar();
-                }
-                if (c == '\n' || c == '\r') {
-                    terminal_putchar('\n');
+                int c = read_stdin_byte(self);
+                if (c < 0) {
+                    /* Pipe EOF. Nothing at all gathered yet - tell the
+                     * caller the stream is over rather than returning an
+                     * empty line indistinguishable from a blank one. */
+                    if (i == 0) return -1;
+                    break;
+                } else if (c == '\n' || c == '\r') {
+                    if (!piped) terminal_putchar('\n');
                     break;
                 } else if (c == '\b') {
                     if (i > 0) {
                         i--;
-                        terminal_backspace();
+                        if (!piped) terminal_backspace();
                     }
                 } else if (c >= 32 && c < 128) {
                     buf[i++] = (char)c;
-                    terminal_putchar((char)c);
+                    if (!piped) terminal_putchar((char)c);
                 }
             }
             buf[i] = '\0';
@@ -205,9 +238,7 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
             uint32_t len = (uint32_t)arg2;
             if (!buf) return -1;
             if (len > 0 && !user_buf_ok(arg1, len)) return -1;
-            for (uint32_t i = 0; i < len; i++)
-                terminal_putchar(buf[i]);
-            return (int)len;
+            return write_stdout(process_get_current(), buf, len);
         }
 
         case SYS_CLOSE: {

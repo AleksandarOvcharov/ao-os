@@ -58,7 +58,7 @@ int aob_load(const char* filename, aob_context_t* ctx) {
     return 0;
 }
 
-int aob_spawn(aob_context_t* ctx, const char* cmdline, int background) {
+int aob_spawn(aob_context_t* ctx, const char* cmdline, int background, int stdin_pipe, int stdout_pipe) {
     if (!ctx || !ctx->code_ptr) {
         klog_error("Invalid AOB context");
         return -1;
@@ -77,6 +77,8 @@ int aob_spawn(aob_context_t* ctx, const char* cmdline, int background) {
         klog_error("Failed to create process for AOB");
         return -1;
     }
+    proc->stdin_pipe = stdin_pipe;
+    proc->stdout_pipe = stdout_pipe;
 
     /* AOB is a single flat code+data blob with no segment metadata (unlike
      * ELF's PT_LOAD/p_flags), so there's no way to tell which bytes are
@@ -121,16 +123,17 @@ int aob_spawn(aob_context_t* ctx, const char* cmdline, int background) {
 
     /* Only the foreground process may consume keyboard input (see
      * process_set_foreground()) - this program is the one the user is
-     * actually interacting with until it exits. */
-    process_set_foreground(proc->pid);
+     * actually interacting with until it exits. A process reading from a
+     * pipe instead of the real keyboard has no need to claim it. */
+    if (stdin_pipe < 0) process_set_foreground(proc->pid);
     process_wait(proc->pid);
-    process_set_foreground(0);
+    if (stdin_pipe < 0) process_set_foreground(0);
 
     return 0;
 }
 
 int aob_execute(aob_context_t* ctx, const char* cmdline) {
-    return aob_spawn(ctx, cmdline, 0);
+    return aob_spawn(ctx, cmdline, 0, -1, -1);
 }
 
 void aob_unload(aob_context_t* ctx) {
