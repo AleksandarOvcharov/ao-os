@@ -502,3 +502,15 @@ uint64_t schedule_tick(uint64_t current_rsp) {
 
     return next->kernel_rsp;
 }
+
+const char* process_state_name(process_state_t s) {
+    switch (s) {
+        case PROC_LOADING: return "LOADING";
+        case PROC_READY: return "READY";
+        case PROC_RUNNING: return "RUNNING";
+        case PROC_BLOCKED: return "BLOCKED";
+        case PROC_SLEEPING: return "SLEEPING";
+        case PROC_TERMINATED: return "TERMINATED";
+        default: return "UNUSED";
+    }
+}

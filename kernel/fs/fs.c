@@ -25,12 +25,6 @@ static const char* fatfs_name(void) {
     return "FAT12";
 }
 
-static int ramfs_list_adapter(fs_file_info_t** files, int* count) {
-    *count = ramfs_get_file_count();
-    *files = (fs_file_info_t*)ramfs_get_files();
-    return 0;
-}
-
 static void ramfs_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb) {
     *total_kb = 0;
     *used_kb = 0;
@@ -45,7 +39,7 @@ static vfs_ops_t fat_ops = {
 
 static const vfs_ops_t ramfs_ops = {
     "ramfs",
-    ramfs_create, ramfs_read, ramfs_delete, ramfs_list_adapter,
+    ramfs_create, ramfs_read, ramfs_delete, ramfs_list,
     ramfs_mkdir, ramfs_rmdir, ramfs_chdir, ramfs_getcwd, ramfs_disk_info
 };
 
@@ -63,18 +57,6 @@ static void append_u64(char* b, uint32_t* p, uint32_t max, uint64_t v) {
     while (n > 0 && *p + 1 < max) b[(*p)++] = tmp[--n];
 }
 
-static const char* proc_state_name(process_state_t s) {
-    switch (s) {
-        case PROC_LOADING: return "LOADING";
-        case PROC_READY: return "READY";
-        case PROC_RUNNING: return "RUNNING";
-        case PROC_BLOCKED: return "BLOCKED";
-        case PROC_SLEEPING: return "SLEEPING";
-        case PROC_TERMINATED: return "TERMINATED";
-        default: return "UNUSED";
-    }
-}
-
 static int proc_read(const char* path, char* buffer, uint32_t* size, uint32_t max_size) {
     if (!path) return -1;
     if (max_size == 0) return -1;
@@ -90,7 +72,7 @@ static int proc_read(const char* path, char* buffer, uint32_t* size, uint32_t ma
         if (list[i].state == PROC_UNUSED) continue;
         append_u64(buffer, &pos, max_size, list[i].pid);
         append_str(buffer, &pos, max_size, " ");
-        append_str(buffer, &pos, max_size, proc_state_name(list[i].state));
+        append_str(buffer, &pos, max_size, process_state_name(list[i].state));
         append_str(buffer, &pos, max_size, " ");
         append_str(buffer, &pos, max_size, list[i].name);
         append_str(buffer, &pos, max_size, "\n");

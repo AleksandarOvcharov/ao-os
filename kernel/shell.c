@@ -404,9 +404,9 @@ void shell_execute_command(const char* cmd) {
             /* Pad */
             for (int j = pos; j < 5; j++) terminal_writestring(" ");
             /* State */
-            const char* states[] = {"UNUSED", "READY", "RUNNING", "BLOCKED", "SLEEPING", "TERMINATED"};
-            terminal_writestring(states[list[i].state]);
-            int slen = (int)strlen(states[list[i].state]);
+            const char* state = process_state_name(list[i].state);
+            terminal_writestring(state);
+            int slen = (int)strlen(state);
             for (int j = slen; j < 12; j++) terminal_writestring(" ");
             /* Name */
             terminal_writestring(list[i].name);

@@ -121,4 +121,7 @@ int process_is_foreground(uint64_t pid);
 void scheduler_start(void);  /* Enable scheduling (call after boot completes) */
 uint64_t schedule_tick(uint64_t current_rsp);  /* Called from timer IRQ */
 
+/* Human-readable name for a process state (ps, /proc/processes). */
+const char* process_state_name(process_state_t s);
+
 #endif

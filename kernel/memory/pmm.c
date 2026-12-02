@@ -91,13 +91,15 @@ void pmm_init(void) {
             uint64_t length = entries[i].length;
             uint64_t end = base + length;
 
-            if (end > total_memory_bytes)
-                total_memory_bytes = end;
-
+            /* Only usable RAM counts toward the total. Reserved/ACPI/MMIO
+             * entries can sit far above real RAM (QEMU reports one ending at
+             * 1 TB), so taking the highest end address of every entry
+             * reported nonsense like "1048576 MB" on a 32 MB machine. */
             if (entries[i].type == E820_USABLE) {
                 /* Only consider memory below our MAX_MEMORY */
                 if (base < MAX_MEMORY) {
                     if (end > MAX_MEMORY) length = MAX_MEMORY - base;
+                    total_memory_bytes += length;
                     mark_region_free(base, length);
                 }
             }
