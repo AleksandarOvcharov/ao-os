@@ -137,9 +137,14 @@ static uint32_t checksum_accumulate(const void* data, uint32_t len, uint32_t sum
     return sum;
 }
 
+/* Returns the checksum already in network byte order, ready to be stored
+ * with a native *(uint16_t*) write into a header field. (The sum above is
+ * computed on big-endian words, so storing ~sum directly on little-endian
+ * x86 would put the two bytes on the wire swapped.) A result of 0 still
+ * means "valid" for receive-side verification either way. */
 static uint16_t checksum_finish(uint32_t sum) {
     while (sum >> 16) sum = (sum & 0xFFFF) + (sum >> 16);
-    return (uint16_t)~sum;
+    return bswap16((uint16_t)~sum);
 }
 
 static uint16_t checksum(const void* data, uint32_t len) {
