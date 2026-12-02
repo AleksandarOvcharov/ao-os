@@ -299,6 +299,16 @@ void shell_execute_command(const char* cmd) {
         cmd_udp_send(args);
     } else if (strncmp(cmd, "udp-listen", cmd_len) == 0 && cmd_len == 10) {
         cmd_udp_listen();
+    } else if (strncmp(cmd, "tcp-connect", cmd_len) == 0 && cmd_len == 11) {
+        cmd_tcp_connect(args);
+    } else if (strncmp(cmd, "tcp-send", cmd_len) == 0 && cmd_len == 8) {
+        cmd_tcp_send(args);
+    } else if (strncmp(cmd, "tcp-recv", cmd_len) == 0 && cmd_len == 8) {
+        cmd_tcp_recv();
+    } else if (strncmp(cmd, "tcp-close", cmd_len) == 0 && cmd_len == 9) {
+        cmd_tcp_close();
+    } else if (strncmp(cmd, "tcp-status", cmd_len) == 0 && cmd_len == 10) {
+        cmd_tcp_status();
     } else if (strncmp(cmd, "sconsole", cmd_len) == 0 && cmd_len == 8) {
         cmd_sconsole(args);
     } else if (strcmp(exec_cmd, "checkfs") == 0) {

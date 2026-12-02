@@ -258,6 +258,7 @@ iso: $(ISO_FILE)
 
 run: iso
 	qemu-system-x86_64 -drive file=$(ISO_FILE),format=raw,index=0,media=disk \
+	                    -netdev user,id=n0 -device ne2k_pci,netdev=n0,mac=52:54:00:12:34:56 \
 	                    -serial stdio -m 32
 
 floppy.img:
@@ -268,6 +269,7 @@ floppy.img:
 run-disk: iso floppy.img
 	qemu-system-x86_64 -drive file=$(ISO_FILE),format=raw,index=0,media=disk \
 	                    -drive file=floppy.img,format=raw,if=ide \
+	                    -netdev user,id=n0 -device ne2k_pci,netdev=n0,mac=52:54:00:12:34:56 \
 	                    -serial stdio -m 32
 
 test-fat:

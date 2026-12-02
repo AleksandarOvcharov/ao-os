@@ -18,6 +18,7 @@ examples/*.aob
 
 # Compiled tools binaries
 tools/aobcompile
+tools/aobcompile.exe
 
 # Editor files
 *.swp
