@@ -2,6 +2,29 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Own FAT tooling
+
+- `tools/mkfs-ao.c`: FAT12/16/32 formatter (`-F`, `-n`, `-s`, `-r`, `-R`, `-f`, `--fsinfo`, `--backup`, `--keep-reserved`); `make host-tools` builds it with `tools/fsck-ao.c`, a read-only checker (FAT copies, chains, cross-links, lost clusters, sizes, FSInfo, backup boot sector).
+- `make test-fat` no longer needs dosfstools/mtools; set `MKFS_FAT`/`FSCK_FAT` to cross-check with them. Added an fsck self-test and MinGW support (`fseeko`, packed-struct layout).
+- `floppy.img` is formatted with `mkfs-ao`.
+- `mkfs-ao` picks the default cluster size by volume size (FAT spec tables) instead of the smallest possible.
+- Fixed: a failed `install` left the master drive selected, so later file operations on a second-drive FAT volume wrote onto the boot disk. The installer now restores the drive and drops the block cache.
+- Fixed: a FAT disk on the second ATA drive was never mounted - the block cache (keyed by sector only) served the boot disk's sector 0 for it. The cache is now dropped when the FAT driver switches drives.
+
+## Unreleased - Real internet connectivity
+
+- Split the network stack into subsystems under `kernel/net/`: `net_util`, `ne2000`, `arp`, `ip`, `icmp`, `udp`, `dhcp`, `dns`, `tcp`, `http`, `net` (private interfaces in `include/net_internal.h`).
+- DHCP client at boot (falls back to 10.0.2.15/24 if no server answers); `dhcp` and `ifconfig` commands.
+- IPv4 routing through the default gateway; ARP learns only on-link senders.
+- DNS resolver with cache (`nslookup`); `ping` and `tcp-connect` accept hostnames and `ping` prints RTT.
+- TCP: four simultaneous connections, retransmission with backoff, MSS option, real receive window, FIN+data handling, half-close, RST replies.
+- HTTP/1.1 client with chunked decoding and redirects; `wget <url> [file]`. No HTTPS/TLS.
+- NE2000: MAC read from PROM, TX-busy wait, RX overflow recovery, register access made atomic against the IRQ handler.
+- DNS transaction IDs/source ports, TCP ISNs/ephemeral ports and DHCP xids come from a TSC-seeded PRNG; DNS replies are accepted only from the configured resolver. `wget` reports truncated downloads.
+- `make test-net`: host unit tests for checksums, DNS and HTTP parsing (incl. chunked/redirect/truncation cases).
+- IDT: spurious IRQ7/IRQ15 handlers (fixes a general-protection fault under network load).
+- Bootloader now loads 480 kernel sectors (was 256); FAT32 FSInfo/backup boot moved to sectors 500-502 so they no longer overlap the raw kernel.
+
 ## [Unreleased] - FAT16/FAT32 and Filesystem Hardening
 
 ### Added

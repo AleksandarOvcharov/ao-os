@@ -17,7 +17,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **AOB + ELF Executables**: Custom AOB binaries and ELF64 `ET_EXEC` user programs with syscall API
 - **Per-Process Page Tables**: User processes run with private CR3 address spaces and isolated user pages
 - **VFS + Block Cache**: FAT/RAMFS are mounted through a VFS mount table with cached sector I/O for FAT
-- **PCI + Networking**: PCI scan, IRQ-driven NE2000 RX, ARP cache, IPv4 dispatch, ICMP ping, and basic UDP tools
+- **PCI + Networking**: PCI scan, IRQ-driven NE2000 driver, DHCP, ARP, IPv4 routing via gateway, ICMP ping, UDP, DNS resolver, multi-connection TCP with retransmission and flow control, and an HTTP/1.1 client (`wget`) that reaches the real internet through QEMU user-mode networking. HTTPS/TLS is not supported yet
 - **40+ Shell Commands**: File operations, directory navigation, text editor, system tools, process management (`ps`, `kill`)
 - **Interactive Shell**: Command history, colored prompts, working directory display
 - Serial console output for debugging (COM1)
@@ -28,7 +28,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - GCC cross-compiler (`x86_64-elf-gcc`)
 - GNU Make
 - QEMU (for testing)
-- dosfstools and mtools (for FAT integration tests)
+- A host C compiler (`gcc`/`cc`) for `make test-fat` / `make test-net`; AO OS builds its own FAT formatter and checker (`tools/mkfs-ao.c`, `tools/fsck-ao.c`), so dosfstools is not needed
 
 ## Building and Running
 
@@ -37,7 +37,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - `x86_64-elf-gcc` cross-compiler
 - `nasm` assembler
 - `qemu-system-x86_64` for testing
-- `mkfs.fat`, `fsck.fat`, and `mtools` for `make test-fat`
+- Nothing extra for `make test-fat` (it uses `tools/mkfs-ao.c` and `tools/fsck-ao.c`; set `MKFS_FAT` / `FSCK_FAT` to cross-check with dosfstools)
 
 ### Build Commands
 
@@ -46,6 +46,7 @@ make          # Build the OS
 make run      # Run in QEMU (with serial console output)
 make run-disk # Run with a second FAT12 floppy disk
 make test-fat # FAT12/16/32 boundary, multi-cluster, reuse and corruption tests
+make test-net # Host unit tests for network checksums, DNS and HTTP parsing
 make clean    # Clean build files
 ```
 
@@ -58,7 +59,7 @@ the installed FAT volume and the custom boot path to coexist.
 `make test-fat` runs the production FAT driver against file-backed ATA images:
 2 MiB FAT12, 32 MiB FAT16, and 128 MiB FAT32. It covers multi-cluster files,
 cluster deletion/reuse, expanding directories, corrupted chains, and external
-validation with `fsck.fat`.
+validation with AO OS's own `fsck-ao`.
 
 ### Debugging
 

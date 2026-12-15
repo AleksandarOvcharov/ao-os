@@ -65,7 +65,7 @@ make test-fat
 make run
 ```
 
-`make test-fat` requires `dosfstools` and `mtools`. It exercises FAT12, FAT16,
+`make test-fat` needs only a host C compiler (it builds `tools/mkfs-ao.c` and `tools/fsck-ao.c`). It exercises FAT12, FAT16,
 and FAT32 images, multi-cluster I/O, cluster reuse, expanding directories, and
 corrupted FAT chains. A storage-related pull request should include this test;
 other changes should run it whenever they touch ATA, filesystem, installer, or

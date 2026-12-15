@@ -11,14 +11,13 @@ AO OS uses a custom bootloader (no GRUB) and targets x86-64 (64-bit).
 - `nasm` — Netwide Assembler
 - `make` — GNU Make
 - `qemu-system-x86_64` — QEMU for testing
-- `dosfstools` — `mkfs.fat` and `fsck.fat` for FAT integration tests
-- `mtools` — userspace inspection of FAT disk images
+- A host C compiler — `make test-fat` builds `tools/mkfs-ao.c` (formatter) and `tools/fsck-ao.c` (checker); dosfstools/mtools are optional (`MKFS_FAT=mkfs.fat FSCK_FAT=fsck.fat make test-fat` cross-checks against them)
 
 ### Linux (apt-based)
 
 ```bash
 sudo apt update
-sudo apt install build-essential nasm qemu-system-x86 dosfstools mtools
+sudo apt install build-essential nasm qemu-system-x86
 ```
 
 Then install the x86_64-elf cross-compiler:
@@ -122,7 +121,7 @@ a file-backed ATA adapter. It creates and validates:
 
 Every format is tested with files spanning more than 37 clusters, deletion and
 cluster reuse, a directory containing 96 files, and corrupted chains (cycle,
-premature EOC, and bad-cluster reference). Clean images must pass `fsck.fat`;
+premature EOC, and bad-cluster reference). Clean images must pass `fsck-ao` (formatted by `mkfs-ao`);
 corrupted copies must be rejected.
 
 On WSL, the native Ubuntu compiler can also perform a verification build:

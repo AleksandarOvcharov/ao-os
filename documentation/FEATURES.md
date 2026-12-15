@@ -273,7 +273,7 @@
 - **FAT Test Harness**: File-backed mock ATA tests around the production FAT driver
   - 2 MiB FAT12, 32 MiB FAT16, and 128 MiB FAT32 boundary images
   - Multi-cluster I/O, delete/reuse, 96-entry directories, and corruption cases
-  - Clean/corrupt cross-checking with `fsck.fat`
+  - Clean/corrupt cross-checking with `fsck-ao` (images formatted by `mkfs-ao`)
 - **Error Handling**: Kernel panic system for fatal errors
 
 ## Planned Features
