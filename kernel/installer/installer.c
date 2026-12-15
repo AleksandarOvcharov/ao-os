@@ -7,6 +7,12 @@
 
 #define SECTOR_SIZE 512
 #define BOOT_RESERVED_SECTORS 512 /* stage2 and the raw kernel live here */
+/* The raw kernel occupies sectors 5..484 (bootloader KERNEL_SECS = 480), so the
+ * FAT32 FSInfo / backup boot structures sit above it, still inside the
+ * reserved area. */
+#define FAT32_FSINFO_SECTOR        500
+#define FAT32_BACKUP_BOOT_SECTOR   501
+#define FAT32_BACKUP_FSINFO_SECTOR 502
 
 static uint8_t sector_buffer[SECTOR_SIZE];
 static installer_fs_t selected_fs = INSTALLER_FS_FAT16;
@@ -102,7 +108,7 @@ static int write_boot_sector(installer_fs_t fs) {
     put32(&sector_buffer[32], volume_sectors >= 65536 ? volume_sectors : 0);
     if (fs == INSTALLER_FS_FAT32) {
         put32(&sector_buffer[36], fat_sectors); put16(&sector_buffer[40], 0); put16(&sector_buffer[42], 0);
-        put32(&sector_buffer[44], root_cluster); put16(&sector_buffer[48], 256); put16(&sector_buffer[50], 257);
+        put32(&sector_buffer[44], root_cluster); put16(&sector_buffer[48], FAT32_FSINFO_SECTOR); put16(&sector_buffer[50], FAT32_BACKUP_BOOT_SECTOR);
         memset(&sector_buffer[52], 0, 12); sector_buffer[64]=0x80; sector_buffer[66]=0x29;
         put32(&sector_buffer[67], 0xA0200032); memcpy(&sector_buffer[71], "AO OS      ", 11); memcpy(&sector_buffer[82], "FAT32   ", 8);
     } else {
@@ -116,9 +122,9 @@ static int write_boot_sector(installer_fs_t fs) {
         put32(&sector_buffer[0], 0x41615252); put32(&sector_buffer[484], 0x61417272);
         put32(&sector_buffer[488], 0xFFFFFFFF); put32(&sector_buffer[492], 0xFFFFFFFF);
         put32(&sector_buffer[508], 0xAA550000);
-        if (ata_write_sector(256, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
-        if (ata_read_sector(0, sector_buffer) != 0 || ata_write_sector(257, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
-        if (ata_read_sector(256, sector_buffer) != 0 || ata_write_sector(258, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
+        if (ata_write_sector(FAT32_FSINFO_SECTOR, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
+        if (ata_read_sector(0, sector_buffer) != 0 || ata_write_sector(FAT32_BACKUP_BOOT_SECTOR, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
+        if (ata_read_sector(FAT32_FSINFO_SECTOR, sector_buffer) != 0 || ata_write_sector(FAT32_BACKUP_FSINFO_SECTOR, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
     }
     return INSTALLER_OK;
 }

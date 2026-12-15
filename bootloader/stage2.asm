@@ -700,7 +700,7 @@ c:           dw 0
 h:           db 0
 s:           db 0
 
-KERNEL_SECS  equ 256
+KERNEL_SECS  equ 480
 
 str_hdr:      db "AO OS  Bootloader", 0
 str_os:       db "AO  OS", 0
