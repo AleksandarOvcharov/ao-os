@@ -240,6 +240,42 @@ global %1
 IRQ_SLAVE_HANDLER irq10_handler, 10
 IRQ_SLAVE_HANDLER irq11_handler, 11
 
+;
+; Spurious IRQ handlers. The 8259 reports a spurious interrupt on its lowest-
+; priority line (IRQ7 master, IRQ15 slave) when a device drops its request
+; before the CPU acknowledges it - e.g. the NIC's ISR bit being cleared by the
+; polling loop. A spurious IRQ must NOT get a normal EOI; a spurious IRQ15
+; still needs an EOI to the master for the cascade line.
+global irq7_handler
+irq7_handler:
+    push rax
+    mov al, 0x0B            ; OCW3: read in-service register
+    out 0x20, al
+    in  al, 0x20
+    test al, 0x80
+    jz  .spurious7
+    mov al, 0x20
+    out 0x20, al
+.spurious7:
+    pop rax
+    iretq
+
+global irq15_handler
+irq15_handler:
+    push rax
+    mov al, 0x0B
+    out 0xA0, al
+    in  al, 0xA0
+    test al, 0x80
+    jz  .spurious15
+    mov al, 0x20
+    out 0xA0, al
+.spurious15:
+    mov al, 0x20            ; cascade EOI to the master in both cases
+    out 0x20, al
+    pop rax
+    iretq
+
 ; ─── Syscall handler (int 0x80) ─────────────────────────────────────────────
 ; rax = syscall number
 ; rbx = arg1, rcx = arg2, rdx = arg3
