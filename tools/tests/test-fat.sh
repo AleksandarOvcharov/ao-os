@@ -32,6 +32,7 @@ make_image() {
     truncate -s "$size" "$image"
     "$MKFS" -F "$type" "$image" >/dev/null
     "$FSCK" -n "$image" >/dev/null   # a freshly formatted volume must already be clean
+    "$BIN" "$image" "$type" slave      # FAT disk as second drive behind a non-FAT boot disk
     "$BIN" "$image" "$type" exercise
     "$FSCK" -vn "$image" >/dev/null
 

@@ -258,6 +258,9 @@ static int free_entry_index(uint32_t dir) {
 
 static int mount_drive(int drive) {
     uint8_t sector[SECTOR_SIZE]; ata_select_drive(drive);
+    /* The block cache is keyed by sector number only, so whatever it holds
+     * belongs to the previously selected drive. */
+    block_cache_invalidate();
     if (ata_read_sector(0, sector) != 0 || sector[510] != 0x55 || sector[511] != 0xAA) return -1;
     memcpy(&bpb, sector, sizeof(bpb));
     if (bpb.bytes_per_sector != 512 || !bpb.sectors_per_cluster || !bpb.fat_count || !bpb.reserved_sectors) return -1;
@@ -279,7 +282,7 @@ static int mount_drive(int drive) {
 void fat_init(void) {
     type = FAT_TYPE_NONE;
     if (!ata_is_available()) return;
-    if (mount_drive(0) != 0 && mount_drive(1) != 0) { ata_select_drive(0); type = FAT_TYPE_NONE; return; }
+    if (mount_drive(0) != 0 && mount_drive(1) != 0) { ata_select_drive(0); block_cache_invalidate(); type = FAT_TYPE_NONE; return; }
     if (type == FAT_TYPE_12) klog_info("FAT12 filesystem initialized");
     else if (type == FAT_TYPE_16) klog_info("FAT16 filesystem initialized");
     else klog_info("FAT32 filesystem initialized");
