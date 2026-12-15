@@ -58,6 +58,8 @@ void ata_init(void) {
     klog_info("ATA driver initialized");
 }
 
+int ata_get_drive(void) { return ata_drive_select == 0xF0; }
+
 int ata_is_available(void) {
     return ata_available;
 }

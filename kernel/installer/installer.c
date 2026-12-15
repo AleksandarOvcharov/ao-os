@@ -1,5 +1,6 @@
 #include "installer.h"
 #include "ata.h"
+#include "block_cache.h"
 #include "vga.h"
 #include "keyboard.h"
 #include "string.h"
@@ -208,7 +209,7 @@ static installer_fs_t choose_filesystem(void) {
     for (;;) { unsigned char c=keyboard_getchar(); if (c>='1'&&c<='3') { terminal_putchar(c); terminal_writestring("\n"); return c=='1'?INSTALLER_FS_FAT12:(c=='2'?INSTALLER_FS_FAT16:INSTALLER_FS_FAT32); } asm volatile("hlt"); }
 }
 
-int installer_run(void) {
+static int run_install(void) {
     terminal_writestring("\n================ AO OS Installer ================\n");
     if (installer_detect_disk()!=INSTALLER_OK) return INSTALLER_NO_DISK;
     selected_fs=choose_filesystem();
@@ -218,4 +219,15 @@ int installer_run(void) {
     installer_install_kernel(); installer_install_bootloader();
     terminal_writestring("Installation complete. Rebooting in 3 seconds...\n"); klog_info("Installation completed successfully");
     extern void timer_wait(uint32_t); extern void system_reboot(void); timer_wait(300); system_reboot(); return INSTALLER_OK;
+}
+
+/* The installer works on the primary master with raw ATA I/O. When it returns
+ * (i.e. it failed - success reboots), give the mounted filesystem its drive
+ * back and drop cached sectors, which may be from the other disk or stale. */
+int installer_run(void) {
+    int previous_drive = ata_get_drive();
+    int result = run_install();
+    ata_select_drive(previous_drive);
+    block_cache_invalidate();
+    return result;
 }
