@@ -34,7 +34,11 @@ void cmd_help(void) {
     terminal_writestring("  sysinfo  - Display system information\n");
     terminal_writestring("  diskinfo - Display disk information\n");
     terminal_writestring("  netstat  - Display network stack status\n");
-    terminal_writestring("  ping     - Send ICMP/ARP packet (usage: ping <ipv4>)\n");
+    terminal_writestring("  ping     - Ping a host (usage: ping <host|ipv4>)\n");
+    terminal_writestring("  ifconfig - Show IP address, gateway, DNS\n");
+    terminal_writestring("  dhcp     - Renew the IP configuration via DHCP\n");
+    terminal_writestring("  nslookup - Resolve a hostname (usage: nslookup <host>)\n");
+    terminal_writestring("  wget     - HTTP download (usage: wget <url> [file])\n");
     terminal_writestring("  udp-send - Send UDP packet (usage: udp-send <ip> <port> <text>)\n");
     terminal_writestring("  udp-listen - Show last received UDP packet\n");
     terminal_writestring("  tcp-connect - Open a TCP connection (usage: tcp-connect <ip> <port>)\n");
@@ -504,6 +508,13 @@ static void print_hex16(uint16_t v) {
     for (int i = 12; i >= 0; i -= 4) terminal_putchar(h[(v >> i) & 0xF]);
 }
 
+static void print_ip_addr(uint32_t ip) {
+    for (int i = 3; i >= 0; i--) {
+        print_uint32((ip >> (i * 8)) & 0xFF);
+        if (i) terminal_putchar('.');
+    }
+}
+
 void cmd_netstat(void) {
     net_poll();
     const net_status_t* s = net_get_status();
@@ -585,7 +596,7 @@ void cmd_udp_listen(void) {
 
 void cmd_tcp_connect(const char* args) {
     if (!args || !*args) {
-        terminal_writestring("Usage: tcp-connect <ip> <port>\n");
+        terminal_writestring("Usage: tcp-connect <host|ip> <port>\n");
         return;
     }
     char ipbuf[32];
@@ -596,12 +607,12 @@ void cmd_tcp_connect(const char* args) {
     uint32_t port = 0;
     while (args[i] >= '0' && args[i] <= '9') port = port * 10 + (uint32_t)(args[i++] - '0');
     if (!ipbuf[0] || port == 0 || port > 65535) {
-        terminal_writestring("Usage: tcp-connect <ip> <port>\n");
+        terminal_writestring("Usage: tcp-connect <host|ip> <port>\n");
         return;
     }
-    uint32_t ip = net_parse_ipv4(ipbuf);
-    if (!ip) {
-        terminal_writestring("Invalid IPv4 address\n");
+    uint32_t ip = 0;
+    if (net_dns_resolve(ipbuf, &ip) != 1) {
+        terminal_writestring("Could not resolve host\n");
         return;
     }
     int r = net_tcp_connect(ip, (uint16_t)port);
@@ -649,21 +660,29 @@ void cmd_tcp_status(void) {
 
 void cmd_ping(const char* args) {
     if (!args || !*args) {
-        terminal_writestring("Usage: ping <ipv4>\n");
+        terminal_writestring("Usage: ping <host|ipv4>\n");
         return;
     }
-    uint32_t ip = net_parse_ipv4(args);
-    if (!ip) {
-        terminal_writestring("Invalid IPv4 address\n");
+    uint32_t ip = 0;
+    if (net_dns_resolve(args, &ip) != 1) {
+        terminal_writestring("ping: could not resolve host\n");
         return;
     }
-    int r = net_ping_ipv4(ip);
-    if (r > 0) {
-        terminal_writestring("ping reply received\n");
-    } else if (r == 0) {
-        terminal_writestring("ping timed out or ARP unresolved\n");
-    } else {
-        terminal_writestring("ping failed: no supported NIC or TX error\n");
+    for (int i = 0; i < 4; i++) {
+        uint32_t ms = 0;
+        int r = net_ping_rtt(ip, &ms);
+        if (r > 0) {
+            terminal_writestring("reply from ");
+            print_ip_addr(ip);
+            terminal_writestring(": time=");
+            print_uint32(ms);
+            terminal_writestring(" ms\n");
+        } else if (r == 0) {
+            terminal_writestring("request timed out (or next hop unresolved)\n");
+        } else {
+            terminal_writestring("ping failed: no supported NIC or TX error\n");
+            return;
+        }
     }
 }
 

@@ -295,6 +295,14 @@ void shell_execute_command(const char* cmd) {
         cmd_netstat();
     } else if (strncmp(cmd, "ping", cmd_len) == 0 && cmd_len == 4) {
         cmd_ping(args);
+    } else if (strncmp(cmd, "ifconfig", cmd_len) == 0 && cmd_len == 8) {
+        cmd_ifconfig();
+    } else if (strncmp(cmd, "dhcp", cmd_len) == 0 && cmd_len == 4) {
+        cmd_dhcp();
+    } else if (strncmp(cmd, "nslookup", cmd_len) == 0 && cmd_len == 8) {
+        cmd_nslookup(args);
+    } else if (strncmp(cmd, "wget", cmd_len) == 0 && cmd_len == 4) {
+        cmd_wget(args);
     } else if (strncmp(cmd, "udp-send", cmd_len) == 0 && cmd_len == 8) {
         cmd_udp_send(args);
     } else if (strncmp(cmd, "udp-listen", cmd_len) == 0 && cmd_len == 10) {

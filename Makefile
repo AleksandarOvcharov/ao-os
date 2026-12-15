@@ -35,6 +35,7 @@ KERNEL_OBJS = \
     $(BUILD_DIR)/string.o \
     $(BUILD_DIR)/shell.o \
     $(BUILD_DIR)/commands.o \
+    $(BUILD_DIR)/netcmds.o \
     $(BUILD_DIR)/system.o \
     $(BUILD_DIR)/version.o \
     $(BUILD_DIR)/panic.o \
@@ -48,6 +49,16 @@ KERNEL_OBJS = \
     $(BUILD_DIR)/ata.o \
     $(BUILD_DIR)/block_cache.o \
     $(BUILD_DIR)/net.o \
+    $(BUILD_DIR)/net_util.o \
+    $(BUILD_DIR)/ne2000.o \
+    $(BUILD_DIR)/arp.o \
+    $(BUILD_DIR)/ip.o \
+    $(BUILD_DIR)/icmp.o \
+    $(BUILD_DIR)/udp.o \
+    $(BUILD_DIR)/dhcp.o \
+    $(BUILD_DIR)/dns.o \
+    $(BUILD_DIR)/tcp.o \
+    $(BUILD_DIR)/http.o \
     $(BUILD_DIR)/ramfs.o \
     $(BUILD_DIR)/fat.o \
     $(BUILD_DIR)/vfs.o \
@@ -71,7 +82,10 @@ STAGE1_BIN  = $(BUILD_DIR)/stage1.bin
 STAGE2_BIN  = $(BUILD_DIR)/stage2.bin
 DISK_IMG    = $(BUILD_DIR)/ao-os.img
 
-.PHONY: all clean run run-disk iso test-fat
+# Host compiler for the tools in tools/ (override: make HOST_CC=cc)
+HOST_CC ?= gcc
+
+.PHONY: all clean run run-disk iso test-fat test-net
 
 all: iso
 
@@ -151,6 +165,9 @@ $(BUILD_DIR)/shell.o: $(KERNEL_DIR)/shell.c | $(BUILD_DIR)
 $(BUILD_DIR)/commands.o: $(KERNEL_DIR)/shell/commands.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(BUILD_DIR)/netcmds.o: $(KERNEL_DIR)/shell/netcmds.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
 $(BUILD_DIR)/system.o: $(KERNEL_DIR)/system/system.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -199,7 +216,8 @@ $(BUILD_DIR)/aob.o: $(KERNEL_DIR)/aob/aob.c | $(BUILD_DIR)
 $(BUILD_DIR)/elf.o: $(KERNEL_DIR)/exec/elf.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/net.o: $(KERNEL_DIR)/net/net.c | $(BUILD_DIR)
+# Every kernel/net/*.c compiles to build/<name>.o
+$(BUILD_DIR)/%.o: $(KERNEL_DIR)/net/%.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/syscall.o: $(KERNEL_DIR)/syscall.c | $(BUILD_DIR)
@@ -274,6 +292,10 @@ run-disk: iso floppy.img
 
 test-fat:
 	sh tools/tests/test-fat.sh
+
+# Host-side unit tests for checksums, DNS and HTTP parsing (set HOST_CC if `cc` is missing)
+test-net:
+	sh tools/tests/test-net.sh
 
 clean:
 	rm -rf $(BUILD_DIR) $(ISO_FILE) floppy.img

@@ -32,7 +32,19 @@ typedef struct {
     uint8_t mac[6];
 } net_status_t;
 
+/* Current IPv4 configuration (filled by DHCP, or the QEMU user-net defaults
+ * when no DHCP server answers). All addresses are host byte order. */
+typedef struct {
+    uint32_t ip;
+    uint32_t mask;
+    uint32_t gateway;
+    uint32_t dns;
+    int dhcp;        /* 1 if the lease came from a DHCP server */
+    int configured;  /* 1 once ip is valid */
+} net_config_t;
+
 void net_init(void);
+const net_config_t* net_get_config(void);
 const net_status_t* net_get_status(void);
 const char* net_driver_name(net_driver_t driver);
 int net_arp_init(void);
@@ -63,5 +75,54 @@ int net_tcp_send(const char* data, uint16_t len);
 int net_tcp_recv(char* buf, uint32_t max);
 void net_tcp_close(void);
 int net_format_tcp_status(char* buffer, uint32_t* size, uint32_t max_size);
+
+/* ── DHCP / DNS / ICMP ───────────────────────────────────────────────── */
+/* 1 = lease acquired, 0 = no server answered, -1 = no NIC. */
+int net_dhcp_start(void);
+/* Accepts dotted-quad or a hostname. 1 = ok, 0 = failed/NXDOMAIN, -1 = no NIC. */
+int net_dns_resolve(const char* name, uint32_t* ip);
+/* Like net_ping_ipv4() but reports the round-trip time in milliseconds. */
+int net_ping_rtt(uint32_t ip, uint32_t* rtt_ms);
+
+/* ── Multi-connection TCP (handles) ──────────────────────────────────── */
+#define NET_TCP_ERR_NO_NIC    (-1)
+#define NET_TCP_ERR_NO_SLOT   (-2)
+#define NET_TCP_ERR_ROUTE     (-3)  /* next hop did not answer ARP */
+#define NET_TCP_ERR_TIMEOUT   (-4)
+#define NET_TCP_ERR_REFUSED   (-5)
+
+int  net_tcp_open(uint32_t ip, uint16_t port);              /* handle >= 0 or NET_TCP_ERR_* */
+/* Blocking, segmented, retransmitting write. Returns bytes written or -1. */
+int  net_tcp_write(int h, const void* data, uint32_t len);
+/* >0 bytes read, 0 = nothing arrived within timeout_ticks, -1 = peer closed
+ * and the buffer is drained (or the connection was reset). */
+int  net_tcp_read(int h, void* buf, uint32_t max, uint32_t timeout_ticks);
+void net_tcp_release(int h);                                /* graceful close + free */
+
+/* ── HTTP/1.1 client ─────────────────────────────────────────────────── */
+typedef void (*net_http_sink_t)(void* ctx, const uint8_t* data, uint32_t len);
+
+#define NET_HTTP_ERR_URL       (-1)
+#define NET_HTTP_ERR_HTTPS     (-2)  /* no TLS in AO OS */
+#define NET_HTTP_ERR_DNS       (-3)
+#define NET_HTTP_ERR_CONNECT   (-4)
+#define NET_HTTP_ERR_SEND      (-5)
+#define NET_HTTP_ERR_TIMEOUT   (-6)
+#define NET_HTTP_ERR_PROTOCOL  (-7)
+#define NET_HTTP_ERR_REDIRECTS (-8)
+#define NET_HTTP_ERR_TRUNCATED (-9)  /* connection closed before the full body arrived */
+
+typedef struct {
+    int status;                /* HTTP status code of the final response */
+    int32_t content_length;    /* -1 if unknown/chunked */
+    uint32_t body_bytes;       /* bytes delivered to the sink */
+    uint32_t server_ip;
+    char final_url[160];       /* after following redirects */
+} net_http_result_t;
+
+/* GET url (http://host[:port]/path, or just host/path). Follows up to 4
+ * redirects. Body bytes are passed to sink (chunked encoding is decoded).
+ * Returns the final HTTP status (>= 100) or a NET_HTTP_ERR_* code. */
+int net_http_get(const char* url, net_http_sink_t sink, void* ctx, net_http_result_t* res);
 
 #endif
