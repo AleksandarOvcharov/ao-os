@@ -1,3 +1,4 @@
+#include "hostio.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -33,12 +34,12 @@ uint32_t ata_get_sector_count(void) { return (uint32_t)disk_sectors; }
 void ata_select_drive(int slave) { selected_drive = slave; }
 
 int ata_read_sector(uint32_t lba, uint8_t* buffer) {
-    if (selected_drive || lba >= disk_sectors || fseeko(disk, (off_t)lba * SECTOR_SIZE, SEEK_SET) != 0) return -1;
+    if (selected_drive || lba >= disk_sectors || host_seek(disk, (int64_t)lba * SECTOR_SIZE, SEEK_SET) != 0) return -1;
     return fread(buffer, 1, SECTOR_SIZE, disk) == SECTOR_SIZE ? 0 : -1;
 }
 
 int ata_write_sector(uint32_t lba, uint8_t* buffer) {
-    if (selected_drive || lba >= disk_sectors || fseeko(disk, (off_t)lba * SECTOR_SIZE, SEEK_SET) != 0) return -1;
+    if (selected_drive || lba >= disk_sectors || host_seek(disk, (int64_t)lba * SECTOR_SIZE, SEEK_SET) != 0) return -1;
     if (fwrite(buffer, 1, SECTOR_SIZE, disk) != SECTOR_SIZE) return -1;
     fflush(disk); return 0;
 }
@@ -158,4 +159,4 @@ static void corrupt(fat_type_t expected) {
     free(data);free(out);checks+=12;
 }
 
-int main(int argc,char**argv){if(argc!=4){fprintf(stderr,"usage: %s IMAGE TYPE exercise|corrupt\n",argv[0]);return 2;}disk=fopen(argv[1],"r+b");if(!disk){perror(argv[1]);return 2;}CHECK(fseeko(disk,0,SEEK_END)==0);disk_sectors=(uint64_t)ftello(disk)/512;selected_drive=0;block_cache_init();fat_type_t expected=(fat_type_t)atoi(argv[2]);if(argv[3][0]=='e')exercise(expected);else corrupt(expected);printf("PASS FAT%d %s (%d checks)\n",expected,argv[3],checks);fclose(disk);return 0;}
+int main(int argc,char**argv){if(argc!=4){fprintf(stderr,"usage: %s IMAGE TYPE exercise|corrupt\n",argv[0]);return 2;}disk=fopen(argv[1],"r+b");if(!disk){perror(argv[1]);return 2;}CHECK(host_seek(disk,0,SEEK_END)==0);disk_sectors=(uint64_t)host_tell(disk)/512;selected_drive=0;block_cache_init();fat_type_t expected=(fat_type_t)atoi(argv[2]);if(argv[3][0]=='e')exercise(expected);else corrupt(expected);printf("PASS FAT%d %s (%d checks)\n",expected,argv[3],checks);fclose(disk);return 0;}

@@ -85,7 +85,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso test-fat test-net
+.PHONY: all clean run run-disk iso test-fat test-net host-tools
 
 all: iso
 
@@ -279,10 +279,19 @@ run: iso
 	                    -netdev user,id=n0 -device ne2k_pci,netdev=n0,mac=52:54:00:12:34:56 \
 	                    -serial stdio -m 32
 
-floppy.img:
+# AO OS's own FAT formatter / checker (no dosfstools needed)
+$(BUILD_DIR)/mkfs-ao: tools/mkfs-ao.c tools/hostio.h | $(BUILD_DIR)
+	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
+
+$(BUILD_DIR)/fsck-ao: tools/fsck-ao.c tools/hostio.h | $(BUILD_DIR)
+	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
+
+host-tools: $(BUILD_DIR)/mkfs-ao $(BUILD_DIR)/fsck-ao
+
+floppy.img: $(BUILD_DIR)/mkfs-ao
 	@echo "Creating floppy.img..."
 	dd if=/dev/zero of=floppy.img bs=512 count=2880 2>/dev/null
-	mkdosfs -F 12 floppy.img 2>/dev/null || mformat -i floppy.img -f 1440 :: 2>/dev/null || true
+	$(BUILD_DIR)/mkfs-ao -F 12 -n AOFLOPPY -q floppy.img
 
 run-disk: iso floppy.img
 	qemu-system-x86_64 -drive file=$(ISO_FILE),format=raw,index=0,media=disk \
