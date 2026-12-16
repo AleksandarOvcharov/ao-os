@@ -40,7 +40,7 @@ static int emit(const uint8_t* dst_mac, uint32_t src, uint32_t dst, uint8_t prot
 }
 
 int ip_send(uint32_t dst, uint8_t proto, const void* payload, uint16_t len) {
-    if (net_status.driver != NET_DRIVER_NE2000) return -1;
+    if (net_status.driver == NET_DRIVER_NONE) return -1;
     uint8_t mac[6];
     int r = arp_resolve(ip_next_hop(dst), mac);
     if (r != 0) return r == -1 ? -1 : -2;
@@ -49,7 +49,7 @@ int ip_send(uint32_t dst, uint8_t proto, const void* payload, uint16_t len) {
 
 int ip_send_broadcast(uint32_t src, uint8_t proto, const void* payload, uint16_t len) {
     static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-    if (net_status.driver != NET_DRIVER_NE2000) return -1;
+    if (net_status.driver == NET_DRIVER_NONE) return -1;
     return emit(bcast, src, 0xFFFFFFFFu, proto, payload, len);
 }
 

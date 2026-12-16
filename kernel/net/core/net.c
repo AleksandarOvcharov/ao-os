@@ -3,6 +3,7 @@
 #include "net_internal.h"
 #include "string.h"
 #include "klog.h"
+#include "nic.h"
 
 net_status_t net_status;
 net_config_t net_cfg;
@@ -21,10 +22,6 @@ const char* net_driver_name(net_driver_t driver) {
         case NET_DRIVER_VIRTIO: return "virtio-net";
         default: return "none";
     }
-}
-
-static int is_virtio_net(uint16_t vendor, uint16_t device) {
-    return vendor == 0x1AF4 && device >= 0x1000 && device <= 0x104F;
 }
 
 const net_status_t* net_get_status(void) { return &net_status; }
@@ -60,23 +57,18 @@ void net_init(void) {
         net_status.function = devices[i].function;
         net_status.irq = devices[i].interrupt_line;
 
-        if (ne2k_attach(&devices[i]) == 0) {
-            klog_info("Network device initialized: NE2000");
-            klog_info("Requesting IP configuration via DHCP...");
-            if (net_dhcp_start() == 1) {
-                klog_info("DHCP lease acquired");
-            } else {
-                klog_warn("No DHCP answer - using 10.0.2.15/24 defaults");
-                apply_fallback();
-            }
-            return;
+        if (nic_attach(&devices[i]) != 0) continue;
+
+        klog_info(net_status.driver == NET_DRIVER_NE2000 ? "Network device initialized: NE2000"
+                                                        : "Network device initialized: virtio-net");
+        klog_info("Requesting IP configuration via DHCP...");
+        if (net_dhcp_start() == 1) {
+            klog_info("DHCP lease acquired");
+        } else {
+            klog_warn("No DHCP answer - using 10.0.2.15/24 defaults");
+            apply_fallback();
         }
-        if (is_virtio_net(devices[i].vendor_id, devices[i].device_id)) {
-            net_status.driver = NET_DRIVER_VIRTIO;
-            net_status.io_base = devices[i].bar[0] & ~0x3U;
-            klog_warn("Network device detected: virtio-net (no driver yet)");
-            return;
-        }
+        return;
     }
 
     klog_warn("No supported network device detected");
@@ -89,15 +81,15 @@ int net_udp_init(void)  { return net_status.driver != NET_DRIVER_NONE ? 0 : -1; 
 int net_tcp_init(void)  { return net_status.driver != NET_DRIVER_NONE ? 0 : -1; }
 
 void net_irq_handler(uint64_t irq) {
-    if (net_status.driver != NET_DRIVER_NE2000 || irq != net_status.irq || !net_status.io_base) return;
-    ne2k_irq();
+    if (irq != net_status.irq) return;
+    nic_irq();
 }
 
 /* Drains the NIC and dispatches frames. Not reentrant: the IRQ handler and
  * every blocking wait loop call this, so a nested call just returns. */
 int net_poll(void) {
     static uint8_t frame[1600];
-    if (net_status.driver != NET_DRIVER_NE2000) return 0;
+    if (net_status.driver == NET_DRIVER_NONE) return 0;
 
     uint64_t fl = net_irq_save();
     if (poll_active) { net_irq_restore(fl); return 0; }

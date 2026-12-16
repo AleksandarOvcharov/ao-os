@@ -5,7 +5,6 @@
  * Nothing outside kernel/net/ should include this - use net.h instead.
  *
  *   net_util.c  byte order, checksums, string formatting helpers
- *   ne2000.c    NE2000 NIC driver (frame TX/RX, IRQ, overflow recovery)
  *   arp.c       ARP cache + resolution
  *   ip.c        IPv4 send (routing via gateway) / receive dispatch
  *   icmp.c      echo request/reply, ping
@@ -79,10 +78,8 @@ static inline int net_time_before(uint32_t now, uint32_t deadline) {
     return (int32_t)(now - deadline) < 0;
 }
 
-/* ── ne2000.c ─────────────────────────────────────────────────────────── */
-int  ne2k_attach(const pci_device_t* dev);   /* probe + init, 0 on success */
-void ne2k_irq(void);
-/* net_send_packet / net_receive_packet are public (net.h). */
+/* net_send_packet / net_receive_packet (net.h) live in drivers/net/nic.c,
+ * which forwards to the card's driver (see nic.h). */
 
 /* ── net.c ────────────────────────────────────────────────────────────── */
 int net_in_poll(void);   /* true while the RX dispatch loop is running */

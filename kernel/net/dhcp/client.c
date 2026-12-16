@@ -53,7 +53,7 @@ static int acquire(void) {
 }
 
 int net_dhcp_start(void) {
-    if (net_status.driver != NET_DRIVER_NE2000) return -1;
+    if (net_status.driver == NET_DRIVER_NONE) return -1;
     uint64_t fl = net_irq_save();
     manual = 1;
     close_sock();      /* it holds the client port */

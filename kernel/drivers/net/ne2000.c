@@ -8,7 +8,7 @@
 #include "io.h"
 #include "string.h"
 #include "klog.h"
-#include "idt.h"
+#include "nic.h"
 
 #define NE_CR     0x00
 #define NE_PSTART 0x01
@@ -93,20 +93,7 @@ static void ne2k_recover(uint16_t io) {
     outb(io + NE_ISR, 0xFF);
 }
 
-int ne2k_attach(const pci_device_t* dev) {
-    if (dev->vendor_id != 0x10EC || dev->device_id != 0x8029) return -1;
-    net_status.driver = NET_DRIVER_NE2000;
-    net_status.io_base = dev->bar[0] & ~0x3U;
-    uint16_t io = (uint16_t)net_status.io_base;
-    ne2k_read_prom_mac(io);
-    ne2k_setup(io);
-    if (net_status.irq == 10 || net_status.irq == 11) idt_unmask_irq(net_status.irq);
-    return 0;
-}
-
-int net_send_packet(const uint8_t* data, uint16_t len) {
-    if (!data || len == 0 || len > NET_MAX_FRAME ||
-        net_status.driver != NET_DRIVER_NE2000 || !net_status.io_base) return -1;
+static int ne2k_send(const uint8_t* data, uint16_t len) {
     uint16_t io = (uint16_t)net_status.io_base;
     uint16_t out_len = len < 60 ? 60 : len;
 
@@ -133,8 +120,7 @@ int net_send_packet(const uint8_t* data, uint16_t len) {
     return 0;
 }
 
-int net_receive_packet(uint8_t* data, uint16_t* len) {
-    if (!data || !len || net_status.driver != NET_DRIVER_NE2000 || !net_status.io_base) return -1;
+static int ne2k_receive(uint8_t* data, uint16_t* len) {
     uint16_t io = (uint16_t)net_status.io_base;
     int result;
 
@@ -201,7 +187,7 @@ int net_receive_packet(uint8_t* data, uint16_t* len) {
     return result;
 }
 
-void ne2k_irq(void) {
+static void ne2k_irq(void) {
     uint16_t io = (uint16_t)net_status.io_base;
     uint8_t isr = inb(io + NE_ISR);
     if (!isr) return;
@@ -213,4 +199,16 @@ void ne2k_irq(void) {
         return;
     }
     if (isr & 0x05) net_poll();    /* RX ok / RX error */
+}
+
+static const nic_ops_t ops = { ne2k_send, ne2k_receive, ne2k_irq };
+
+const nic_ops_t* ne2k_attach(const pci_device_t* dev) {
+    if (dev->vendor_id != 0x10EC || dev->device_id != 0x8029) return 0;
+    net_status.driver = NET_DRIVER_NE2000;
+    net_status.io_base = dev->bar[0] & ~0x3U;
+    uint16_t io = (uint16_t)net_status.io_base;
+    ne2k_read_prom_mac(io);
+    ne2k_setup(io);
+    return &ops;
 }

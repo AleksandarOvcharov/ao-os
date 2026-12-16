@@ -19,6 +19,15 @@ uint32_t pci_config_read32(uint8_t bus, uint8_t slot, uint8_t function, uint8_t 
     return inl(PCI_CONFIG_DATA);
 }
 
+void pci_enable_bus_master(const pci_device_t* dev) {
+    uint32_t cmd = pci_config_read32(dev->bus, dev->slot, dev->function, 0x04);
+    /* Upper half is the write-one-to-clear status register: write zeros. */
+    cmd = (cmd & 0xFFFFu) | 0x5u;
+    outl(PCI_CONFIG_ADDRESS, (1U << 31) | ((uint32_t)dev->bus << 16) |
+         ((uint32_t)dev->slot << 11) | ((uint32_t)dev->function << 8) | 0x04);
+    outl(PCI_CONFIG_DATA, cmd);
+}
+
 static void pci_read_device(uint8_t bus, uint8_t slot, uint8_t function) {
     if (device_count >= PCI_MAX_DEVICES) return;
 

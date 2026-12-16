@@ -21,6 +21,8 @@ typedef struct {
 
 void pci_init(void);
 uint32_t pci_config_read32(uint8_t bus, uint8_t slot, uint8_t function, uint8_t offset);
+/* Lets the device do DMA (and keeps its I/O space decoding on). */
+void pci_enable_bus_master(const pci_device_t* dev);
 int pci_get_devices(pci_device_t** devices);
 const pci_device_t* pci_find_class(uint8_t class_code, uint8_t subclass);
 

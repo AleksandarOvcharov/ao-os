@@ -14,7 +14,7 @@ static void free_conn(tcp_conn_t* c) {
 }
 
 int net_tcp_open(uint32_t ip, uint16_t port) {
-    if (net_status.driver != NET_DRIVER_NE2000 || !net_cfg.configured) return NET_TCP_ERR_NO_NIC;
+    if (net_status.driver == NET_DRIVER_NONE || !net_cfg.configured) return NET_TCP_ERR_NO_NIC;
     net_poll();
 
     int h = -1;
