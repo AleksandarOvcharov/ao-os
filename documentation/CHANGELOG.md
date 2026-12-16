@@ -2,6 +2,10 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Certificate key usage
+
+- A server certificate whose key usage does not allow signing is refused.
+
 ## Unreleased - Sockets and TLS 1.2
 
 - Socket system calls (16-22): resolve, connect, listen, accept, send, receive, close. A program's sockets are closed when it exits and reset when it is killed or crashes.

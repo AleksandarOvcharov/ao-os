@@ -96,6 +96,8 @@ int tls_verify_chain(const cert_t* certs, int count, const char* host, uint64_t 
     if (!in_period(cur, now)) return tls_fail("certificate expired or not yet valid (check the date)");
     if (cur->refused) return tls_fail("certificate uses a constraint that is not supported");
     if (cur->has_eku && !cur->server_auth) return tls_fail("certificate is not meant for a server");
+    /* Every suite offered has the server sign the handshake. */
+    if (cur->has_key_usage && !cur->may_sign) return tls_fail("certificate may not be used for signing");
     if (!tls_host_matches(cur, host)) return tls_fail("certificate is for a different host");
 
     uint32_t used = 1;

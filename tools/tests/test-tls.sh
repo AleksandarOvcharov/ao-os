@@ -28,6 +28,11 @@ cat > ext.cnf <<'EOF'
 [ca]
 basicConstraints=critical,CA:TRUE
 keyUsage=critical,keyCertSign,cRLSign
+[encipher]
+basicConstraints=CA:FALSE
+keyUsage=critical,keyEncipherment
+extendedKeyUsage=serverAuth
+subjectAltName=DNS:ao.test
 [leaf]
 basicConstraints=CA:FALSE
 extendedKeyUsage=serverAuth
@@ -54,6 +59,7 @@ ec leafp256 prime256v1; issue leafp256 inter leaf sha256 -days 10
 ec leafp384 secp384r1;  issue leafp384 root leaf sha512 -days 10
 ec old prime256v1;  issue old root leaf sha256 -not_before 20200101000000Z -not_after 20200201000000Z
 ec stray prime256v1; issue stray other leaf sha256 -days 10
+ec nosign prime256v1; issue nosign root encipher sha256 -days 10
 
 "$PY" "$ROOT/tools/gen-roots.py" root.pem --all -o roots.c >/dev/null
 
@@ -155,6 +161,8 @@ echo "200000 byte download: ok"
 
 serve old
 refused ao.test "expired" "expired certificate"
+serve nosign
+refused ao.test "may not be used for signing" "certificate that may not sign"
 serve stray
 refused ao.test "not signed by a trusted" "unknown authority"
 serve leafp256 -groups P-256

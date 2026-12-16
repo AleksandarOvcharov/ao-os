@@ -103,7 +103,8 @@ static int extension(cert_t* c, span_t oid, int critical, span_t value) {
         case 0x0f:                                   /* keyUsage */
             if (der_expect(&value, DER_BITS, &v) || v.n < 2) return -1;
             c->has_key_usage = 1;
-            c->may_sign_certs = (v.p[1] & 0x04) != 0;
+            c->may_sign = (v.p[1] & 0x80) != 0;           /* digitalSignature */
+        c->may_sign_certs = (v.p[1] & 0x04) != 0;
             return 0;
         case 0x11:                                   /* subjectAltName */
             return der_expect(&value, DER_SEQUENCE, &c->alt_names);

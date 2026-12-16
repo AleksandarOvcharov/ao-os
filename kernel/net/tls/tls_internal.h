@@ -74,7 +74,7 @@ typedef struct {
     pubkey_t key;
     int is_ca;
     int path_len;                   /* -1 = unlimited */
-    int has_key_usage, may_sign_certs;
+    int has_key_usage, may_sign, may_sign_certs;
     int has_eku, server_auth;
     span_t alt_names;               /* contents of subjectAltName */
     int refused;                    /* a constraint we cannot enforce */
