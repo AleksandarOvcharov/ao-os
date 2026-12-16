@@ -65,6 +65,7 @@ typedef struct {
     uint64_t cr3;               /* Process page table */
     int is_user;                /* 1 = ring 3 process */
     int exit_code;
+    uint64_t parent_pid;        /* only the parent (or the shell) may wait */
     int detached;               /* 1 = background process, reap automatically */
     uint64_t wait_target;
     uint64_t wake_tick;

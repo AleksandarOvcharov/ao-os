@@ -29,6 +29,11 @@ void _start(void) {
     check("open-kernel", syscall(SYS_OPEN, KERNEL_ADDR, 0, 0) == -1);
     check("print-noncanon", syscall(SYS_PRINT, NONCANONICAL(buf), 0, 0) == -1);
     check("sysinfo-noncanon", syscall(SYS_SYSINFO, NONCANONICAL(buf), 32, 0) == -1);
+    /* This program has no children: every PID, its own included, is refused. */
+    int foreign = 0;
+    for (int pid = 0; pid < 64; pid++)
+        if (ao_waitpid(pid, 0, 1) != -1) foreign++;
+    check("waitpid-foreign", foreign == 0);
     ao_println("badptr done");
     ao_exit(0);
 }

@@ -226,6 +226,7 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     }
 
     p->pid = next_pid++;
+    p->parent_pid = current_process->pid;
     strncpy(p->name, name, 31);
     p->name[31] = '\0';
     p->is_user = is_user;
@@ -352,6 +353,9 @@ void process_wait(uint64_t pid) {
 int process_waitpid(uint64_t pid, int* status, int options) {
     process_t* target = process_get(pid);
     if (!target || target->state == PROC_UNUSED || pid == 0) return -1;
+    /* A process may only wait for (and so reap) its own children. The shell,
+     * PID 0, owns the machine and may wait for anything. */
+    if (current_process->pid != 0 && target->parent_pid != current_process->pid) return -1;
 
     if (options & 1) {
         if (target->state != PROC_TERMINATED) return 0;

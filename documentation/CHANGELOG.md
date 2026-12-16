@@ -2,6 +2,10 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - waitpid limited to children
+
+- Security: a user program can only wait for (and reap) its own children; it used to be able to reap any process by PID. The shell can still wait for anything.
+
 ## Unreleased - Crashing programs no longer halt the machine
 
 - A CPU exception raised by ring 3 code (page fault, #GP, divide error, invalid opcode, ...) kills only that process, with exit code 128 + vector, and the shell carries on. Kernel-mode exceptions, NMI, double fault and machine check still stop the machine. `tools/tests/user/crash.c` triggers each case.
