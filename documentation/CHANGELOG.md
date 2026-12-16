@@ -2,6 +2,10 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - User space hardening
+
+- Security: the kernel's BSS (including process kernel stacks) overlapped the user address window starting at 0x200000, and the ELF loader accepted segments on top of the kernel itself (ring 3 code would then run in ring 0). BSS now lives at 10 MiB, is zeroed at boot, and ELF segments must start at or above 0x200000. The OS now needs at least 16 MiB of RAM.
+
 ## Unreleased - Own FAT tooling
 
 - `tools/mkfs-ao.c`: FAT12/16/32 formatter (`-F`, `-n`, `-s`, `-r`, `-R`, `-f`, `--fsinfo`, `--backup`, `--keep-reserved`); `make host-tools` builds it with `tools/fsck-ao.c`, a read-only checker (FAT copies, chains, cross-links, lost clusters, sizes, FSInfo, backup boot sector).

@@ -44,7 +44,10 @@ static int map_range(process_t* proc, uint64_t start, uint64_t end, uint32_t ph_
 
 static int valid_user_range(uint64_t vaddr, uint64_t size) {
     if (size == 0) return 1;
-    if (vaddr < 0x10000) return 0;
+    /* Below USER_CODE_BASE lies the kernel itself: mapping a segment there
+     * would replace kernel code/data in this address space, and the program's
+     * bytes would then run in ring 0 on its next syscall. */
+    if (vaddr < USER_CODE_BASE) return 0;
     if (vaddr >= USER_STACK_BASE) return 0;
     if (vaddr + size < vaddr) return 0;
     if (vaddr + size > USER_STACK_BASE) return 0;

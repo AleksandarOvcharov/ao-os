@@ -10,26 +10,41 @@ SECTIONS
 
     .text BLOCK(4K) : ALIGN(4K)
     {
-        *(.text)
+        *(.text .text.*)
     }
 
     .rodata BLOCK(4K) : ALIGN(4K)
     {
-        *(.rodata)
+        *(.rodata .rodata.*)
     }
 
     .data BLOCK(4K) : ALIGN(4K)
     {
-        *(.data)
+        *(.data .data.*)
         *(.kernel_api)
     }
 
-    .bss BLOCK(4K) : ALIGN(4K)
+    _kernel_load_end = .;
+
+    /* User processes map their code, data and stack over the virtual range
+     * 0x200000..0x804000 (see process.h). Anything the kernel needs there
+     * would be shadowed during a syscall, so BSS (kernel stacks, tables,
+     * buffers) lives above it. The PMM reserves everything from 1 MB up to
+     * _kernel_end, so no page table or heap block lands in that range either.
+     * Needs at least 16 MB of RAM. */
+    .bss 0xA00000 (NOLOAD) : ALIGN(4K)
     {
+        _bss_start = .;
         *(COMMON)
-        *(.bss)
+        *(.bss .bss.*)
+        . = ALIGN(8);
+        _bss_end = .;
     }
 
     . = ALIGN(4K);
     _kernel_end = .;
+
+    ASSERT(_kernel_load_end <= 0x200000, "kernel image reaches the user address window")
+
+    /DISCARD/ : { *(.eh_frame) *(.note .note.*) *(.comment) }
 }
