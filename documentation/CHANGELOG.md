@@ -2,6 +2,10 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Pipe hang
+
+- Pipes: writing more than the 1 KiB buffer hung the writer forever (the compiler had turned the wait into a jump to itself), and buffer updates were not protected against preemption. A dying process now also closes its pipe ends before it can be switched out.
+
 ## Unreleased - User space hardening
 
 - Security: syscalls reject non-canonical addresses (a user program could halt the machine with #GP), require output buffers to be writable by the caller, and interrupt entry clears the direction flag. `tools/tests/user/` has the hostile test programs.

@@ -14,6 +14,21 @@ typedef struct {
 
 static pipe_t pipes[MAX_PIPES];
 
+/* The two ends run in different processes and are preempted at any point, so
+ * every look at the ring buffer and every update of it happens with
+ * interrupts off. That also makes the compiler reload the fields on each pass
+ * of a wait loop - without it, waiting on a full pipe compiled into a jump to
+ * itself. */
+static inline uint64_t pipe_lock(void) {
+    uint64_t flags;
+    asm volatile("pushfq; popq %0; cli" : "=r"(flags) : : "memory");
+    return flags;
+}
+
+static inline void pipe_unlock(uint64_t flags) {
+    asm volatile("pushq %0; popfq" : : "r"(flags) : "memory", "cc");
+}
+
 int pipe_create(void) {
     for (int i = 0; i < MAX_PIPES; i++) {
         if (!pipes[i].used) {
@@ -35,13 +50,18 @@ int pipe_write(int idx, const void* data, uint32_t len) {
     uint32_t written = 0;
 
     while (written < len) {
-        if (!pipes[idx].read_open) return written > 0 ? (int)written : -1;
-        if (pipes[idx].count >= PIPE_BUF_SIZE) continue;  /* full, busy-wait */
-
-        pipes[idx].buf[pipes[idx].head] = src[written];
-        pipes[idx].head = (pipes[idx].head + 1) % PIPE_BUF_SIZE;
-        pipes[idx].count++;
-        written++;
+        uint64_t flags = pipe_lock();
+        if (!pipes[idx].read_open) {
+            pipe_unlock(flags);
+            return written > 0 ? (int)written : -1;
+        }
+        if (pipes[idx].count < PIPE_BUF_SIZE) {  /* else full, busy-wait */
+            pipes[idx].buf[pipes[idx].head] = src[written];
+            pipes[idx].head = (pipes[idx].head + 1) % PIPE_BUF_SIZE;
+            pipes[idx].count++;
+            written++;
+        }
+        pipe_unlock(flags);
     }
     return (int)written;
 }
@@ -50,8 +70,14 @@ int pipe_read(int idx, void* data, uint32_t maxlen) {
     if (idx < 0 || idx >= MAX_PIPES || !pipes[idx].used || maxlen == 0) return 0;
     uint8_t* dst = (uint8_t*)data;
 
+    uint64_t flags = pipe_lock();
     while (pipes[idx].count == 0) {
-        if (!pipes[idx].write_open) return 0;  /* empty and no more writers: EOF */
+        if (!pipes[idx].write_open) {  /* empty and no more writers: EOF */
+            pipe_unlock(flags);
+            return 0;
+        }
+        pipe_unlock(flags);
+        flags = pipe_lock();
     }
 
     uint32_t n = 0;
@@ -61,6 +87,7 @@ int pipe_read(int idx, void* data, uint32_t maxlen) {
         pipes[idx].count--;
         n++;
     }
+    pipe_unlock(flags);
     return (int)n;
 }
 

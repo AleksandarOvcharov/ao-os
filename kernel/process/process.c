@@ -89,15 +89,21 @@ int process_list(process_t** list) {
     return MAX_PROCESSES;
 }
 
+/* Each end is closed exactly once: the slot may be handed to a new pipeline
+ * as soon as both ends are gone. */
+static void close_process_pipes(process_t* p) {
+    if (p->stdout_pipe >= 0) pipe_close_write_end(p->stdout_pipe);
+    if (p->stdin_pipe >= 0) pipe_close_read_end(p->stdin_pipe);
+    p->stdout_pipe = -1;
+    p->stdin_pipe = -1;
+}
+
 static void process_cleanup(process_t* p) {
     if (!p || p->pid == 0) return;
 
     syscall_close_process_fds(p->pid);
-    /* Redundant with process_exit()/process_terminate() (both already close
-     * these immediately on exit, not just at reap time) - harmless no-op
-     * if already closed, kept here as a safety net. */
-    if (p->stdout_pipe >= 0) pipe_close_write_end(p->stdout_pipe);
-    if (p->stdin_pipe >= 0) pipe_close_read_end(p->stdin_pipe);
+    /* Normally already done on exit; kept as a safety net. */
+    close_process_pipes(p);
 
     for (int i = 0; i < p->user_page_count; i++) {
         if (p->user_pages[i]) pmm_free_page(p->user_pages[i]);
@@ -325,18 +331,13 @@ void process_exit(int exit_code) {
             processes[i].wait_target = 0;
         }
     }
-    asm volatile("sti");
 
-    /* Close any pipe ends this process owned immediately, not only once
-     * someone reaps it (process_cleanup() does the same, redundantly and
-     * harmlessly, in case nobody ever waits on this pid). A process on the
-     * other end of one of these pipes may be blocked waiting for exactly
-     * this - e.g. a reader blocked on an empty buffer needs write_open to
-     * drop to see EOF, and if closure waited for process_waitpid() (reap
-     * time) instead, waiting for the *other* side first (because it
-     * happened to exit earlier) would deadlock both of them. */
-    if (current_process->stdout_pipe >= 0) pipe_close_write_end(current_process->stdout_pipe);
-    if (current_process->stdin_pipe >= 0) pipe_close_read_end(current_process->stdin_pipe);
+    /* Close any pipe ends this process owned now, not only once someone reaps
+     * it: a process on the other end may be blocked waiting for exactly this.
+     * It has to happen before sti - once preempted, a TERMINATED process
+     * never runs again. */
+    close_process_pipes(current_process);
+    asm volatile("sti");
 
     /* Spin until scheduler switches us out */
     while (1) {
@@ -430,12 +431,8 @@ void process_terminate(uint64_t pid) {
             processes[i].state = PROC_READY;
         }
     }
+    close_process_pipes(p);
     asm volatile("sti");
-
-    /* Same reasoning as process_exit(): close this process's pipe ends now,
-     * not only at reap time. */
-    if (p->stdout_pipe >= 0) pipe_close_write_end(p->stdout_pipe);
-    if (p->stdin_pipe >= 0) pipe_close_read_end(p->stdin_pipe);
 }
 
 /* Called from timer IRQ handler (interrupt.asm).
