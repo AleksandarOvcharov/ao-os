@@ -43,6 +43,7 @@
 - **Panic System**: Kernel panic handler for fatal errors with colored screen
 - **CPU Exception Handling (ISR 0-21)**:
   - All 22 CPU exceptions handled: Division by Zero, Debug, NMI, Breakpoint, Overflow, Bound Range, Invalid Opcode, Device Not Available, Double Fault, Invalid TSS, Segment Not Present, Stack Fault, GPF, Page Fault, x87 FPE, Alignment Check, Machine Check, SIMD FPE, and more
+  - A fault in a user program kills only that process; the rest is for faults in the kernel:
   - Blue-screen crash display with full register dump (RAX-R15, CR2, RIP, RFLAGS, CS, SS, RSP)
   - Page Fault details: faulting address, read/write, present/not-present, user/kernel
   - Double Fault uses IST1 dedicated stack for reliability

@@ -2,6 +2,7 @@
 #include "vga.h"
 #include "string.h"
 #include "serial.h"
+#include "process.h"
 
 static const char* exception_names[] = {
     "Division by Zero",
@@ -61,8 +62,48 @@ static void dump_register(const char* name, uint64_t val) {
     print_hex(val);
 }
 
+/* A fault raised by ring 3 code is that program's own bug: report it, end the
+ * process and let everything else keep running. The message goes to the real
+ * terminal even if the process's stdout is a pipe. Never returns -
+ * process_exit() spins on this process's kernel stack until the scheduler
+ * switches away for good. */
+static void kill_faulting_process(registers_t* regs) {
+    process_t* p = process_get_current();
+
+    terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));
+    terminal_writestring("\n");
+    terminal_writestring(p->name);
+    terminal_writestring(" killed: ");
+    terminal_writestring(regs->int_no < 22 ? exception_names[regs->int_no] : "Unknown Exception");
+    terminal_writestring("\n  RIP=");
+    print_hex(regs->rip);
+    if (regs->int_no == 14) {
+        terminal_writestring((regs->err_code & 16) ? "  executing " :
+                             (regs->err_code & 2) ? "  writing " : "  reading ");
+        print_hex(regs->cr2);
+    }
+    terminal_writestring("\n");
+    terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
+
+    serial_writestring("User process killed: ");
+    serial_writestring(p->name);
+    serial_writestring("  RIP="); serial_print_hex(regs->rip);
+    serial_writestring("  ERR="); serial_print_hex(regs->err_code);
+    serial_writestring("  CR2="); serial_print_hex(regs->cr2);
+    serial_writestring("\n");
+
+    process_exit(128 + (int)regs->int_no);
+}
+
 void exception_handler(registers_t* regs) {
     asm volatile("cli");
+
+    /* NMI, double fault and machine check are about the machine, not the
+     * program that happened to be running. */
+    if ((regs->cs & 3) == 3 &&
+        regs->int_no != 2 && regs->int_no != 8 && regs->int_no != 18) {
+        kill_faulting_process(regs);
+    }
 
     uint8_t panic_bg = vga_entry_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);
     uint8_t panic_title = vga_entry_color(VGA_COLOR_LIGHT_BROWN, VGA_COLOR_BLUE);

@@ -9,7 +9,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **Memory Management**: E820 memory map, bitmap PMM (up to 4 GB), VMM with 4-level page tables
 - **Process Management**: Process creation, background user jobs, round-robin scheduler, preemptive context switching
 - **User Mode (Ring 3)**: User programs run in ring 3 with kernel/user separation via GDT and page tables
-- **CPU Exception Handling**: All 22 CPU exceptions (ISR 0-21) with blue-screen register dump
+- **CPU Exception Handling**: All 22 CPU exceptions (ISR 0-21); a faulting user program is killed, a kernel fault shows a blue-screen register dump
 - **Enhanced CPUID**: Brand string, feature flags (SSE, AVX, NX...), family/model/stepping
 - **VGA Text Mode**: 80x25 color text display with 1000-line scrollback (PageUp/PageDown)
 - **Interrupt-Driven Keyboard**: PS/2 keyboard via IRQ1 with ring buffer (no polling)

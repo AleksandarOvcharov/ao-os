@@ -2,6 +2,10 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Crashing programs no longer halt the machine
+
+- A CPU exception raised by ring 3 code (page fault, #GP, divide error, invalid opcode, ...) kills only that process, with exit code 128 + vector, and the shell carries on. Kernel-mode exceptions, NMI, double fault and machine check still stop the machine. `tools/tests/user/crash.c` triggers each case.
+
 ## Unreleased - Pipe hang
 
 - Pipes: writing more than the 1 KiB buffer hung the writer forever (the compiler had turned the wait into a jump to itself), and buffer updates were not protected against preemption. A dying process now also closes its pipe ends before it can be switched out.
