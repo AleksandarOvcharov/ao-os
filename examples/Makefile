@@ -9,7 +9,7 @@ LDFLAGS = -nostdlib -Wl,--oformat=binary -Wl,-Ttext=0x200000
 AOBCOMPILE = ../tools/aobcompile
 
 # Source files. The network programs are built as ELF only.
-ELF_SOURCES = httpd.c fetch.c
+ELF_SOURCES = httpd.c fetch.c udpecho.c
 SOURCES = $(filter-out $(ELF_SOURCES),$(wildcard *.c))
 ELFS = $(ELF_SOURCES:.c=.elf)
 BINARIES = $(SOURCES:.c=.bin)
@@ -45,7 +45,7 @@ help:
 	@echo "  all     - Build both .bin and .aob files (default), plus the .elf programs"
 	@echo "  bin     - Build only .bin files"
 	@echo "  aob     - Build only .aob files (requires .bin first)"
-	@echo "  elf     - Build the network programs (httpd, fetch)"
+	@echo "  elf     - Build the network programs (httpd, fetch, udpecho)"
 	@echo "  clean   - Remove all built files"
 	@echo ""
 	@echo "Usage:"

@@ -93,6 +93,15 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
         case SYS_SOCKCLOSE:
             return sys_sockclose((int)arg1);
 
+        case SYS_UDPOPEN:
+            return sys_udpopen((uint32_t)arg1);
+
+        case SYS_SENDTO:
+            return sys_sendto((int)arg1, arg2);
+
+        case SYS_RECVFROM:
+            return sys_recvfrom((int)arg1, arg2);
+
         default:
             return -1;
     }

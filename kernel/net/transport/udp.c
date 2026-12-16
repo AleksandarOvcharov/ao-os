@@ -1,19 +1,24 @@
-/* UDP: a few bindable sockets (one queued datagram each) plus the legacy
+/* UDP: a few bindable sockets (a short datagram queue each) plus the legacy
  * "last datagram to an unbound port" buffer behind udp-listen. */
 #include "net_internal.h"
 #include "string.h"
 
-#define UDP_MAX_SOCKS 4
+#define UDP_MAX_SOCKS 8
+#define UDP_QUEUE     4
 
 typedef struct {
-    int used;
-    int has;
-    uint16_t port;
     uint32_t src_ip;
     uint16_t src_port;
     uint16_t len;
-    uint64_t owner;     /* process waiting on it; 0 = the kernel */
     uint8_t data[UDP_DGRAM_MAX];
+} datagram_t;
+
+typedef struct {
+    int used;
+    uint16_t port;
+    uint64_t owner;             /* process that may use it; 0 = the kernel */
+    int head, count;
+    datagram_t queue[UDP_QUEUE];
 } udp_sock_t;
 
 typedef struct {
@@ -46,12 +51,16 @@ void udp_unbind(int sock) {
     if (sock < 0 || sock >= UDP_MAX_SOCKS) return;
     uint64_t fl = net_irq_save();
     socks[sock].used = 0;
-    socks[sock].has = 0;
+    socks[sock].count = 0;
     net_irq_restore(fl);
 }
 
 void udp_set_owner(int sock, uint64_t owner) {
     if (sock >= 0 && sock < UDP_MAX_SOCKS) socks[sock].owner = owner;
+}
+
+int udp_owned(int sock, uint64_t owner) {
+    return sock >= 0 && sock < UDP_MAX_SOCKS && socks[sock].used && socks[sock].owner == owner;
 }
 
 void udp_release_owner(uint64_t owner) {
@@ -80,13 +89,14 @@ void udp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
 
     for (int i = 0; i < UDP_MAX_SOCKS; i++) {
         if (!socks[i].used || socks[i].port != dport) continue;
-        if (socks[i].has) return;                 /* queue full: drop */
+        if (socks[i].count == UDP_QUEUE) return;  /* queue full: drop */
         if (plen > UDP_DGRAM_MAX) plen = UDP_DGRAM_MAX;
-        memcpy(socks[i].data, udp + 8, plen);
-        socks[i].len = plen;
-        socks[i].src_ip = src;
-        socks[i].src_port = sport;
-        socks[i].has = 1;
+        datagram_t* d = &socks[i].queue[(socks[i].head + socks[i].count) % UDP_QUEUE];
+        memcpy(d->data, udp + 8, plen);
+        d->len = plen;
+        d->src_ip = src;
+        d->src_port = sport;
+        socks[i].count++;
         return;
     }
 
@@ -104,14 +114,16 @@ int udp_recv(int sock, void* buf, uint16_t max, uint32_t* src_ip, uint16_t* src_
     if (sock < 0 || sock >= UDP_MAX_SOCKS || !socks[sock].used) return -1;
     uint32_t end = timer_get_ticks() + timeout_ticks;
     do {
-        if (!socks[sock].has) net_poll();
-        if (socks[sock].has) {
+        if (!socks[sock].count) net_poll();
+        if (socks[sock].count) {
             uint64_t fl = net_irq_save();
-            uint16_t n = socks[sock].len < max ? socks[sock].len : max;
-            memcpy(buf, socks[sock].data, n);
-            if (src_ip) *src_ip = socks[sock].src_ip;
-            if (src_port) *src_port = socks[sock].src_port;
-            socks[sock].has = 0;
+            const datagram_t* d = &socks[sock].queue[socks[sock].head];
+            uint16_t n = d->len < max ? d->len : max;
+            memcpy(buf, d->data, n);
+            if (src_ip) *src_ip = d->src_ip;
+            if (src_port) *src_port = d->src_port;
+            socks[sock].head = (socks[sock].head + 1) % UDP_QUEUE;
+            socks[sock].count--;
             net_irq_restore(fl);
             return n ? n : 1;   /* never report an empty datagram as "timeout" */
         }

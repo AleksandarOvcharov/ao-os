@@ -31,6 +31,9 @@ int sys_accept(int sock, uint32_t timeout_ticks);
 int sys_send(int sock, uint64_t addr, uint32_t len);
 int sys_recv(int sock, uint64_t addr, uint32_t len);
 int sys_sockclose(int sock);
+int sys_udpopen(uint32_t port);
+int sys_sendto(int sock, uint64_t msg_addr);
+int sys_recvfrom(int sock, uint64_t msg_addr);
 void sys_net_exit(void);
 
 #endif

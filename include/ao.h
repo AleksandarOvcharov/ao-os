@@ -34,6 +34,9 @@ typedef unsigned long uintptr_t;
 #define SYS_SEND        20
 #define SYS_RECV        21
 #define SYS_SOCKCLOSE   22
+#define SYS_UDPOPEN     23
+#define SYS_SENDTO      24
+#define SYS_RECVFROM    25
 
 // Colors
 enum vga_color {
@@ -173,6 +176,33 @@ static inline int ao_recv(int sock, void* buf, uint32_t len) {
 
 static inline int ao_sockclose(int sock) {
     return syscall(SYS_SOCKCLOSE, (uint64_t)sock, 0, 0);
+}
+
+// UDP. Datagrams of up to 1472 bytes.
+typedef struct {
+    uint32_t ip;
+    uint16_t port;
+    uint16_t len;           // bytes to send, or the room in data
+    void* data;
+} ao_udp_msg_t;
+
+/* A socket bound to port (0 = any free one), or a negative error. */
+static inline int ao_udp_open(uint16_t port) {
+    return syscall(SYS_UDPOPEN, port, 0, 0);
+}
+
+static inline int ao_sendto(int sock, uint32_t ip, uint16_t port, const void* data, uint16_t len) {
+    ao_udp_msg_t msg = { ip, port, len, (void*)data };
+    return syscall(SYS_SENDTO, (uint64_t)sock, (uintptr_t)&msg, 0);
+}
+
+/* Bytes received and who sent them, AO_NET_TIMEOUT after 10 s, or AO_NET_ERR. */
+static inline int ao_recvfrom(int sock, void* buf, uint16_t max, uint32_t* ip, uint16_t* port) {
+    ao_udp_msg_t msg = { 0, 0, max, buf };
+    int n = syscall(SYS_RECVFROM, (uint64_t)sock, (uintptr_t)&msg, 0);
+    if (n > 0 && ip) *ip = msg.ip;
+    if (n > 0 && port) *port = msg.port;
+    return n;
 }
 
 // argc/argv - written by shell before execution at 0x00091000

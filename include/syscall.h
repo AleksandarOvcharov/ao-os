@@ -26,6 +26,9 @@
 #define SYS_SEND        20
 #define SYS_RECV        21
 #define SYS_SOCKCLOSE   22
+#define SYS_UDPOPEN     23
+#define SYS_SENDTO      24
+#define SYS_RECVFROM    25
 
 void syscall_init(void);
 int  syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3);

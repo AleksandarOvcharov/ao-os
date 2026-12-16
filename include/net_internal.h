@@ -110,12 +110,13 @@ void ip_input(const uint8_t* frame, uint16_t len);
 void icmp_input(const uint8_t* ip, uint8_t ihl, uint16_t total);
 
 /* ── udp.c ────────────────────────────────────────────────────────────── */
-#define UDP_DGRAM_MAX 576
+#define UDP_DGRAM_MAX 1472      /* what fits an Ethernet frame */
 void udp_input(const uint8_t* ip, uint8_t ihl, uint16_t total);
 int  udp_bind(uint16_t port);                 /* socket id or -1 */
 void udp_unbind(int sock);
 /* So that a process killed while it waits does not keep the socket. */
 void udp_set_owner(int sock, uint64_t owner);
+int  udp_owned(int sock, uint64_t owner);
 void udp_release_owner(uint64_t owner);
 /* Blocks up to timeout_ticks. Returns datagram length, 0 on timeout. */
 int  udp_recv(int sock, void* buf, uint16_t max, uint32_t* src_ip, uint16_t* src_port,

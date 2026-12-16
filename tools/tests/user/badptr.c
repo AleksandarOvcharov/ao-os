@@ -49,6 +49,15 @@ void _start(void) {
     check("accept-timeout", ao_accept(l, 10) == AO_NET_TIMEOUT);
     check("send-listener", ao_send(l, buf, 4) == -1);
     check("close-listener", ao_sockclose(l) == 0 && ao_accept(l, 1) == -1);
+    int u = ao_udp_open(0);
+    check("udp-open", u >= 0);
+    check("udp-dhcp-port", ao_udp_open(68) < 0);
+    ao_udp_msg_t msg = { 0x0A000202U, 9, 4, (void*)KERNEL_ADDR };
+    check("sendto-kernel-data", syscall(SYS_SENDTO, (uint64_t)u, (uint64_t)&msg, 0) == -1);
+    check("sendto-kernel-msg", syscall(SYS_SENDTO, (uint64_t)u, KERNEL_ADDR, 0) == -1);
+    check("recvfrom-kernel-data", syscall(SYS_RECVFROM, (uint64_t)u, (uint64_t)&msg, 0) == -1);
+    check("recvfrom-kernel-msg", syscall(SYS_RECVFROM, (uint64_t)u, KERNEL_ADDR, 0) == -1);
+    check("udp-close", ao_sockclose(u) == 0 && ao_sendto(u, 0x0A000202U, 9, buf, 4) == -1);
     ao_println("badptr done");
     ao_exit(0);
 }

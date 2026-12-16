@@ -89,6 +89,18 @@ int net_dns_resolve_for(const char* name, uint32_t* ip, uint64_t owner);
 /* Frees everything the network stack holds for a process. graceful = 0 never
  * waits (connections are reset). */
 void net_release_owner(uint64_t owner, int graceful);
+/* ── UDP sockets of processes (datagrams of up to NET_UDP_MAX bytes) ─── */
+#define NET_UDP_MAX 1472
+/* port 0 picks a free one. A socket number, NET_TCP_ERR_IN_USE, _NO_SLOT or _NO_NIC. */
+int  net_udp_open(uint16_t port, uint64_t owner);
+int  net_udp_owned(int sock, uint64_t owner);
+void net_udp_close(int sock);
+/* 0, or -1 (also when the next hop does not answer). */
+int  net_udp_sendto(int sock, uint32_t ip, uint16_t port, const void* data, uint16_t len);
+/* Bytes received, 0 = nothing within timeout_ticks, -1 = no such socket. */
+int  net_udp_recvfrom(int sock, void* buf, uint16_t max, uint32_t* ip, uint16_t* port,
+                      uint32_t timeout_ticks);
+
 /* Like net_ping_ipv4() but reports the round-trip time in milliseconds. */
 int net_ping_rtt(uint32_t ip, uint32_t* rtt_ms);
 

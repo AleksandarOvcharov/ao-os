@@ -2,8 +2,9 @@
 
 All notable changes to AO OS will be documented in this file.
 
-## Unreleased - Several TLS connections
+## Unreleased - UDP for programs
 
+- System calls 23-25: UDP sockets (`ao_udp_open`, `ao_sendto`, `ao_recvfrom`; datagrams up to 1472 bytes) and the example `examples/udpecho.c`.
 - Up to 4 TLS connections at once; handshakes take turns.
 - A server certificate whose key usage does not allow signing is refused.
 
