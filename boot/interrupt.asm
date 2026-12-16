@@ -58,6 +58,7 @@ ISR_ERR   21    ; Control Protection Exception
 extern exception_handler
 
 isr_common_stub:
+    cld
     ; Save all general-purpose registers
     push rax
     push rbx
@@ -116,6 +117,7 @@ isr_common_stub:
 extern schedule_tick
 global irq0_handler
 irq0_handler:
+    cld
     ; Save all general-purpose registers (must match cpu_context_t layout)
     push rax
     push rbx
@@ -167,6 +169,7 @@ irq0_handler:
 extern keyboard_irq_handler
 global irq1_handler
 irq1_handler:
+    cld
     push rax
     push rbx
     push rcx
@@ -204,6 +207,7 @@ extern net_irq_handler
 %macro IRQ_SLAVE_HANDLER 2
 global %1
 %1:
+    cld
     push rax
     push rbx
     push rcx
@@ -248,6 +252,7 @@ IRQ_SLAVE_HANDLER irq11_handler, 11
 ; still needs an EOI to the master for the cascade line.
 global irq7_handler
 irq7_handler:
+    cld
     push rax
     mov al, 0x0B            ; OCW3: read in-service register
     out 0x20, al
@@ -262,6 +267,7 @@ irq7_handler:
 
 global irq15_handler
 irq15_handler:
+    cld
     push rax
     mov al, 0x0B
     out 0xA0, al
@@ -283,6 +289,7 @@ irq15_handler:
 global syscall_handler
 extern syscall_dispatch
 syscall_handler:
+    cld
     push rbx
     push rcx
     push rdx

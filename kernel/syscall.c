@@ -55,6 +55,15 @@ static int user_buf_ok(uint64_t addr, uint64_t len) {
     return vmm_user_range_ok(p->cr3, addr, len);
 }
 
+/* user_buf_ok() for buffers the kernel writes into: they must also be
+ * writable by the process (not its code or read-only data). */
+static int user_out_ok(uint64_t addr, uint64_t len) {
+    if (len == 0) return 1;
+    process_t* p = process_get_current();
+    if (!p || !p->is_user) return 0;
+    return vmm_user_range_writable(p->cr3, addr, len);
+}
+
 /* Validates a NUL-terminated user string and returns its length, or -1 if
  * it isn't fully readable by the calling process within SYSCALL_MAX_STR. */
 static long user_str_len(uint64_t addr) {
@@ -141,7 +150,7 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
             char* buf = (char*)(uintptr_t)arg1;
             uint32_t maxlen = (uint32_t)arg2;
             if (!buf || maxlen == 0) return -1;
-            if (!user_buf_ok(arg1, maxlen)) return -1;
+            if (!user_out_ok(arg1, maxlen)) return -1;
             process_t* self = process_get_current();
             int piped = self && self->stdin_pipe >= 0;
             uint32_t i = 0;
@@ -182,7 +191,7 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
             char* buf = (char*)(uintptr_t)arg1;
             uint32_t maxlen = (uint32_t)arg2;
             if (!buf || maxlen < 2) return -1;  /* maxlen-2 below would underflow otherwise */
-            if (!user_buf_ok(arg1, maxlen)) return -1;
+            if (!user_out_ok(arg1, maxlen)) return -1;
             const char* name = "AO-OS";
             const char* ver  = KERNEL_VERSION_STRING;
             uint32_t i = 0;
@@ -199,21 +208,31 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
             if (user_str_len(arg1) < 0) return -1;
             process_t* opener = process_get_current();
             if (!opener) return -1;
-            for (int i = 0; i < MAX_FD; i++) {
+            /* Claim a slot before reading: syscalls are preemptible, so two
+             * processes could otherwise pick the same free one. */
+            int fd = -1;
+            asm volatile("cli");
+            for (int i = 0; i < MAX_FD && fd < 0; i++) {
                 if (!fd_table[i].used) {
-                    uint32_t sz = 0;
-                    if (fs_read(name, fd_table[i].data, &sz, sizeof(fd_table[i].data)) != 0) return -1;
-                    fd_table[i].size = sz;
-                    fd_table[i].pos  = 0;
                     fd_table[i].used = 1;
                     fd_table[i].owner_pid = opener->pid;
-                    int nlen = 0;
-                    while (name[nlen] && nlen < 255) { fd_table[i].name[nlen] = name[nlen]; nlen++; }
-                    fd_table[i].name[nlen] = '\0';
-                    return i;
+                    fd_table[i].size = 0;
+                    fd_table[i].pos = 0;
+                    fd = i;
                 }
             }
-            return -1;
+            asm volatile("sti");
+            if (fd < 0) return -1;
+            uint32_t sz = 0;
+            if (fs_read(name, fd_table[fd].data, &sz, sizeof(fd_table[fd].data)) != 0) {
+                fd_table[fd].used = 0;
+                return -1;
+            }
+            fd_table[fd].size = sz;
+            int nlen = 0;
+            while (name[nlen] && nlen < 255) { fd_table[fd].name[nlen] = name[nlen]; nlen++; }
+            fd_table[fd].name[nlen] = '\0';
+            return fd;
         }
 
         case SYS_READ: {
@@ -223,7 +242,7 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
             process_t* reader = process_get_current();
             if (fd < 0 || fd >= MAX_FD || !fd_table[fd].used || !buf) return -1;
             if (!reader || fd_table[fd].owner_pid != reader->pid) return -1;
-            if (len > 0 && !user_buf_ok(arg2, len)) return -1;
+            if (len > 0 && !user_out_ok(arg2, len)) return -1;
             if (fd_table[fd].pos >= fd_table[fd].size) return 0;
             uint32_t remaining = fd_table[fd].size - fd_table[fd].pos;
             if (len > remaining) len = remaining;
@@ -255,7 +274,7 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
             return 0;
 
         case SYS_WAITPID:
-            if (arg2 && !user_buf_ok(arg2, sizeof(int))) return -1;
+            if (arg2 && !user_out_ok(arg2, sizeof(int))) return -1;
             return process_waitpid(arg1, (int*)(uintptr_t)arg2, (int)arg3);
 
         case SYS_SLEEP:

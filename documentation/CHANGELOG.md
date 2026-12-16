@@ -4,6 +4,7 @@ All notable changes to AO OS will be documented in this file.
 
 ## Unreleased - User space hardening
 
+- Security: syscalls reject non-canonical addresses (a user program could halt the machine with #GP), require output buffers to be writable by the caller, and interrupt entry clears the direction flag. `tools/tests/user/` has the hostile test programs.
 - Security: the kernel's BSS (including process kernel stacks) overlapped the user address window starting at 0x200000, and the ELF loader accepted segments on top of the kernel itself (ring 3 code would then run in ring 0). BSS now lives at 10 MiB, is zeroed at boot, and ELF segments must start at or above 0x200000. The OS now needs at least 16 MiB of RAM.
 
 ## Unreleased - Own FAT tooling

@@ -52,6 +52,7 @@ uint64_t vmm_get_physical_in(uint64_t cr3, uint64_t virt);
  * pointer, which only resolves correctly against the live CR3.
  * Reject (don't dereference) anything that doesn't pass these. */
 int vmm_user_range_ok(uint64_t cr3, uint64_t virt, uint64_t size);
+int vmm_user_range_writable(uint64_t cr3, uint64_t virt, uint64_t size);
 long vmm_user_strlen(uint64_t cr3, uint64_t virt, uint64_t max_len);
 
 /* Invalidate a single TLB entry */
