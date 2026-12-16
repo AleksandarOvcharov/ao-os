@@ -54,13 +54,14 @@ int tls_open(const char* host, uint32_t ip, uint16_t port) {
     tls_opens++; strcpy(tls_host, host); tls_port = port;
     return net_tcp_open(ip, port) < 0 ? -1 : 0;
 }
-int tls_write(const void* d, uint32_t l) { return net_tcp_write(0, d, l) == (int)l ? 0 : -1; }
+int tls_write(int h, const void* d, uint32_t l) { (void)h; return net_tcp_write(0, d, l) == (int)l ? 0 : -1; }
 static int tls_end = -1;                           /* -2: cut off without close_notify */
-int tls_read(void* b, uint32_t max, uint32_t t) {
+int tls_read(int h, void* b, uint32_t max, uint32_t t) {
+    (void)h;
     int n = net_tcp_read(0, b, max, t);
     return n < 0 ? tls_end : n;
 }
-void tls_close(void) { }
+void tls_close(int h) { (void)h; }
 
 /* ── Sink ────────────────────────────────────────────────────────────── */
 static char body[4096]; static uint32_t body_len;

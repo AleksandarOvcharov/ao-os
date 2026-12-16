@@ -7,6 +7,7 @@ Usage: tls_server.py PORT CHAIN.pem KEY FILE [1.2]
 import socket
 import ssl
 import sys
+import threading
 
 
 def main():
@@ -22,8 +23,7 @@ def main():
     listener = socket.socket()
     listener.bind(("127.0.0.1", int(port)))
     listener.listen()
-    while True:
-        conn, _ = listener.accept()
+    def serve(conn):
         try:
             with context.wrap_socket(conn, server_side=True) as tls:
                 request = b""
@@ -37,6 +37,9 @@ def main():
         except (ssl.SSLError, OSError) as error:
             print(error, file=sys.stderr)
 
+    while True:
+        conn, _ = listener.accept()
+        threading.Thread(target=serve, args=(conn,), daemon=True).start()
 
 if __name__ == "__main__":
     main()

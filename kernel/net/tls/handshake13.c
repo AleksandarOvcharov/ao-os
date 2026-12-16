@@ -32,10 +32,10 @@ int tls_handshake13(const char* host, const tls_keys_t* k, const server_hello_t*
     if (tls_shared_secret(k, sh->group, sh->share, sh->share_len, shared) != 32) return -1;
     tls_transcript_hash(th);
     tls_handshake_secrets(shared, th, client_hs, server_hs, master);
-    tls_set_traffic(&tls_conn.in, server_hs, tls_conn.suite);
-    tls_set_traffic(&tls_conn.out, client_hs, tls_conn.suite);
-    tls_conn.encrypt_in = 1;
-    tls_conn.encrypt_out = 1;
+    tls_set_traffic(&tls_hs->in, server_hs, tls_hs->suite);
+    tls_set_traffic(&tls_hs->out, client_hs, tls_hs->suite);
+    tls_hs->encrypt_in = 1;
+    tls_hs->encrypt_out = 1;
 
     if (tls_next_message(&type, &msg, &len)) return -1;
     if (type != HS_ENCRYPTED_EXTENSIONS) return tls_fail("expected EncryptedExtensions");
@@ -74,15 +74,15 @@ int tls_handshake13(const char* host, const tls_keys_t* k, const server_hello_t*
     if (wants_certificate) {                         /* answer: we have none */
         static const uint8_t none[8] = {HS_CERTIFICATE, 0, 0, 4, 0, 0, 0, 0};
         tls_transcript_add(none, sizeof(none));
-        if (tls_record_write(REC_HANDSHAKE, none, sizeof(none))) return -1;
+        if (tls_record_write(tls_hs, REC_HANDSHAKE, none, sizeof(none))) return -1;
     }
     uint8_t finished[36] = {HS_FINISHED, 0, 0, 32};
     tls_transcript_hash(th);
     tls_finished_mac(client_hs, th, finished + 4);
-    if (tls_record_write(REC_HANDSHAKE, finished, sizeof(finished))) return -1;
+    if (tls_record_write(tls_hs, REC_HANDSHAKE, finished, sizeof(finished))) return -1;
 
-    tls_set_traffic(&tls_conn.in, server_app, tls_conn.suite);
-    tls_set_traffic(&tls_conn.out, client_app, tls_conn.suite);
+    tls_set_traffic(&tls_hs->in, server_app, tls_hs->suite);
+    tls_set_traffic(&tls_hs->out, client_app, tls_hs->suite);
     memset(shared, 0, sizeof(shared));
     memset(master, 0, sizeof(master));
     return 0;

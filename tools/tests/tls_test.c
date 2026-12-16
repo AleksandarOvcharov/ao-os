@@ -39,7 +39,8 @@ void rtc_read(rtc_time_t* t) {
     t->weekday = (uint8_t)g->tm_wday;
 }
 
-int net_tcp_open(uint32_t ip, uint16_t port) {
+int net_tcp_open_for(uint32_t ip, uint16_t port, uint64_t owner) {
+    (void)owner;
     int s = (int)socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in a = {0};
     a.sin_family = AF_INET;
@@ -217,22 +218,55 @@ static int verify(char** argv) {
 static int get(const char* host, int port, const char* path, const char* out) {
     char request[512];
     static uint8_t buf[4096];
-    if (tls_open(host, 0x7f000001u, (uint16_t)port) != 0) {
+    int h = tls_open(host, 0x7f000001u, (uint16_t)port);
+    if (h < 0) {
         printf("%s\n", tls_error());
         return 1;
     }
     int n = snprintf(request, sizeof(request), "GET %s HTTP/1.0\r\nHost: %s\r\n\r\n", path, host);
-    if (tls_write(request, (uint32_t)n) != 0) return 1;
+    if (tls_write(h, request, (uint32_t)n) != 0) return 1;
     FILE* f = fopen(out, "wb");
     int r;
-    while ((r = tls_read(buf, sizeof(buf), 500)) > 0) fwrite(buf, 1, (size_t)r, f);
+    while ((r = tls_read(h, buf, sizeof(buf), 500)) > 0) fwrite(buf, 1, (size_t)r, f);
     fclose(f);
-    tls_close();
+    tls_close(h);
     if (r != -1) {
         printf("no clean end: %s\n", r == 0 ? "timeout" : tls_error());
         return 1;
     }
     return 0;
+}
+
+/* As many connections as fit, read in turns: each must get its own answer. */
+static int many(const char* host, int port, const char* path) {
+    int h[TLS_MAX_CONNS], done[TLS_MAX_CONNS] = {0}, open = TLS_MAX_CONNS;
+    static uint8_t got[TLS_MAX_CONNS][300000];
+    size_t have[TLS_MAX_CONNS] = {0};
+    char request[512];
+    int n = snprintf(request, sizeof(request), "GET %s HTTP/1.0\r\nHost: %s\r\n\r\n", path, host);
+    for (int i = 0; i < TLS_MAX_CONNS; i++) {
+        h[i] = tls_open(host, 0x7f000001u, (uint16_t)port);
+        if (h[i] < 0 || tls_write(h[i], request, (uint32_t)n)) { printf("connection %d: %s\n", i, tls_error()); return 1; }
+    }
+    if (tls_open(host, 0x7f000001u, (uint16_t)port) != -1 || strcmp(tls_error(), "too many TLS connections")) {
+        printf("FAIL: a connection too many was accepted\n");
+        return 1;
+    }
+    while (open) {
+        for (int i = 0; i < TLS_MAX_CONNS; i++) {
+            if (done[i]) continue;
+            int r = tls_read(h[i], got[i] + have[i], 999, 500);
+            if (r > 0) { have[i] += (size_t)r; continue; }
+            if (r != -1) { printf("connection %d did not end cleanly: %s\n", i, tls_error()); return 1; }
+            tls_close(h[i]);
+            done[i] = 1;
+            open--;
+        }
+    }
+    for (int i = 1; i < TLS_MAX_CONNS; i++)
+        if (have[i] != have[0] || memcmp(got[i], got[0], have[0])) { printf("FAIL: answers differ\n"); return 1; }
+    printf("%lu\n", (unsigned long)have[0]);
+    return have[0] < 200000;
 }
 
 int main(int argc, char** argv) {
@@ -246,6 +280,7 @@ int main(int argc, char** argv) {
     }
     if (argc == 2 && strcmp(argv[1], "random") == 0) return randomness();
     if (argc == 6 && strcmp(argv[1], "verify") == 0) return verify(argv + 2);
+    if (argc == 5 && strcmp(argv[1], "many") == 0) return many(argv[2], atoi(argv[3]), argv[4]);
     if (argc == 6 && strcmp(argv[1], "get") == 0) return get(argv[2], atoi(argv[3]), argv[4], argv[5]);
     return 2;
 }

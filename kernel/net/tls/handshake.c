@@ -14,14 +14,14 @@ int tls_handshake(const char* host) {
 
     uint32_t hello_len = tls_client_hello(hello, host, &keys);
     tls_transcript_add(hello, hello_len);
-    if (tls_record_write(REC_HANDSHAKE, hello, hello_len)) return -1;
+    if (tls_record_write(tls_hs, REC_HANDSHAKE, hello, hello_len)) return -1;
 
     if (tls_next_message(&type, &msg, &len)) return -1;
     if (type != HS_SERVER_HELLO) return tls_fail("expected ServerHello");
     if (tls_server_hello(msg, len, &keys, &sh)) return -1;
     tls_transcript_add(msg, len);
-    tls_conn.version = sh.version;
-    tls_conn.suite = sh.suite;
+    tls_hs->version = sh.version;
+    tls_hs->suite = sh.suite;
 
     int r;
     if (sh.version == 0x0304) {

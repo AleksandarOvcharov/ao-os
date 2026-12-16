@@ -2,8 +2,9 @@
 
 All notable changes to AO OS will be documented in this file.
 
-## Unreleased - Certificate key usage
+## Unreleased - Several TLS connections
 
+- Up to 4 TLS connections at once; handshakes take turns.
 - A server certificate whose key usage does not allow signing is refused.
 
 ## Unreleased - Sockets and TLS 1.2

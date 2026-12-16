@@ -48,16 +48,16 @@ void tls_finished_mac(const uint8_t secret[32], const uint8_t transcript[32], ui
 
 void tls12_set_keys(const uint8_t master[48], const uint8_t client_random[32],
                     const uint8_t server_random[32]) {
-    size_t key = tls_key_length(tls_conn.suite);
-    size_t iv = tls_suite_is_gcm(tls_conn.suite) ? 4 : 12;     /* GCM: the salt only */
+    size_t key = tls_key_length(tls_hs->suite);
+    size_t iv = tls_suite_is_gcm(tls_hs->suite) ? 4 : 12;     /* GCM: the salt only */
     uint8_t seed[64], block[2 * (32 + 12)];         /* two keys, two IVs */
     memcpy(seed, server_random, 32);
     memcpy(seed + 32, client_random, 32);
-    tls12_prf(tls_suite_hash(tls_conn.suite), master, 48, "key expansion", seed, 64, block, 2 * (key + iv));
-    memcpy(tls_conn.out.key, block, key);
-    memcpy(tls_conn.in.key, block + key, key);
-    memcpy(tls_conn.out.iv, block + 2 * key, iv);
-    memcpy(tls_conn.in.iv, block + 2 * key + iv, iv);
-    tls_conn.out.seq = tls_conn.in.seq = 0;
+    tls12_prf(tls_suite_hash(tls_hs->suite), master, 48, "key expansion", seed, 64, block, 2 * (key + iv));
+    memcpy(tls_hs->out.key, block, key);
+    memcpy(tls_hs->in.key, block + key, key);
+    memcpy(tls_hs->out.iv, block + 2 * key, iv);
+    memcpy(tls_hs->in.iv, block + 2 * key + iv, iv);
+    tls_hs->out.seq = tls_hs->in.seq = 0;
     memset(block, 0, sizeof(block));
 }

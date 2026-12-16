@@ -24,7 +24,7 @@ void tls_transcript_hash(uint8_t out[32]) {
 }
 
 size_t tls12_transcript_hash(uint8_t out[48]) {
-    if (tls_suite_hash(tls_conn.suite) == HASH_SHA256) {
+    if (tls_suite_hash(tls_hs->suite) == HASH_SHA256) {
         tls_transcript_hash(out);
         return 32;
     }
@@ -53,12 +53,12 @@ int tls_next_message(uint8_t* type, uint8_t** msg, uint32_t* len) {
         }
         uint8_t rtype, *data;
         uint32_t dlen;
-        int r = tls_record_read(&rtype, &data, &dlen, TLS_HS_TIMEOUT);
+        int r = tls_record_read(tls_hs, &rtype, &data, &dlen, TLS_HS_TIMEOUT);
         if (r == 0) return tls_fail("the server stopped answering during the handshake");
         if (r < 0) return tls_fail("connection closed during the handshake");
         if (rtype == REC_ALERT) {
             /* TLS 1.2 servers send warnings, e.g. about the server name. */
-            if (!tls_conn.encrypt_in && dlen == 2 && data[0] == 1 && data[1] != 0) continue;
+            if (!tls_hs->encrypt_in && dlen == 2 && data[0] == 1 && data[1] != 0) continue;
             return tls_fail("the server refused the handshake (no common version, cipher or key exchange)");
         }
         if (rtype != REC_HANDSHAKE) return tls_fail("unexpected record during the handshake");

@@ -22,7 +22,7 @@
 #include "crypto.h"
 #include "string.h"
 
-/* Records the first failure for tls_error() and returns -1. */
+/* Records the failure of the handshake in progress and returns -1. */
 int tls_fail(const char* why);
 
 /* ── der.c ────────────────────────────────────────────────────────────── */
@@ -157,21 +157,37 @@ void tls12_set_keys(const uint8_t master[48], const uint8_t client_random[32],
 #define REC_HANDSHAKE  22
 #define REC_DATA       23
 
+#define TLS_MAX_PLAIN   16384
+#define TLS_MAX_CIPHER  (16384 + 256)
+
 typedef struct {
+    int used, open;
+    uint64_t owner;             /* pid, 0 = the kernel */
+    const char* error;          /* the first failure */
+    int finished;               /* 0, -1 closed properly, -2 failed */
+    const uint8_t* pending;     /* decrypted data not yet handed out */
+    uint32_t pending_len;
+
     int tcp;                    /* net_tcp handle */
     uint16_t suite;
     uint16_t version;           /* 0x0303 or 0x0304, 0 before ServerHello */
     int encrypt_in, encrypt_out;
     traffic_t in, out;
+    uint32_t rx_len;            /* bytes of the current record so far */
+    uint8_t rx[5 + TLS_MAX_CIPHER];
+    uint8_t tx[5 + 8 + TLS_MAX_PLAIN + 1 + 16];
 } tls_conn_t;
 
-extern tls_conn_t tls_conn;
+/* ── client.c ─────────────────────────────────────────────────────────── */
+/* The connection whose handshake is running. */
+extern tls_conn_t* tls_hs;
+int tls_conn_fail(tls_conn_t* c, const char* why);
 
-void tls_record_reset(void);
+/* ── record.c ─────────────────────────────────────────────────────────── */
 /* Next record, decrypted: 1 = got one, 0 = timeout, -1 = TCP closed,
- * -2 = error. *data stays valid until the next call. */
-int tls_record_read(uint8_t* type, uint8_t** data, uint32_t* len, uint32_t timeout_ticks);
-int tls_record_write(uint8_t type, const void* data, uint32_t len);
+ * -2 = error. *data stays valid until the next read on c. */
+int tls_record_read(tls_conn_t* c, uint8_t* type, uint8_t** data, uint32_t* len, uint32_t timeout_ticks);
+int tls_record_write(tls_conn_t* c, uint8_t type, const void* data, uint32_t len);
 
 /* ── message.c ────────────────────────────────────────────────────────── */
 #define HS_CLIENT_HELLO         1

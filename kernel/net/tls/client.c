@@ -1,61 +1,126 @@
-/* The public TLS interface. */
+/* The public TLS interface: the connection table and the turn-taking of
+ * handshakes, which share their buffers. */
 #include "tls_internal.h"
 #include "net.h"
+#include "entropy.h"
+#include "timer.h"
 
-static const char* error = "";
-static int is_open;
-static const uint8_t* pending;       /* decrypted data not yet handed out */
-static uint32_t pending_len;
-static int finished;                 /* 0, -1 closed properly, -2 failed */
+#define HS_WAIT_TICKS 3000      /* 30 s for another handshake to finish */
+#define NOTES         8
 
-int tls_fail(const char* why) {
-    if (!error[0]) error = why;
+static tls_conn_t conns[TLS_MAX_CONNS];
+tls_conn_t* tls_hs;             /* the connection shaking hands */
+static int hs_busy;
+static uint64_t hs_owner;
+
+/* The last failure of each recent owner, for tls_error_for(). */
+static struct { uint64_t owner; const char* why; } notes[NOTES];
+
+static void note(uint64_t owner, const char* why) {
+    notes[owner % NOTES].owner = owner;
+    notes[owner % NOTES].why = why;
+}
+
+int tls_conn_fail(tls_conn_t* c, const char* why) {
+    if (!c->error) c->error = why;
+    note(c->owner, c->error);
     return -1;
 }
 
-const char* tls_error(void) { return error[0] ? error : "no error"; }
+int tls_fail(const char* why) { return tls_hs ? tls_conn_fail(tls_hs, why) : -1; }
 
-static void shut(void) {
-    if (is_open) net_tcp_release(tls_conn.tcp);
-    is_open = 0;
-    memset(&tls_conn, 0, sizeof(tls_conn));
+const char* tls_error_for(uint64_t owner) {
+    if (notes[owner % NOTES].owner == owner && notes[owner % NOTES].why) return notes[owner % NOTES].why;
+    return "no error";
 }
 
-int tls_open(const char* host, uint32_t ip, uint16_t port) {
-    tls_close();
-    error = "";
-    int handle = net_tcp_open(ip, port);
-    if (handle < 0) return tls_fail("could not connect");
-    memset(&tls_conn, 0, sizeof(tls_conn));
-    tls_conn.tcp = handle;
-    is_open = 1;
-    pending_len = 0;
-    finished = 0;
-    tls_record_reset();
-    if (tls_handshake(host) != 0) {
-        shut();
+const char* tls_error(void) { return tls_error_for(0); }
+
+int tls_owned(int h, uint64_t owner) {
+    return h >= 0 && h < TLS_MAX_CONNS && conns[h].open && conns[h].owner == owner;
+}
+
+static void forget(tls_conn_t* c) { memset(c, 0, sizeof(*c)); }
+
+static int claim_slot(uint64_t owner) {
+    int h = -1;
+    uint64_t fl = arch_irq_save();
+    for (int i = 0; i < TLS_MAX_CONNS && h < 0; i++) {
+        if (conns[i].used) continue;
+        forget(&conns[i]);
+        conns[i].used = 1;
+        conns[i].owner = owner;
+        h = i;
+    }
+    arch_irq_restore(fl);
+    return h;
+}
+
+/* 0 once the handshake buffers are this caller's. */
+static int take_turn(uint64_t owner) {
+    uint32_t start = timer_get_ticks();
+    for (;;) {
+        uint64_t fl = arch_irq_save();
+        int mine = !hs_busy;
+        if (mine) { hs_busy = 1; hs_owner = owner; }
+        arch_irq_restore(fl);
+        if (mine) return 0;
+        if (timer_get_ticks() - start >= HS_WAIT_TICKS) return -1;
+        asm volatile("pause");
+    }
+}
+
+static void end_turn(void) {
+    tls_hs = 0;
+    hs_busy = 0;
+}
+
+int tls_open(const char* host, uint32_t ip, uint16_t port) { return tls_open_for(host, ip, port, 0); }
+
+int tls_open_for(const char* host, uint32_t ip, uint16_t port, uint64_t owner) {
+    note(owner, 0);
+    int h = claim_slot(owner);
+    if (h < 0) { note(owner, "too many TLS connections"); return -1; }
+    tls_conn_t* c = &conns[h];
+    if (take_turn(owner)) {
+        forget(c);
+        note(owner, "TLS stayed busy with another handshake");
         return -1;
     }
-    return 0;
+    tls_hs = c;
+    /* Connect only now: the server would not wait through someone's turn. */
+    c->tcp = net_tcp_open_for(ip, port, TLS_TCP_OWNER(owner));
+    int ok = c->tcp >= 0;
+    if (!ok) tls_fail("could not connect");
+    else if (tls_handshake(host) != 0) {
+        net_tcp_release(c->tcp);
+        ok = 0;
+    }
+    end_turn();
+    if (!ok) { forget(c); return -1; }
+    c->open = 1;
+    return h;
 }
 
-int tls_write(const void* data, uint32_t len) {
-    if (!is_open || finished == -2) return tls_fail("not connected");
-    return tls_record_write(REC_DATA, data, len);
+int tls_write(int h, const void* data, uint32_t len) {
+    if (h < 0 || h >= TLS_MAX_CONNS || !conns[h].open) return -1;
+    tls_conn_t* c = &conns[h];
+    if (c->finished == -2) return tls_conn_fail(c, "not connected");
+    return tls_record_write(c, REC_DATA, data, len);
 }
 
 /* NewSessionTicket is ignored; KeyUpdate switches the keys. */
-static int post_handshake(const uint8_t* p, uint32_t len) {
+static int post_handshake(tls_conn_t* c, const uint8_t* p, uint32_t len) {
     while (len >= 4) {
         uint32_t n = 4 + (((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]);
         if (n > len) return 0;                       /* a long ticket split over records */
         /* 1.2 has no KeyUpdate; its HelloRequest (renegotiation) is ignored. */
-        if (tls_conn.version == 0x0304 && p[0] == HS_KEY_UPDATE && n == 5) {
-            tls_update_traffic(&tls_conn.in, tls_conn.suite);
+        if (c->version == 0x0304 && p[0] == HS_KEY_UPDATE && n == 5) {
+            tls_update_traffic(&c->in, c->suite);
             if (p[4] == 1) {                         /* and ours, if asked */
                 static const uint8_t reply[5] = {24, 0, 0, 1, 0};
-                if (tls_record_write(REC_HANDSHAKE, reply, sizeof(reply))) return -1;
-                tls_update_traffic(&tls_conn.out, tls_conn.suite);
+                if (tls_record_write(c, REC_HANDSHAKE, reply, sizeof(reply))) return -1;
+                tls_update_traffic(&c->out, c->suite);
             }
         }
         p += n;
@@ -64,35 +129,48 @@ static int post_handshake(const uint8_t* p, uint32_t len) {
     return 0;
 }
 
-int tls_read(void* out, uint32_t max, uint32_t timeout_ticks) {
-    if (!is_open) return -2;
-    while (!pending_len) {
-        if (finished) return finished;
+int tls_read(int h, void* out, uint32_t max, uint32_t timeout_ticks) {
+    if (h < 0 || h >= TLS_MAX_CONNS || !conns[h].open) return -2;
+    tls_conn_t* c = &conns[h];
+    while (!c->pending_len) {
+        if (c->finished) return c->finished;
         uint8_t type, *data;
         uint32_t len;
-        int r = tls_record_read(&type, &data, &len, timeout_ticks);
+        int r = tls_record_read(c, &type, &data, &len, timeout_ticks);
         if (r == 0) return 0;
-        if (r == -1) { tls_fail("connection cut off"); finished = -2; }
-        else if (r < 0) finished = -2;
-        else if (type == REC_DATA) { pending = data; pending_len = len; }
-        else if (type == REC_HANDSHAKE) { if (post_handshake(data, len)) finished = -2; }
-        else if (type == REC_ALERT && len == 2 && data[1] == 0) finished = -1;   /* close_notify */
-        else { tls_fail("the server reported an error"); finished = -2; }
+        if (r == -1) { tls_conn_fail(c, "connection cut off"); c->finished = -2; }
+        else if (r < 0) c->finished = -2;
+        else if (type == REC_DATA) { c->pending = data; c->pending_len = len; }
+        else if (type == REC_HANDSHAKE) { if (post_handshake(c, data, len)) c->finished = -2; }
+        else if (type == REC_ALERT && len == 2 && data[1] == 0) c->finished = -1;   /* close_notify */
+        else { tls_conn_fail(c, "the server reported an error"); c->finished = -2; }
     }
-    uint32_t n = pending_len < max ? pending_len : max;
-    memcpy(out, pending, n);
-    pending += n;
-    pending_len -= n;
+    uint32_t n = c->pending_len < max ? c->pending_len : max;
+    memcpy(out, c->pending, n);
+    c->pending += n;
+    c->pending_len -= n;
     return (int)n;
 }
 
-void tls_close(void) {
-    if (!is_open) return;
-    if (finished != -2) {
+void tls_close(int h) {
+    if (h < 0 || h >= TLS_MAX_CONNS || !conns[h].open) return;
+    tls_conn_t* c = &conns[h];
+    if (c->finished != -2) {
         static const uint8_t bye[2] = {1, 0};        /* warning, close_notify */
-        const char* keep = error;
-        tls_record_write(REC_ALERT, bye, sizeof(bye));
-        error = keep;
+        const char* keep = tls_error_for(c->owner);
+        tls_record_write(c, REC_ALERT, bye, sizeof(bye));
+        note(c->owner, c->error ? keep : 0);
     }
-    shut();
+    net_tcp_release(c->tcp);
+    forget(c);
+}
+
+void tls_release_owner(uint64_t owner, int graceful) {
+    if (owner == 0) return;
+    for (int i = 0; i < TLS_MAX_CONNS; i++) {
+        if (!conns[i].used || conns[i].owner != owner) continue;
+        if (graceful && conns[i].open) tls_close(i);
+        else forget(&conns[i]);
+    }
+    if (hs_busy && hs_owner == owner) end_turn();    /* killed during a handshake */
 }

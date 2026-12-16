@@ -44,11 +44,11 @@ static int expect_change_cipher_spec(void) {
     uint8_t type, *data;
     uint32_t len;
     if (tls_messages_pending()) return tls_fail("data before ChangeCipherSpec");
-    if (tls_record_read(&type, &data, &len, TLS_HS_TIMEOUT) != 1)
+    if (tls_record_read(tls_hs, &type, &data, &len, TLS_HS_TIMEOUT) != 1)
         return tls_fail("connection closed during the handshake");
     if (type == REC_ALERT) return tls_fail("the server refused the handshake");
     if (type != REC_CCS || len != 1 || data[0] != 1) return tls_fail("expected ChangeCipherSpec");
-    tls_conn.encrypt_in = 1;
+    tls_hs->encrypt_in = 1;
     return 0;
 }
 
@@ -88,7 +88,7 @@ int tls_handshake12(const char* host, const tls_keys_t* k, const server_hello_t*
     if (wants_certificate) {                         /* answer: we have none */
         static const uint8_t none[7] = {HS_CERTIFICATE, 0, 0, 3, 0, 0, 0};
         tls_transcript_add(none, sizeof(none));
-        if (tls_record_write(REC_HANDSHAKE, none, sizeof(none))) return -1;
+        if (tls_record_write(tls_hs, REC_HANDSHAKE, none, sizeof(none))) return -1;
     }
     uint8_t cke[4 + 1 + TLS_POINT_MAX] = {HS_CLIENT_KEY_EXCHANGE, 0, 0};
     uint32_t pub;
@@ -105,7 +105,7 @@ int tls_handshake12(const char* host, const tls_keys_t* k, const server_hello_t*
     cke[3] = (uint8_t)(pub + 1);
     cke[4] = (uint8_t)pub;
     tls_transcript_add(cke, 5 + pub);
-    if (tls_record_write(REC_HANDSHAKE, cke, 5 + pub)) return -1;
+    if (tls_record_write(tls_hs, REC_HANDSHAKE, cke, 5 + pub)) return -1;
 
     uint8_t master[48], seed[64], th[48];
     hash_alg_t h = tls_suite_hash(sh->suite);
@@ -120,14 +120,14 @@ int tls_handshake12(const char* host, const tls_keys_t* k, const server_hello_t*
     tls12_set_keys(master, k->random, sh->random);
 
     static const uint8_t ccs[1] = {1};
-    if (tls_record_write(REC_CCS, ccs, sizeof(ccs))) return -1;
-    tls_conn.encrypt_out = 1;
+    if (tls_record_write(tls_hs, REC_CCS, ccs, sizeof(ccs))) return -1;
+    tls_hs->encrypt_out = 1;
 
     uint8_t finished[16] = {HS_FINISHED, 0, 0, 12};
     size_t th_len = tls12_transcript_hash(th);
     tls12_prf(h, master, 48, "client finished", th, th_len, finished + 4, 12);
     tls_transcript_add(finished, sizeof(finished));
-    if (tls_record_write(REC_HANDSHAKE, finished, sizeof(finished))) return -1;
+    if (tls_record_write(tls_hs, REC_HANDSHAKE, finished, sizeof(finished))) return -1;
 
     if (expect_change_cipher_spec()) return -1;
     uint8_t mac[12];
