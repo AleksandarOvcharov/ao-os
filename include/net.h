@@ -93,6 +93,7 @@ int net_ping_rtt(uint32_t ip, uint32_t* rtt_ms);
 #define NET_TCP_ERR_ROUTE     (-3)  /* next hop did not answer ARP */
 #define NET_TCP_ERR_TIMEOUT   (-4)
 #define NET_TCP_ERR_REFUSED   (-5)
+#define NET_TCP_ERR_IN_USE    (-6)  /* someone already listens there */
 
 int  net_tcp_open(uint32_t ip, uint16_t port);              /* handle >= 0 or NET_TCP_ERR_* */
 /* Blocking, segmented, retransmitting write. Returns bytes written or -1. */
@@ -101,6 +102,17 @@ int  net_tcp_write(int h, const void* data, uint32_t len);
  * and the buffer is drained (or the connection was reset). */
 int  net_tcp_read(int h, void* buf, uint32_t max, uint32_t timeout_ticks);
 void net_tcp_release(int h);                                /* graceful close + free */
+
+/* Connections and listeners made for a process carry its pid as owner. */
+int  net_tcp_open_for(uint32_t ip, uint16_t port, uint64_t owner);
+int  net_tcp_listen(uint16_t port, uint64_t owner);          /* listener >= 0 or NET_TCP_ERR_* */
+/* A connection handle, NET_TCP_ERR_TIMEOUT, or -1. timeout_ticks 0 = wait forever. */
+int  net_tcp_accept(int listener, uint32_t timeout_ticks);
+void net_tcp_unlisten(int listener);
+int  net_tcp_owned(int h, uint64_t owner);
+int  net_tcp_listener_owned(int listener, uint64_t owner);
+/* graceful = 0 only sends RST and never waits. */
+void net_tcp_release_owner(uint64_t owner, int graceful);
 
 /* ── HTTP/1.1 client ─────────────────────────────────────────────────── */
 typedef void (*net_http_sink_t)(void* ctx, const uint8_t* data, uint32_t len);

@@ -2,6 +2,10 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - TCP server
+
+- TCP accepts incoming connections (up to 8 connections and 4 listening ports). Received frames are processed with interrupts off, so a killed process cannot leave the stack locked.
+
 ## Unreleased - Randomness, boot area, FAT variants
 
 - New random number generator: entropy from a jitter collector, interrupt timing, the PIT and `RDSEED`/`RDRAND`, behind a ChaCha20 generator with fast key erasure. It refuses to run without a usable source.

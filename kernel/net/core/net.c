@@ -86,7 +86,9 @@ void net_irq_handler(uint64_t irq) {
 }
 
 /* Drains the NIC and dispatches frames. Not reentrant: the IRQ handler and
- * every blocking wait loop call this, so a nested call just returns. */
+ * every blocking wait loop call this, so a nested call just returns. It runs
+ * with interrupts off, so a process can't be preempted or killed in here and
+ * leave the flag set. */
 int net_poll(void) {
     static uint8_t frame[1600];
     if (net_status.driver == NET_DRIVER_NONE) return 0;
@@ -94,7 +96,6 @@ int net_poll(void) {
     uint64_t fl = net_irq_save();
     if (poll_active) { net_irq_restore(fl); return 0; }
     poll_active = 1;
-    net_irq_restore(fl);
 
     int handled = 0;
     for (int i = 0; i < 32; i++) {
@@ -108,6 +109,7 @@ int net_poll(void) {
         handled++;
     }
     poll_active = 0;
+    net_irq_restore(fl);
     return handled;
 }
 

@@ -25,7 +25,9 @@ int net_tcp_read(int h, void* buf, uint32_t max, uint32_t timeout_ticks) {
                 tcp_send_ack(c);
             return (int)n;
         }
-        if (c->fin_received || c->reset || c->state == TCP_CLOSED) return -1;
+        /* Look at the buffer again: data and FIN may have just arrived. */
+        if ((c->fin_received || c->reset || c->state == TCP_CLOSED) && c->rx_count == 0) return -1;
+        if (c->rx_count > 0) continue;
         if (!net_time_before(timer_get_ticks(), end)) return 0;
         asm volatile("pause");
     }

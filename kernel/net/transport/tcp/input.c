@@ -1,6 +1,21 @@
 /* Segment reception: validation, ACK bookkeeping, data and state changes. */
 #include "tcp_internal.h"
 
+/* The peer's MSS option of a SYN, clamped to what we can send. */
+uint16_t tcp_parse_mss(const uint8_t* tcp, uint8_t off) {
+    uint16_t mss = 536;
+    for (uint8_t i = 20; i + 1 < off;) {
+        uint8_t kind = tcp[i];
+        if (kind == 0) break;
+        if (kind == 1) { i++; continue; }
+        uint8_t l = tcp[i + 1];
+        if (l < 2 || i + l > off) break;
+        if (kind == 2 && l == 4) mss = net_bswap16(*(const uint16_t*)(tcp + i + 2));
+        i = (uint8_t)(i + l);
+    }
+    return mss > TCP_MSS ? TCP_MSS : (mss < 64 ? 64 : mss);
+}
+
 void tcp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
     uint16_t tcp_len = (uint16_t)(total - ihl);
     if (tcp_len < 20) { net_status.dropped++; return; }
@@ -32,6 +47,7 @@ void tcp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
             tcp_conns[i].local_port == dport) { c = &tcp_conns[i]; break; }
     }
     if (!c) {
+        if (net_cfg.configured && tcp_listen_input(tcp, off, src_ip, sport, dport)) return;
         if (!(flags & TCP_FLAG_RST) && net_cfg.configured)
             tcp_send_rst_for(src_ip, sport, dport, seg_seq, seg_ack, flags,
                          plen + ((flags & TCP_FLAG_SYN) ? 1 : 0) + (uint32_t)fin);
@@ -47,18 +63,7 @@ void tcp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
             c->rcv_nxt = seg_seq + 1;
             c->snd_una = seg_ack;
             c->snd_wnd = win;
-            /* Peer MSS option, if present. */
-            uint16_t mss = 536;
-            for (uint8_t i = 20; i + 1 < off;) {
-                uint8_t kind = tcp[i];
-                if (kind == 0) break;
-                if (kind == 1) { i++; continue; }
-                uint8_t l = tcp[i + 1];
-                if (l < 2 || i + l > off) break;
-                if (kind == 2 && l == 4) mss = net_bswap16(*(const uint16_t*)(tcp + i + 2));
-                i = (uint8_t)(i + l);
-            }
-            c->mss = mss > TCP_MSS ? TCP_MSS : (mss < 64 ? 64 : mss);
+            c->mss = tcp_parse_mss(tcp, off);
             c->state = TCP_ESTABLISHED;
             tcp_send_ack(c);
         }
@@ -69,6 +74,17 @@ void tcp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
         c->reset = 1;
         c->state = TCP_CLOSED;
         return;
+    }
+
+    if (c->state == TCP_SYN_RCVD) {
+        if (flags & TCP_FLAG_SYN) {                 /* our SYN-ACK was lost */
+            tcp_send_seg(c, TCP_FLAG_SYN | TCP_FLAG_ACK, c->iss, 0, 0);
+            return;
+        }
+        if (!(flags & TCP_FLAG_ACK) || seg_ack != c->snd_nxt) return;
+        c->snd_una = seg_ack;
+        c->snd_wnd = win;
+        c->state = TCP_ESTABLISHED;                 /* data may ride along */
     }
 
     /* ACK processing. */

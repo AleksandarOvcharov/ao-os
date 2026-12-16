@@ -2,6 +2,7 @@
  * ACKs, a small window and a window that closes for a while. */
 #include "net_host_test.h"
 #include "../../kernel/net/transport/tcp/conn.c"
+#include "../../kernel/net/transport/tcp/listen.c"
 #include "../../kernel/net/transport/tcp/input.c"
 #include "../../kernel/net/transport/tcp/output.c"
 #include "../../kernel/net/transport/tcp/write.c"
@@ -12,6 +13,9 @@ net_config_t net_cfg;
 #define TOTAL   200000
 #define QUEUE   256
 #define PEER_ISN 1000
+
+int arp_cached_or_request(uint32_t ip) { (void)ip; return 1; }
+uint32_t ip_next_hop(uint32_t dst) { return dst; }
 
 static uint32_t ticks;
 uint32_t timer_get_ticks(void) { return ++ticks / 4; }

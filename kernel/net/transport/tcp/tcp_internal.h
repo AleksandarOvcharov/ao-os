@@ -4,10 +4,12 @@
 /* Private to kernel/net/transport/tcp/.
  *
  *   conn.c    connection table, open and close
+ *   listen.c  listening ports, incoming connections, accept
  *   input.c   segment reception and the state machine
  *   output.c  building segments, ACK and RST
  *   write.c   sliding-window sender
  *   read.c    receive buffer
+ *   owner.c   which process owns what
  *   shell.c   single-connection API of the tcp-* commands, status text */
 
 #include "net_internal.h"
@@ -19,12 +21,15 @@
 #define TCP_FLAG_PSH 0x08
 #define TCP_FLAG_ACK 0x10
 
-#define TCP_MAX_CONNS 4
+#define TCP_MAX_CONNS 8
+#define TCP_MAX_LISTENERS 4
+#define TCP_BACKLOG   4        /* connections a listener may hold before accept */
 #define TCP_RX_SIZE   8192
 #define TCP_MSS       1460
 typedef enum {
     TCP_CLOSED = 0,
     TCP_SYN_SENT,
+    TCP_SYN_RCVD,
     TCP_ESTABLISHED,
     TCP_FIN_WAIT_1,
     TCP_FIN_WAIT_2,
@@ -36,6 +41,9 @@ typedef enum {
 typedef struct {
     int in_use;
     tcp_state_t state;
+    uint64_t owner;              /* process that may use it; 0 = the kernel */
+    int listener;                /* waiting to be accepted on this one, else -1 */
+    uint32_t created;            /* tick of the incoming SYN */
     uint16_t local_port, remote_port;
     uint32_t remote_ip;
     uint32_t iss, snd_wnd;
@@ -51,12 +59,23 @@ typedef struct {
     uint32_t rx_head, rx_tail, rx_count;
 } tcp_conn_t;
 
+typedef struct {
+    int in_use;
+    uint16_t port;
+    uint64_t owner;
+} tcp_listener_t;
+
 extern tcp_conn_t tcp_conns[TCP_MAX_CONNS];
+extern tcp_listener_t tcp_listeners[TCP_MAX_LISTENERS];
 
 static inline int seq_lt(uint32_t a, uint32_t b) { return (int32_t)(a - b) < 0; }
 static inline int seq_le(uint32_t a, uint32_t b) { return (int32_t)(a - b) <= 0; }
 
 tcp_conn_t* tcp_get(int h);
+int  tcp_alloc(uint64_t owner);              /* a free, zeroed slot or -1 */
+void tcp_abort(tcp_conn_t* c);               /* RST, without waiting */
+uint16_t tcp_parse_mss(const uint8_t* tcp, uint8_t off);
+int  tcp_listen_input(const uint8_t* tcp, uint8_t off, uint32_t src_ip, uint16_t sport, uint16_t dport);
 int  tcp_send_seg(tcp_conn_t* c, uint8_t flags, uint32_t seq, const void* payload, uint16_t plen);
 void tcp_send_ack(tcp_conn_t* c);
 void tcp_send_rst_for(uint32_t src_ip, uint16_t sport, uint16_t dport,

@@ -1,4 +1,4 @@
-/* The connection table, active open and graceful close. */
+/* The connection table, active open and closing. */
 #include "tcp_internal.h"
 
 tcp_conn_t tcp_conns[TCP_MAX_CONNS];
@@ -8,22 +8,37 @@ tcp_conn_t* tcp_get(int h) {
     return &tcp_conns[h];
 }
 
+int tcp_alloc(uint64_t owner) {
+    int h = -1;
+    uint64_t fl = net_irq_save();
+    for (int i = 0; i < TCP_MAX_CONNS; i++) {
+        if (tcp_conns[i].in_use) continue;
+        memset(&tcp_conns[i], 0, sizeof(tcp_conns[i]));
+        tcp_conns[i].in_use = 1;
+        tcp_conns[i].owner = owner;
+        tcp_conns[i].listener = -1;
+        h = i;
+        break;
+    }
+    net_irq_restore(fl);
+    return h;
+}
+
 static void free_conn(tcp_conn_t* c) {
     c->in_use = 0;
     c->state = TCP_CLOSED;
 }
 
-int net_tcp_open(uint32_t ip, uint16_t port) {
+int net_tcp_open(uint32_t ip, uint16_t port) { return net_tcp_open_for(ip, port, 0); }
+
+int net_tcp_open_for(uint32_t ip, uint16_t port, uint64_t owner) {
     if (net_status.driver == NET_DRIVER_NONE || !net_cfg.configured) return NET_TCP_ERR_NO_NIC;
     net_poll();
 
-    int h = -1;
-    for (int i = 0; i < TCP_MAX_CONNS; i++) if (!tcp_conns[i].in_use) { h = i; break; }
+    int h = tcp_alloc(owner);
     if (h < 0) return NET_TCP_ERR_NO_SLOT;
 
     tcp_conn_t* c = &tcp_conns[h];
-    memset(c, 0, sizeof(*c));
-    c->in_use = 1;
     c->remote_ip = ip;
     c->remote_port = port;
     for (;;) {                                   /* pick an unused ephemeral port */
@@ -69,13 +84,23 @@ void net_tcp_release(int h) {
         uint32_t resend = timer_get_ticks() + 100;
         while (net_time_before(timer_get_ticks(), end)) {
             net_poll();
-            if (c->state == TCP_CLOSED || c->state == TCP_FIN_WAIT_2) break;
-            if (!net_time_before(timer_get_ticks(), resend)) {
+            /* In FIN_WAIT_2 keep waiting for the peer's FIN: freeing early
+             * would answer it with a RST, which can discard what we sent. */
+            if (c->state == TCP_CLOSED) break;
+            if (c->state != TCP_FIN_WAIT_2 && !net_time_before(timer_get_ticks(), resend)) {
                 tcp_send_seg(c, TCP_FLAG_FIN | TCP_FLAG_ACK, fin_seq, 0, 0);
                 resend = end;
             }
             asm volatile("pause");
         }
     }
+    free_conn(c);
+}
+
+/* Used when nobody can wait: a killed process, a listener going away. */
+void tcp_abort(tcp_conn_t* c) {
+    if (c->state != TCP_CLOSED && c->state != TCP_SYN_SENT &&
+        arp_cached_or_request(ip_next_hop(c->remote_ip)))
+        tcp_send_seg(c, TCP_FLAG_RST | TCP_FLAG_ACK, c->snd_nxt, 0, 0);
     free_conn(c);
 }
