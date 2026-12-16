@@ -1,0 +1,65 @@
+#ifndef TCP_INTERNAL_H
+#define TCP_INTERNAL_H
+
+/* Private to kernel/net/transport/tcp/.
+ *
+ *   conn.c    connection table, open and close
+ *   input.c   segment reception and the state machine
+ *   output.c  building segments, ACK and RST
+ *   write.c   sliding-window sender
+ *   read.c    receive buffer
+ *   shell.c   single-connection API of the tcp-* commands, status text */
+
+#include "net_internal.h"
+#include "string.h"
+
+#define TCP_FLAG_FIN 0x01
+#define TCP_FLAG_SYN 0x02
+#define TCP_FLAG_RST 0x04
+#define TCP_FLAG_PSH 0x08
+#define TCP_FLAG_ACK 0x10
+
+#define TCP_MAX_CONNS 4
+#define TCP_RX_SIZE   8192
+#define TCP_MSS       1460
+typedef enum {
+    TCP_CLOSED = 0,
+    TCP_SYN_SENT,
+    TCP_ESTABLISHED,
+    TCP_FIN_WAIT_1,
+    TCP_FIN_WAIT_2,
+    TCP_CLOSE_WAIT,
+    TCP_CLOSING,
+    TCP_LAST_ACK
+} tcp_state_t;
+
+typedef struct {
+    int in_use;
+    tcp_state_t state;
+    uint16_t local_port, remote_port;
+    uint32_t remote_ip;
+    uint32_t iss, snd_wnd;
+    volatile uint32_t snd_una;   /* oldest unacknowledged byte */
+    uint32_t snd_nxt;            /* next byte to (re)send */
+    uint32_t snd_max;            /* highest byte ever sent, plus one */
+    volatile int dup_acks;
+    uint32_t rcv_nxt;
+    uint16_t mss;
+    int fin_received;
+    int reset;
+    uint8_t rx[TCP_RX_SIZE];
+    uint32_t rx_head, rx_tail, rx_count;
+} tcp_conn_t;
+
+extern tcp_conn_t tcp_conns[TCP_MAX_CONNS];
+
+static inline int seq_lt(uint32_t a, uint32_t b) { return (int32_t)(a - b) < 0; }
+static inline int seq_le(uint32_t a, uint32_t b) { return (int32_t)(a - b) <= 0; }
+
+tcp_conn_t* tcp_get(int h);
+int  tcp_send_seg(tcp_conn_t* c, uint8_t flags, uint32_t seq, const void* payload, uint16_t plen);
+void tcp_send_ack(tcp_conn_t* c);
+void tcp_send_rst_for(uint32_t src_ip, uint16_t sport, uint16_t dport,
+                      uint32_t seg_seq, uint32_t seg_ack, uint8_t flags, uint32_t seg_len);
+
+#endif
