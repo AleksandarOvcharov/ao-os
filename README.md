@@ -141,30 +141,35 @@ Know its limits before trusting it with anything that matters:
   jitter and interrupt timing, through a ChaCha20 generator. Without a hardware
   generator (QEMU's default CPU) their strength rests on that timing; if the
   clock shows no jitter at all, HTTPS is refused.
-- One connection at a time; no session resumption or client certificates.
+- Up to 4 connections, shared by `wget` and programs; handshakes take turns. No
+  session resumption or client certificates.
 
 ## Network programs
 
-User programs reach TCP through the socket calls in `include/ao.h`
-(`ao_resolve`, `ao_connect`, `ao_listen`, `ao_accept`, `ao_send`, `ao_recv`,
-`ao_sockclose`). Two examples are built as ELF files:
+User programs reach the network through the socket calls in `include/ao.h`:
+TCP (`ao_resolve`, `ao_connect`, `ao_listen`, `ao_accept`, `ao_send`,
+`ao_recv`, `ao_sockclose`), UDP (`ao_udp_open`, `ao_sendto`, `ao_recvfrom`) and
+TLS (`ao_tls_connect`, whose socket works with `ao_send` and `ao_recv`).
+Three examples are built as ELF files:
 
 ```bash
 make -C examples elf
 ```
 
-Copy `examples/httpd.elf` and `examples/fetch.elf` to a disk that AO OS can read:
+Copy them (`examples/*.elf`) to a disk that AO OS can read:
 
 - `httpd.elf &` serves a built-in page and the files of the current drive on
   port 80; stop it with `kill <pid>`.
-- `fetch.elf example.com` prints what an HTTP server answers.
+- `fetch.elf example.com` prints what an HTTP server answers; `fetch.elf
+  example.com 443` does the same over HTTPS.
+- `udpecho.elf &` returns every UDP datagram sent to port 7.
 
 To reach the server from the host in QEMU, forward a port by adding
 `hostfwd=tcp:127.0.0.1:8080-:80` to `-netdev user,id=n0`, then open
 `http://127.0.0.1:8080/`.
 
-At most 8 TCP connections and 4 listening ports exist at once, shared with the
-shell.
+At most 8 TCP connections, 4 listening ports, 8 UDP sockets and 4 TLS
+connections exist at once, shared with the kernel.
 
 ## Available Commands
 
@@ -223,14 +228,14 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - **waitpid/sleep**: user programs can wait for child process exit and sleep on scheduler wakeup ticks
 - **Context switching** saves/restores all 15 GPRs + CPU interrupt frame (RIP, CS, RFLAGS, RSP, SS)
 - **TSS** provides RSP0 for automatic ring 3 -> ring 0 stack switching on interrupts
-- **Syscall interface** via `int 0x80` allows user programs to request kernel services, TCP sockets included
+- **Syscall interface** via `int 0x80` allows user programs to request kernel services, TCP, UDP and TLS sockets included
 
 ## Limitations
 
 - Process cleanup frees private user pages and private page-table hierarchy pages; full parent/child ownership tracking is still basic
 - FAT creation currently uses 8.3 names; LFN creation and permissions are not supported
 - VFS has mount/umount commands, `/proc`, and `/dev`, but lacks per-mount CWD tracking and persistent multi-disk mount configuration
-- Networking is IPv4 only, one network card; user programs get TCP sockets, but no UDP or TLS
+- Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)
 - ELF support is limited to static ELF64 `ET_EXEC` load segments; no dynamic linker yet
 - Inter-process communication is limited to pipes
 - No signals or asynchronous event delivery
@@ -245,7 +250,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - [ ] FAT write optimizations and long-name creation
 - [ ] Graphics mode (VESA framebuffer)
 - [ ] Shared memory
-- [ ] UDP and TLS sockets for user programs
+- [ ] Certificate revocation checks
 
 ## Documentation
 

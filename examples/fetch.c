@@ -1,5 +1,5 @@
-/* A plain HTTP client built on the socket calls:
- *     fetch.elf <host> [port] [path] */
+/* An HTTP and HTTPS client built on the socket calls:
+ *     fetch.elf <host> [port] [path]        (port 443 means HTTPS) */
 #include "ao.h"
 
 static void append(char* out, int* used, int max, const char* s) {
@@ -18,15 +18,27 @@ void _start(void) {
     int port = 0;
     while (*port_text >= '0' && *port_text <= '9' && port < 65536) port = port * 10 + (*port_text++ - '0');
 
-    uint32_t ip = 0;
-    if (ao_resolve(host, &ip) != 0) {
-        ao_println("fetch: cannot resolve the host");
-        ao_exit(1);
-    }
-    int sock = ao_connect(ip, (uint16_t)port);
-    if (sock < 0) {
-        ao_println("fetch: cannot connect");
-        ao_exit(1);
+    int sock;
+    if (port == 443) {
+        sock = ao_tls_connect(host, 443);
+        if (sock < 0) {
+            char why[160];
+            ao_print("fetch: TLS failed: ");
+            if (ao_tls_error(why, sizeof(why)) > 0) ao_println(why);
+            else ao_println("cannot resolve the host");
+            ao_exit(1);
+        }
+    } else {
+        uint32_t ip = 0;
+        if (ao_resolve(host, &ip) != 0) {
+            ao_println("fetch: cannot resolve the host");
+            ao_exit(1);
+        }
+        sock = ao_connect(ip, (uint16_t)port);
+        if (sock < 0) {
+            ao_println("fetch: cannot connect");
+            ao_exit(1);
+        }
     }
 
     static char buf[1024];

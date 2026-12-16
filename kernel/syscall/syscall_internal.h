@@ -34,6 +34,8 @@ int sys_sockclose(int sock);
 int sys_udpopen(uint32_t port);
 int sys_sendto(int sock, uint64_t msg_addr);
 int sys_recvfrom(int sock, uint64_t msg_addr);
+int sys_tlsconnect(uint64_t host_addr, uint32_t port);
+int sys_tlserror(uint64_t addr, uint32_t len);
 void sys_net_exit(void);
 
 #endif

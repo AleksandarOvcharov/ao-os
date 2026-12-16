@@ -1,13 +1,18 @@
-/* Socket system calls: TCP connections, listening
- * ports and UDP sockets of user programs.
+/* Socket system calls of user programs: TCP, UDP and TLS.
  *
- * A socket number is a connection handle, or a listener handle plus
- * SOCK_LISTENER, or a UDP socket plus SOCK_UDP. The network stack remembers which process owns each one. */
+ * A socket number is a TCP connection handle, a listener handle plus
+ * SOCK_LISTENER, a UDP socket plus SOCK_UDP, or a TLS handle plus SOCK_TLS.
+ * The network stack remembers who owns each. */
 #include "syscall_internal.h"
 #include "net.h"
+#include "tls.h"
+#include "string.h"
 
 #define SOCK_LISTENER  0x100
 #define SOCK_UDP       0x200
+#define SOCK_TLS       0x300
+
+static int is_tls(int sock) { return sock >= SOCK_TLS && sock < SOCK_TLS + TLS_MAX_CONNS; }
 #define RECV_TICKS     1000     /* 10 s without data: SYS_RECV returns -2 */
 
 #define SOCK_ERR       (-1)
@@ -50,17 +55,26 @@ int sys_accept(int sock, uint32_t timeout_ticks) {
 
 int sys_send(int sock, uint64_t addr, uint32_t len) {
     uint64_t pid = self_pid();
-    if (!pid || !net_tcp_owned(sock, pid)) return SOCK_ERR;
+    int tls = is_tls(sock);
+    if (!pid || !(tls ? tls_owned(sock - SOCK_TLS, pid) : net_tcp_owned(sock, pid))) return SOCK_ERR;
     if (len == 0) return 0;
     if (len > 0x100000 || !user_buf_ok(addr, len)) return SOCK_ERR;
-    return net_tcp_write(sock, (const void*)(uintptr_t)addr, len);
+    const void* data = (const void*)(uintptr_t)addr;
+    if (tls) return tls_write(sock - SOCK_TLS, data, len) == 0 ? (int)len : SOCK_ERR;
+    return net_tcp_write(sock, data, len);
 }
 
 /* >0 bytes, 0 = the peer closed, SOCK_TIMEOUT = nothing yet. */
 int sys_recv(int sock, uint64_t addr, uint32_t len) {
     uint64_t pid = self_pid();
-    if (!pid || !net_tcp_owned(sock, pid)) return SOCK_ERR;
+    int tls = is_tls(sock);
+    if (!pid || !(tls ? tls_owned(sock - SOCK_TLS, pid) : net_tcp_owned(sock, pid))) return SOCK_ERR;
     if (len == 0 || len > 0x100000 || !user_out_ok(addr, len)) return SOCK_ERR;
+    if (tls) {                  /* -1 = closed properly, -2 = cut off or broken */
+        int got = tls_read(sock - SOCK_TLS, (void*)(uintptr_t)addr, len, RECV_TICKS);
+        if (got > 0) return got;
+        return got == 0 ? SOCK_TIMEOUT : (got == -1 ? 0 : SOCK_ERR);
+    }
     int n = net_tcp_read(sock, (void*)(uintptr_t)addr, len, RECV_TICKS);
     if (n > 0) return n;
     return n == 0 ? SOCK_TIMEOUT : 0;
@@ -72,6 +86,7 @@ int sys_sockclose(int sock) {
     if (net_tcp_listener_owned(sock - SOCK_LISTENER, pid)) net_tcp_unlisten(sock - SOCK_LISTENER);
     else if (net_tcp_owned(sock, pid)) net_tcp_release(sock);
     else if (net_udp_owned(sock - SOCK_UDP, pid)) net_udp_close(sock - SOCK_UDP);
+    else if (is_tls(sock) && tls_owned(sock - SOCK_TLS, pid)) tls_close(sock - SOCK_TLS);
     else return SOCK_ERR;
     return 0;
 }
@@ -122,4 +137,30 @@ int sys_recvfrom(int sock, uint64_t msg_addr) {
     out->ip = ip;
     out->port = port;
     return n;
+}
+
+/* ── TLS ────────────────────────────────────────────────────────────────── */
+
+int sys_tlsconnect(uint64_t host_addr, uint32_t port) {
+    uint64_t pid = self_pid();
+    long len = user_str_len(host_addr);
+    if (!pid || len <= 0 || len > 127 || !port || port > 0xFFFF) return SOCK_ERR;
+    char host[128];                 /* the program cannot change it under us */
+    memcpy(host, (const void*)(uintptr_t)host_addr, (size_t)len);
+    host[len] = '\0';
+    uint32_t ip = 0;
+    if (net_dns_resolve_for(host, &ip, pid) != 1) return SOCK_ERR;
+    int h = tls_open_for(host, ip, (uint16_t)port, pid);
+    return h < 0 ? SOCK_ERR : SOCK_TLS + h;
+}
+
+/* Why the last TLS call failed. */
+int sys_tlserror(uint64_t addr, uint32_t len) {
+    if (!len || len > 0x1000 || !user_out_ok(addr, len)) return SOCK_ERR;
+    char* out = (char*)(uintptr_t)addr;
+    const char* why = tls_error_for(self_pid());
+    uint32_t i = 0;
+    for (; why[i] && i + 1 < len; i++) out[i] = why[i];
+    out[i] = '\0';
+    return (int)i;
 }

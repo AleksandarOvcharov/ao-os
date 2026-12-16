@@ -58,6 +58,12 @@ void _start(void) {
     check("recvfrom-kernel-data", syscall(SYS_RECVFROM, (uint64_t)u, (uint64_t)&msg, 0) == -1);
     check("recvfrom-kernel-msg", syscall(SYS_RECVFROM, (uint64_t)u, KERNEL_ADDR, 0) == -1);
     check("udp-close", ao_sockclose(u) == 0 && ao_sendto(u, 0x0A000202U, 9, buf, 4) == -1);
+    check("tls-kernel-host", syscall(SYS_TLSCONNECT, KERNEL_ADDR, 443, 0) == -1);
+    check("tls-error-kernel", syscall(SYS_TLSERROR, KERNEL_ADDR, 32, 0) == -1);
+    int tls_stray = 0;
+    for (int s = 0x300; s < 0x304; s++)
+        if (ao_send(s, buf, 4) != -1 || ao_sockclose(s) != -1) tls_stray++;
+    check("tls-not-open", tls_stray == 0);
     ao_println("badptr done");
     ao_exit(0);
 }

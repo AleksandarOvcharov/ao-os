@@ -2,10 +2,11 @@
 
 All notable changes to AO OS will be documented in this file.
 
-## Unreleased - UDP for programs
+## Unreleased - UDP and TLS for programs
 
-- System calls 23-25: UDP sockets (`ao_udp_open`, `ao_sendto`, `ao_recvfrom`; datagrams up to 1472 bytes) and the example `examples/udpecho.c`.
+- System calls 23-27: UDP sockets (`ao_udp_open`, `ao_sendto`, `ao_recvfrom`; up to 1472 bytes) and TLS connections (`ao_tls_connect`, `ao_tls_error`). Process kernel stacks are 16 KiB so that a handshake fits.
 - Up to 4 TLS connections at once; handshakes take turns.
+- `fetch.elf` speaks HTTPS on port 443; new example `examples/udpecho.c`.
 - A server certificate whose key usage does not allow signing is refused.
 
 ## Unreleased - Sockets and TLS 1.2

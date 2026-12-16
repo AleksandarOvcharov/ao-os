@@ -37,6 +37,8 @@ typedef unsigned long uintptr_t;
 #define SYS_UDPOPEN     23
 #define SYS_SENDTO      24
 #define SYS_RECVFROM    25
+#define SYS_TLSCONNECT  26
+#define SYS_TLSERROR    27
 
 // Colors
 enum vga_color {
@@ -203,6 +205,16 @@ static inline int ao_recvfrom(int sock, void* buf, uint16_t max, uint32_t* ip, u
     if (n > 0 && ip) *ip = msg.ip;
     if (n > 0 && port) *port = msg.port;
     return n;
+}
+
+/* TLS 1.3 / 1.2 with the certificate checked. The socket works with ao_send,
+ * ao_recv and ao_sockclose. At most 4 TLS connections exist, system wide. */
+static inline int ao_tls_connect(const char* host, uint16_t port) {
+    return syscall(SYS_TLSCONNECT, (uintptr_t)host, port, 0);
+}
+
+static inline int ao_tls_error(char* buf, uint32_t len) {
+    return syscall(SYS_TLSERROR, (uintptr_t)buf, len, 0);
 }
 
 // argc/argv - written by shell before execution at 0x00091000

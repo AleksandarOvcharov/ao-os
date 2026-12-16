@@ -4,13 +4,13 @@
 #include <stdint.h>
 
 /* Each extra slot costs one process_t (modest) plus one
- * PROCESS_KERNEL_STACK_SIZE kernel stack (8 KiB) of static BSS - 16 slots
- * costs ~128 KiB total, trivial against the 32+ MiB this kernel targets.
+ * PROCESS_KERNEL_STACK_SIZE kernel stack (16 KiB, enough for a TLS
+ * handshake) of static BSS - 16 slots costs ~256 KiB total, trivial against the 32+ MiB this kernel targets.
  * This doesn't remove the fixed ceiling (process_create() still fails
  * outright once full - see shell.c's handling of that return), just gives
  * more headroom before it's hit in normal interactive use. */
 #define MAX_PROCESSES 16
-#define PROCESS_KERNEL_STACK_SIZE 8192
+#define PROCESS_KERNEL_STACK_SIZE 16384
 #define PROCESS_USER_STACK_PAGES 4
 #define PROCESS_MAX_USER_PAGES 256
 
