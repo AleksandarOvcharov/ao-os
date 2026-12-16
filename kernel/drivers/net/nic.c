@@ -2,6 +2,7 @@
 #include "net_internal.h"
 #include "nic.h"
 #include "idt.h"
+#include "entropy.h"
 
 static const nic_ops_t* nic;
 
@@ -17,6 +18,7 @@ int nic_attach(const pci_device_t* dev) {
 int nic_ready(void) { return nic != 0; }
 
 void nic_irq(void) {
+    entropy_event(ENTROPY_NETWORK);
     if (nic) nic->irq();
 }
 

@@ -71,6 +71,8 @@ $CC -std=gnu99 -Wall -Wextra -Werror -O2 -iquote "$ROOT/include" -iquote "$ROOT/
 # ── Known answers ────────────────────────────────────────────────────────
 ./tls_test vectors
 echo "vectors: ok"
+./tls_test random
+echo "random generator: ok"
 
 # ── Signatures from openssl ──────────────────────────────────────────────
 printf 'AO OS signature test message\n' > msg

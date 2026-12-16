@@ -1,6 +1,7 @@
 #include "ata.h"
 #include "io.h"
 #include "klog.h"
+#include "entropy.h"
 
 static int ata_available = 0;
 static uint32_t ata_sector_count = 0;
@@ -86,6 +87,7 @@ void ata_select_drive(int slave) {
 
 int ata_read_sector(uint32_t lba, uint8_t* buffer) {
     asm volatile("cli");
+    entropy_event(ENTROPY_DISK);
     int result = -1;
 
     if (ata_wait_bsy() != 0) goto done;

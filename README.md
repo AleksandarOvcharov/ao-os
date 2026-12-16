@@ -135,8 +135,10 @@ Know its limits before trusting it with anything that matters:
 - It is written for this project and has not been audited.
 - Servers that only speak TLS 1.2 (or lack X25519) are refused.
 - Revocation is not checked, and certificates with name constraints are refused.
-- On a CPU without `RDRAND` (including QEMU's default) random numbers come from
-  timer jitter only.
+- Random numbers come from `RDSEED`/`RDRAND` where the CPU has them, timing
+  jitter and interrupt timing, through a ChaCha20 generator. Without a hardware
+  generator (QEMU's default CPU) their strength rests on that timing; if the
+  clock shows no jitter at all, HTTPS is refused.
 - One connection at a time; no session resumption or client certificates.
 
 ## Available Commands

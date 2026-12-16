@@ -1,5 +1,6 @@
 /* Host harness for kernel/crypto and kernel/net/tls, built by test-tls.sh:
  *   tls_test vectors                        published test vectors
+ *   tls_test random                         the generator and its seeding
  *   tls_test verify ALG pub.der msg sig     one signature made by openssl
  *   tls_test get HOST PORT PATH out         HTTPS GET against 127.0.0.1
  * The kernel's TCP, timer and clock are replaced by sockets and libc. */
@@ -18,6 +19,7 @@
 #endif
 #include "tls_internal.h"
 #include "rtc.h"
+#include "entropy.h"
 
 static int failures;
 
@@ -61,6 +63,36 @@ int net_tcp_read(int h, void* buf, uint32_t max, uint32_t timeout_ticks) {
 }
 
 void net_tcp_release(int h) { closesocket(h); }
+
+static int stopped_clock;           /* to check that a dead source is refused */
+static uint64_t frozen = 12345;
+
+uint64_t arch_cycles(void) { return stopped_clock ? frozen : __builtin_ia32_rdtsc(); }
+uint32_t arch_pit_count(void) { return (uint32_t)clock(); }
+int arch_hw_random(uint64_t* out) { (void)out; return 0; }
+uint64_t arch_irq_save(void) { return 0; }
+void arch_irq_restore(uint64_t flags) { (void)flags; }
+
+/* ── The random generator ─────────────────────────────────────────────── */
+
+static int randomness(void) {
+    static uint8_t a[100000], b[64];
+    stopped_clock = 1;
+    if (random_bytes(b, sizeof(b)) != -1) { printf("FAIL: seeded from a stopped clock\n"); return 1; }
+    stopped_clock = 0;
+    if (random_bytes(a, sizeof(a)) != 0) { printf("FAIL: no seed\n"); return 1; }
+    long ones = 0;
+    for (size_t i = 0; i < sizeof(a); i++) ones += __builtin_popcount(a[i]);
+    if (ones < 396000 || ones > 404000) { printf("FAIL: biased output (%ld)\n", ones); return 1; }
+    if (random_bytes(b, sizeof(b)) != 0 || memcmp(a, b, sizeof(b)) == 0) { printf("FAIL: repeated output\n"); return 1; }
+    /* Even with the clock stopped again, the key moves on with every request. */
+    stopped_clock = 1;
+    random_bytes(a, 64);
+    random_bytes(b, 64);
+    entropy_event(ENTROPY_KEYBOARD);
+    if (memcmp(a, b, 64) == 0) { printf("FAIL: key not replaced\n"); return 1; }
+    return 0;
+}
 
 /* ── Known answers ────────────────────────────────────────────────────── */
 
@@ -196,6 +228,7 @@ int main(int argc, char** argv) {
         vectors();
         return failures != 0;
     }
+    if (argc == 2 && strcmp(argv[1], "random") == 0) return randomness();
     if (argc == 6 && strcmp(argv[1], "verify") == 0) return verify(argv + 2);
     if (argc == 6 && strcmp(argv[1], "get") == 0) return get(argv[2], atoi(argv[3]), argv[4], argv[5]);
     return 2;

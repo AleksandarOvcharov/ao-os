@@ -214,9 +214,8 @@ int tls_handshake(const char* host) {
 
     if (strlen(host) == 0 || strlen(host) > 200) return tls_fail("bad host name");
     have = taken = 0;
-    random_bytes(random, 32);
-    random_bytes(session, 32);
-    random_bytes(priv, 32);
+    if (random_bytes(random, 32) || random_bytes(session, 32) || random_bytes(priv, 32))
+        return tls_fail("no secure random numbers on this machine");
     x25519_base(share, priv);
 
     sha256_init(&transcript);

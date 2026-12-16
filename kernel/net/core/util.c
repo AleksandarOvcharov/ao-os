@@ -1,4 +1,5 @@
 /* Byte order, checksums and tiny string formatters shared by the net stack. */
+#include "crypto.h"
 #include "net_internal.h"
 
 uint32_t net_csum_acc(const void* data, uint32_t len, uint32_t sum) {
@@ -34,18 +35,10 @@ uint16_t net_l4_csum(uint32_t src, uint32_t dst, uint8_t proto, const void* seg,
 }
 
 uint32_t net_rand32(void) {
-    static uint32_t state;
-    uint32_t lo, hi;
-    asm volatile("rdtsc" : "=a"(lo), "=d"(hi));
-    uint64_t fl = net_irq_save();
-    state ^= lo ^ (hi * 2246822519u) ^ (timer_get_ticks() * 2654435761u);
-    if (state == 0) state = 0x9E3779B9u;
-    state ^= state << 13;
-    state ^= state >> 17;
-    state ^= state << 5;
-    uint32_t r = state;
-    net_irq_restore(fl);
-    return r;
+    uint32_t value = 0;
+    if (random_bytes(&value, sizeof(value)) != 0)
+        value = timer_get_ticks() * 2654435761u;     /* still distinct per tick */
+    return value;
 }
 
 void net_append_str(char* b, uint32_t* p, uint32_t max, const char* s) {

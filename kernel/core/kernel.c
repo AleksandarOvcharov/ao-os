@@ -17,6 +17,7 @@
 #include "process.h"
 #include "pci.h"
 #include "net.h"
+#include "crypto.h"
 
 /* Boot flag written by stage2 bootloader at physical 0x7000:
  *   0x00 = normal boot
@@ -70,6 +71,8 @@ void kernel_main(void) {
     klog_info("Scanning PCI bus...");
     pci_init();
     timer_wait(10);
+
+    if (random_init() != 0) klog_info("No trustworthy randomness: HTTPS is disabled");
 
     klog_info("Initializing network stack...");
     net_init();

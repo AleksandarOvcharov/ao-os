@@ -9,6 +9,19 @@ static int tests_run, tests_failed;
 
 /* The kernel's string.h has no memcmp/strstr; tiny local versions. */
 #define t_memcmp memcmp
+
+/* net_rand32()'s source. */
+#include <stdint.h>
+#include <stddef.h>
+int random_bytes(void* out, size_t len) {
+    static uint32_t state = 0x9E3779B9u;
+    unsigned char* p = out;
+    for (size_t i = 0; i < len; i++) {
+        state ^= state << 13; state ^= state >> 17; state ^= state << 5;
+        p[i] = (unsigned char)state;
+    }
+    return 0;
+}
 __attribute__((unused)) static const char* t_strstr(const char* h, const char* n) {
     size_t nl = strlen(n);
     for (; *h; h++) if (strncmp(h, n, nl) == 0) return h;

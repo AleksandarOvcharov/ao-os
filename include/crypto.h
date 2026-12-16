@@ -55,7 +55,10 @@ int rsa_verify_pss(const uint8_t* n, size_t n_len, const uint8_t* e, size_t e_le
 int ecdsa_verify(int curve_bytes, const uint8_t* point, size_t point_len,
                  const uint8_t* sig, size_t sig_len, const uint8_t* digest, size_t digest_len);
 
-/* ── Random bytes (random.c) ──────────────────────────────────────────── */
-void random_bytes(void* out, size_t len);
+/* ── Random bytes (random.c, entropy.c) ───────────────────────────────── */
+/* Seeds the generator; called once at boot (it takes a moment). */
+int random_init(void);
+/* 0, or -1 (and zeros) if there is no trustworthy source of randomness. */
+int random_bytes(void* out, size_t len);
 
 #endif
