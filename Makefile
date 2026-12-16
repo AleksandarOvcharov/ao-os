@@ -21,6 +21,8 @@ DRIVERS_DIR    = $(KERNEL_DIR)/drivers
 
 # Output — raw bootable disk image named .iso for familiarity
 ISO_FILE = ao-os.iso
+# Room for the kernel in the boot area (include/bootlayout.h)
+KERNEL_MAX_SECS := $(shell awk '/define BOOT_KERNEL_MAX_SECTORS/ {print $$3}' include/bootlayout.h)
 
 BOOT_OBJ = $(BUILD_DIR)/boot.o $(BUILD_DIR)/interrupt.o $(BUILD_DIR)/gdt_asm.o
 
@@ -50,8 +52,12 @@ $(BUILD_DIR):
 $(STAGE1_BIN): $(BOOTLOADER_DIR)/stage1.asm | $(BUILD_DIR)
 	$(AS) $(ASFLAGS_BIN) -I$(BOOTLOADER_DIR)/ $< -o $@
 
-$(STAGE2_BIN): $(BOOTLOADER_DIR)/stage2.asm $(wildcard $(BOOTLOADER_DIR)/stage2/*.asm) | $(BUILD_DIR)
-	$(AS) $(ASFLAGS_BIN) -I$(BOOTLOADER_DIR)/ $< -o $@
+$(STAGE2_BIN): $(BOOTLOADER_DIR)/stage2.asm $(wildcard $(BOOTLOADER_DIR)/stage2/*.asm) $(KERNEL_BIN) include/bootlayout.h | $(BUILD_DIR)
+	@secs=$$(( ($$(wc -c < $(KERNEL_BIN)) + 511) / 512 )); \
+	 if [ $$secs -gt $(KERNEL_MAX_SECS) ]; then \
+	     echo "error: the kernel is $$secs sectors, the boot area holds $(KERNEL_MAX_SECS)"; exit 1; fi; \
+	 echo "nasm stage2 (KERNEL_SECS=$$secs)"; \
+	 $(AS) $(ASFLAGS_BIN) -I$(BOOTLOADER_DIR)/ -DKERNEL_SECS=$$secs $< -o $@
 
 # ── Kernel ELF objects ─────────────────────────────────────────────────────
 

@@ -56,7 +56,7 @@ make clean    # Clean build files
 The installer offers FAT12, FAT16, and FAT32. FAT16 is the default recommendation;
 FAT32 requires a disk large enough to contain at least 65,525 data clusters. The
 development image is 64 MiB so every installer option produces a valid FAT type.
-The first 512 sectors are reserved for the AO bootloader and raw kernel, allowing
+The first 2048 sectors (1 MiB) are reserved for the AO bootloader and raw kernel, allowing
 the installed FAT volume and the custom boot path to coexist.
 
 `make test-fat` runs the production FAT driver against file-backed ATA images:

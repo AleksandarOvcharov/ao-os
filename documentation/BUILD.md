@@ -87,7 +87,7 @@ This will:
 | 1-4 | Stage 2 bootloader (2 KB) |
 | 5+ | Kernel flat binary followed by zero-filled image space |
 
-After installation, sectors 0-511 form the FAT reserved area. Stage 1 keeps the
+After installation, sectors 0-2047 form the FAT reserved area. Stage 1 keeps the
 standard BPB/EBPB window free, while stage 2 and the raw kernel remain in their
 fixed sectors. FAT tables and data begin after this reserved boot area.
 

@@ -257,7 +257,7 @@
   - Detects ATA disk
   - Reads disk capacity with ATA IDENTIFY
   - Offers FAT12, FAT16, and FAT32 formatting
-  - Preserves the bootloader and raw kernel in a 512-sector FAT reserved area
+  - Preserves the bootloader and raw kernel in a 2048-sector FAT reserved area
   - Creates valid BPB/EBPB metadata, mirrored FATs, roots, FAT32 FSInfo, and welcome files
   - Interactive y/n confirmation
 - **reboot**: Restart the computer using keyboard controller reset

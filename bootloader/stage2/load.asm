@@ -34,35 +34,16 @@ load_kernel:
 .got_batch:
     mov  [batch], ax
 
+    ; Extended (LBA) read: the disk geometry, which differs between BIOSes
+    ; and disk sizes, plays no part.
+    mov  ax, [batch]
+    mov  [dap_count], ax
     mov  eax, [lba_cur]
-    xor  edx, edx
-    mov  ecx, 63
-    div  ecx
-    mov  byte [s], dl
-    inc  byte [s]
-    xor  edx, edx
-    mov  ecx, 255
-    div  ecx
-    mov  [h], dl
-    mov  [c], ax
-
-    push es
-    mov  ax, 0x0900
-    mov  es, ax
-    xor  bx, bx
-    mov  ah, 0x02
-    mov  al, [batch]
-    mov  ch, [c]
-    mov  cl, [s]
-    mov  bl, byte [c+1]
-    and  bl, 0x03
-    shl  bl, 6
-    or   cl, bl
-    xor  bx, bx
-    mov  dh, [h]
+    mov  [dap_lba], eax
+    mov  si, dap
+    mov  ah, 0x42
     mov  dl, [boot_drive]
     int  0x13
-    pop  es
     jc   .disk_err
 
     movzx ecx, word [batch]
@@ -119,11 +100,18 @@ lba_cur:     dd 5
 dest:        dd 0x100000
 remaining:   dw KERNEL_SECS
 batch:       dw 0
-c:           dw 0
-h:           db 0
-s:           db 0
 
-KERNEL_SECS  equ 480
+align 4
+dap:                        ; disk address packet for INT 13h AH=42h
+             db 16, 0
+dap_count:   dw 0
+             dw 0, 0x0900   ; buffer 0900:0000 = 0x9000
+dap_lba:     dq 0
+
+; The Makefile passes the size of the kernel it is about to put on the disk.
+%ifndef KERNEL_SECS
+%error "KERNEL_SECS is not defined"
+%endif
 
 str_hdr:      db "AO OS  Bootloader", 0
 str_os:       db "AO  OS", 0

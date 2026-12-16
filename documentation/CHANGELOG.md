@@ -4,6 +4,7 @@ All notable changes to AO OS will be documented in this file.
 
 ## Unreleased - Randomness, boot area, FAT variants
 
+- The boot area holds a kernel of up to 768 KiB (was 240 KiB) and the bootloader reads exactly the kernel's size, by LBA (the old CHS reads assumed a geometry and failed past 1008 sectors). Volumes are now formatted with 2048 reserved sectors.
 - FAT12, FAT16 and FAT32 each have their own file, in the driver and in the installer. The unused old FAT12 driver is gone.
 
 ## Unreleased - HTTPS

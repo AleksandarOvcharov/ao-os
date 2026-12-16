@@ -3,9 +3,9 @@
 #include "bootlayout.h"
 
 /* Inside the reserved area, above the largest kernel. */
-#define FSINFO_SECTOR        500
-#define BACKUP_BOOT_SECTOR   501
-#define BACKUP_FSINFO_SECTOR 502
+#define FSINFO_SECTOR        1600
+#define BACKUP_BOOT_SECTOR   1601
+#define BACKUP_FSINFO_SECTOR 1602
 
 _Static_assert(FSINFO_SECTOR >= BOOT_KERNEL_LBA + BOOT_KERNEL_MAX_SECTORS &&
                BACKUP_FSINFO_SECTOR < BOOT_RESERVED_SECTORS, "FAT32 sectors collide with the boot area");
