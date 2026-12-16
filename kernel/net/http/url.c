@@ -1,9 +1,9 @@
 /* URL parsing. */
 #include "http_internal.h"
 
-int parse_url(const char* url, char* host, uint16_t* port, char* path) {
-    if (icmp_prefix(url, "https://")) return NET_HTTP_ERR_HTTPS;
-    if (icmp_prefix(url, "http://")) url += 7;
+int parse_url(const char* url, int* secure, char* host, uint16_t* port, char* path) {
+    if (icmp_prefix(url, "https://")) { url += 8; *secure = 1; }
+    else if (icmp_prefix(url, "http://")) { url += 7; *secure = 0; }
     for (const char* p = url; *p; p++) if ((unsigned char)*p <= 0x20) return NET_HTTP_ERR_URL;
 
     int hl = 0;
@@ -14,7 +14,7 @@ int parse_url(const char* url, char* host, uint16_t* port, char* path) {
     host[hl] = '\0';
     if (hl == 0) return NET_HTTP_ERR_URL;
 
-    *port = 80;
+    *port = *secure ? 443 : 80;
     if (*url == ':') {
         url++;
         uint32_t pv = 0;

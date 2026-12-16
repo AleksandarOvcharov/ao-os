@@ -106,7 +106,7 @@ void net_tcp_release(int h);                                /* graceful close + 
 typedef void (*net_http_sink_t)(void* ctx, const uint8_t* data, uint32_t len);
 
 #define NET_HTTP_ERR_URL       (-1)
-#define NET_HTTP_ERR_HTTPS     (-2)  /* no TLS in AO OS */
+#define NET_HTTP_ERR_TLS       (-2)  /* https failed; tls_error() says why */
 #define NET_HTTP_ERR_DNS       (-3)
 #define NET_HTTP_ERR_CONNECT   (-4)
 #define NET_HTTP_ERR_SEND      (-5)
@@ -123,7 +123,7 @@ typedef struct {
     char final_url[160];       /* after following redirects */
 } net_http_result_t;
 
-/* GET url (http://host[:port]/path, or just host/path). Follows up to 4
+/* GET url (http:// or https://host[:port]/path; without a scheme: http). Follows up to 4
  * redirects. Body bytes are passed to sink (chunked encoding is decoded).
  * Returns the final HTTP status (>= 100) or a NET_HTTP_ERR_* code. */
 int net_http_get(const char* url, net_http_sink_t sink, void* ctx, net_http_result_t* res);

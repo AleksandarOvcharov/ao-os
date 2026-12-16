@@ -34,8 +34,8 @@ Thank you for your interest in contributing to AO OS!
 
 ### Adding a New Command
 
-1. Add the command handler in `kernel/shell/commands.c`
-2. Add command dispatch in `kernel/shell.c`
+1. Add the command handler in a file under `kernel/shell/commands/` and declare it in `include/commands.h`
+2. Add it to the command table in `kernel/shell/core/dispatch.c`
 3. Update the help command to include your new command
 4. Test thoroughly
 
@@ -44,12 +44,12 @@ Thank you for your interest in contributing to AO OS!
 1. Create header file in `include/`
 2. Create implementation in `kernel/drivers/`
 3. Update Makefile to compile the new driver
-4. Include and initialize in `kernel/kernel.c`
+4. Include and initialize in `kernel/core/kernel.c`
 
 ### Changing Storage or Filesystems
 
 1. Keep the generic interface in `include/fs.h` independent of FAT internals
-2. Update the shared FAT implementation in `kernel/fs/fat.c`
+2. Update the shared FAT implementation in `kernel/fs/fat/`
 3. Preserve both FAT copies and FAT32 FSInfo metadata on allocation/free paths
 4. Add a regression case to `tools/tests/fat_host_test.c`
 5. Run `make test-fat` before boot testing

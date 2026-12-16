@@ -17,7 +17,8 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **AOB + ELF Executables**: Custom AOB binaries and ELF64 `ET_EXEC` user programs with syscall API
 - **Per-Process Page Tables**: User processes run with private CR3 address spaces and isolated user pages
 - **VFS + Block Cache**: FAT/RAMFS are mounted through a VFS mount table with cached sector I/O for FAT
-- **PCI + Networking**: PCI scan, IRQ-driven NE2000 driver, DHCP, ARP, IPv4 routing via gateway, ICMP ping, UDP, DNS resolver, multi-connection TCP with retransmission and flow control, and an HTTP/1.1 client (`wget`) that reaches the real internet through QEMU user-mode networking. HTTPS/TLS is not supported yet
+- **PCI + Networking**: PCI scan, IRQ-driven NE2000 and virtio-net drivers, DHCP with lease renewal, ARP, IPv4 routing via gateway, ICMP ping, UDP, DNS resolver, TCP with a sliding window, congestion control and fast retransmit, and an HTTP/1.1 client (`wget`) that reaches the real internet through QEMU user-mode networking
+- **HTTPS**: an own TLS 1.3 client with certificate verification (X25519, ChaCha20-Poly1305 / AES-128-GCM, RSA and ECDSA signatures, built-in root authorities) - see *TLS* below
 - **40+ Shell Commands**: File operations, directory navigation, text editor, system tools, process management (`ps`, `kill`)
 - **Interactive Shell**: Command history, colored prompts, working directory display
 - Serial console output for debugging (COM1)
@@ -28,7 +29,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - GCC cross-compiler (`x86_64-elf-gcc`)
 - GNU Make
 - QEMU (for testing)
-- A host C compiler (`gcc`/`cc`) for `make test-fat` / `make test-net`; AO OS builds its own FAT formatter and checker (`tools/mkfs-ao.c`, `tools/fsck-ao.c`), so dosfstools is not needed
+- A host C compiler (`gcc`/`cc`) for `make test-fat` / `make test-net` / `make test-tls` (the last one also needs `openssl` and Python); AO OS builds its own FAT formatter and checker (`tools/mkfs-ao.c`, `tools/fsck-ao.c`), so dosfstools is not needed
 
 ## Building and Running
 
@@ -46,7 +47,8 @@ make          # Build the OS
 make run      # Run in QEMU (with serial console output)
 make run-disk # Run with a second FAT12 floppy disk
 make test-fat # FAT12/16/32 boundary, multi-cluster, reuse and corruption tests
-make test-net # Host unit tests for network checksums, DNS and HTTP parsing
+make test-net # Host unit tests for checksums, DNS, HTTP, DHCP and TCP
+make test-tls # Crypto test vectors and TLS handshakes against openssl
 make test-ramfs # RAM filesystem unit tests
 make clean    # Clean build files
 ```
@@ -86,75 +88,58 @@ make clean
 
 ```
 ao-os/
-├── bootloader/        # Custom 2-stage bootloader
-│   ├── stage1.asm     # Stage 1 MBR (512 bytes)
-│   └── stage2.asm     # Stage 2: boot menu, A20, 64-bit mode transition
-├── boot/              # Kernel entry and low-level assembly
-│   ├── boot.asm       # Kernel entry point (_start)
-│   ├── interrupt.asm  # ISR 0-21 exception handlers, IRQ0/1, syscall handler
-│   └── gdt.asm        # GDT (code/data/TSS segments) and TSS
-├── kernel/            # Kernel source code
-│   ├── kernel.c       # Kernel main and initialization
-│   ├── shell.c        # Shell main loop
-│   ├── idt.c          # IDT setup and PIC remapping
-│   ├── gdt.c          # GDT/TSS runtime initialization
-│   ├── exception.c    # CPU exception handler (blue screen + register dump)
-│   ├── panic.c        # Kernel panic (red screen)
-│   ├── cpu.c          # CPUID detection
-│   ├── syscall.c      # Syscall dispatcher
-│   ├── drivers/       # Device drivers (organized by subsystem)
-│   │   ├── display/   # VGA/terminal display
-│   │   │   ├── vga.c          # VGA hardware: color, cursor, rendering
-│   │   │   ├── terminal.c     # Terminal buffer: text output, scrolling
-│   │   │   └── display_internal.h  # Shared state between vga/terminal
-│   │   ├── input/     # Keyboard input
-│   │   │   ├── keyboard.c     # IRQ1 handler, ring buffer, getchar
-│   │   │   ├── scancode.c     # PS/2 scancode tables and translation
-│   │   │   └── scancode.h     # Internal scancode API
-│   │   ├── storage/   # Disk I/O
-│   │   │   ├── ata.c          # ATA PIO driver with timeout protection
-│   │   │   └── block_cache.c  # Write-through sector cache
-│   │   ├── pci/       # PCI configuration-space scanning
-│   │   │   └── pci.c
-│   │   ├── serial/    # Serial communication
-│   │   │   └── serial.c       # COM1 serial port driver
-│   │   └── time/      # Timing and clock
-│   │       ├── timer.c        # PIT timer driver (100 Hz)
-│   │       └── rtc.c          # CMOS real-time clock
-│   ├── fs/            # Filesystem
-│   │   ├── fs.c       # Filesystem abstraction layer
-│   │   ├── vfs.c      # Virtual filesystem root dispatcher
-│   │   ├── fat.c      # Shared FAT12/FAT16/FAT32 implementation
-│   │   ├── fat12.c    # Retained legacy FAT12 source (not linked)
-│   │   └── ramfs.c    # RAM filesystem fallback
-│   ├── exec/          # Executable loaders
-│   │   └── elf.c      # ELF64 ET_EXEC loader
-│   ├── net/           # Network stack bootstrap
-│   │   └── net.c      # Device detection and protocol-layer skeleton
-│   ├── memory/        # Memory management
-│   │   ├── pmm.c      # Physical page frame allocator (bitmap, E820)
-│   │   ├── vmm.c      # Virtual memory manager (4-level page tables)
-│   │   └── memory.c   # Kernel heap allocator (kmalloc/kfree)
-│   ├── shell/         # Shell commands
-│   │   └── commands.c # 40+ built-in commands
-│   ├── editor/        # Text editor
-│   │   └── editor.c   # In-OS text editor with status bar
-│   ├── process/       # Process management
-│   │   └── process.c  # Process creation, scheduler, context switching
-│   ├── aob/           # AOB executable loader
-│   │   └── aob.c      # AOB format parser and executor
-│   ├── installer/     # OS installer
-│   │   └── installer.c
-│   ├── system/        # System utilities
-│   │   └── system.c   # Reboot/shutdown
-│   └── lib/           # Library functions
-│       └── string.c   # String utilities
-├── include/           # Header files
-├── documentation/     # Documentation
-├── tools/tests/       # Host-side FAT integration and corruption tests
-├── linker.ld          # Linker script (kernel at 1MB)
-└── Makefile           # Build system
+├── bootloader/          # Custom 2-stage bootloader
+│   ├── stage1.asm       #   MBR (512 bytes)
+│   ├── stage2.asm       #   entry point of stage 2
+│   └── stage2/          #   video, boot menu, disk loading, mode switch
+├── boot/                # Kernel entry (boot.asm), GDT, interrupt stubs
+│   └── interrupt/       #   exceptions, IRQs, system call entry
+├── kernel/
+│   ├── core/            # Start-up, kernel log, panic, version, power
+│   ├── arch/x86_64/     # CPUID, GDT/TSS, IDT, exception handler
+│   ├── memory/          # Physical and virtual memory, kernel heap
+│   ├── process/         # Process table, creation, lifecycle, scheduler
+│   ├── syscall/         # System call dispatch and handlers
+│   ├── ipc/             # Pipes
+│   ├── fs/              # VFS, FAT12/16/32 (fat/), RAM fs, /proc and /dev
+│   ├── drivers/         # display, input, storage, pci, serial, time, net
+│   ├── net/             # core, link, ip, transport (udp, tcp/), dhcp, dns,
+│   │                    # http/, tls/
+│   ├── crypto/          # Hashes, HKDF, AEAD ciphers, X25519, RSA, ECDSA
+│   ├── shell/           # core/ (line editing, dispatch, pipes) and commands/
+│   ├── aob/ exec/       # AOB and ELF64 loaders
+│   ├── editor/          # Text editor
+│   ├── installer/       # OS installer
+│   └── lib/             # String and memory functions
+├── include/             # Headers
+├── documentation/
+├── tools/               # FAT formatter/checker, root certificate generator
+│   └── tests/           # Host tests and hostile user programs
+├── linker.ld            # Kernel at 1 MiB
+└── Makefile
 ```
+
+`kernel/fs/fat12.c` is the old FAT12 driver, kept in the tree but not built.
+
+## TLS
+
+`wget https://...` speaks TLS 1.3 only, with X25519 key exchange. The server's
+certificate must chain to one of the roots in `kernel/net/tls/roots.c`, match the
+host name and be valid at the time the CMOS clock shows (read as UTC).
+Regenerate the roots from Mozilla's bundle with:
+
+```bash
+python tools/gen-roots.py /path/to/ca-bundle.crt
+```
+
+Know its limits before trusting it with anything that matters:
+
+- It is written for this project and has not been audited.
+- Servers that only speak TLS 1.2 (or lack X25519) are refused.
+- Revocation is not checked, and certificates with name constraints are refused.
+- On a CPU without `RDRAND` (including QEMU's default) random numbers come from
+  timer jitter only.
+- One connection at a time; no session resumption or client certificates.
 
 ## Available Commands
 
@@ -220,15 +205,13 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - Process cleanup frees private user pages and private page-table hierarchy pages; full parent/child ownership tracking is still basic
 - FAT creation currently uses 8.3 names; LFN creation and permissions are not supported
 - VFS has mount/umount commands, `/proc`, and `/dev`, but lacks per-mount CWD tracking and persistent multi-disk mount configuration
-- Network code supports IRQ-driven NE2000 RX/TX, ARP cache/retries/expiry, IPv4 dispatch, ICMP echo handling, and basic UDP send/receive; routing, TCP, and virtio-net data path are not complete yet
+- Networking is IPv4 only, one network card; no TCP server sockets and no socket system calls for user programs
 - ELF support is limited to static ELF64 `ET_EXEC` load segments; no dynamic linker yet
-- No inter-process communication (IPC)
+- Inter-process communication is limited to pipes
 - No signals or asynchronous event delivery
 
 ## Roadmap
 
-- [ ] virtio-net TX/RX data path
-- [ ] IPv4 routing table and TCP implementation
 - [ ] More complete UDP sockets and multi-listener dispatch
 - [ ] Better packet timeout tuning and interrupt diagnostics
 - [ ] Multiple physical block-device mounting under `/mnt`
@@ -236,7 +219,8 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - [ ] ELF relocation, PIE, and dynamic linking support
 - [ ] FAT write optimizations and long-name creation
 - [ ] Graphics mode (VESA framebuffer)
-- [ ] IPC mechanisms (pipes, shared memory)
+- [ ] Shared memory
+- [ ] Socket system calls for user programs
 
 ## Documentation
 

@@ -179,7 +179,9 @@
   - `ping <ipv4>` sends ARP as needed, sends ICMP echo, and reports reply/timeout
   - Basic UDP receive dispatch plus `udp-send` and `udp-listen` test tools
   - `/proc/net/arp`, `/proc/net/dev`, and `/proc/net/udp` expose network observability
-  - Routing, TCP, and virtio-net data path remain planned
+  - NE2000 and virtio-net drivers, DHCP, DNS, IPv4 routing through the gateway
+  - TCP with sliding window and congestion control; HTTP/1.1 client
+  - HTTPS: TLS 1.3 with certificate verification (see the README for limits)
 
 ### Input
 - **Keyboard Driver**: PS/2 keyboard with interrupt-driven input (IRQ1)
@@ -290,13 +292,11 @@
 - [ ] Multiple virtual terminals
 - [ ] DMA for disk I/O
 - [ ] ELF relocation, PIE, and dynamic linking support
-- [ ] virtio-net TX/RX data path
 - [ ] Persistent multi-disk mount configuration
 - [ ] More complete UDP sockets and multi-listener dispatch
 
 ### Long Term
 - [ ] IPC mechanisms (pipes, shared memory)
-- [ ] IPv4 routing table and TCP implementation
 - [ ] Graphics mode support (VESA framebuffer)
 - [ ] EXT2 or another second on-disk filesystem backend
 

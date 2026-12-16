@@ -3,6 +3,8 @@
 #include "net_host_test.h"
 #include "../../kernel/net/http/body.c"
 #include "../../kernel/net/http/url.c"
+#include "../../kernel/net/http/stream.c"
+#include "../../kernel/net/http/headers.c"
 #include "../../kernel/net/http/get.c"
 
 net_status_t net_status;
@@ -43,6 +45,22 @@ int net_tcp_read(int h, void* buf, uint32_t max, uint32_t t) {
     memcpy(buf, cur + cur_pos, n); cur_pos += n; return (int)n;
 }
 void net_tcp_release(int h) { (void)h; }
+
+/* TLS is the same fake server; only the calls are counted. */
+static int tls_opens, tls_fails;
+static char tls_host[HOST_MAX]; static uint16_t tls_port;
+int tls_open(const char* host, uint32_t ip, uint16_t port) {
+    if (tls_fails) return -1;
+    tls_opens++; strcpy(tls_host, host); tls_port = port;
+    return net_tcp_open(ip, port) < 0 ? -1 : 0;
+}
+int tls_write(const void* d, uint32_t l) { return net_tcp_write(0, d, l) == (int)l ? 0 : -1; }
+static int tls_end = -1;                           /* -2: cut off without close_notify */
+int tls_read(void* b, uint32_t max, uint32_t t) {
+    int n = net_tcp_read(0, b, max, t);
+    return n < 0 ? tls_end : n;
+}
+void tls_close(void) { }
 
 /* ── Sink ────────────────────────────────────────────────────────────── */
 static char body[4096]; static uint32_t body_len;
@@ -99,10 +117,32 @@ int main(void) {
     CHECK(strcmp(r.final_url, "http://other.org:8080/final?q=1") == 0);
     CHECK(t_strstr(last_request, "Host: other.org:8080") != 0);
 
-    /* Redirect to HTTPS is reported, not followed. */
-    resp_count = 1; conn_no = 0; set(0, "HTTP/1.1 301 Moved\r\nLocation: https://secure.example/\r\nContent-Length: 0\r\n\r\n");
-    CHECK(get("http://a.com/", &r) == NET_HTTP_ERR_HTTPS);
+    /* A redirect to HTTPS continues over TLS. */
+    resp_count = 2; conn_no = 0;
+    set(0, "HTTP/1.1 301 Moved\r\nLocation: https://secure.example/\r\nContent-Length: 0\r\n\r\n");
+    set(1, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+    CHECK(get("http://a.com/", &r) == 200 && strcmp(body, "ok") == 0);
+    CHECK(tls_opens == 1 && tls_port == 443 && strcmp(tls_host, "secure.example") == 0);
     CHECK(strcmp(r.final_url, "https://secure.example/") == 0);
+    CHECK(t_strstr(last_request, "Host: secure.example\r\n") != 0);
+
+    /* "//host" keeps https; an explicit port is kept. */
+    resp_count = 2; conn_no = 0;
+    set(0, "HTTP/1.1 302 Found\r\nLocation: //cdn.example:8443/f\r\nContent-Length: 0\r\n\r\n");
+    set(1, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+    CHECK(get("https://a.com/", &r) == 200 && tls_port == 8443);
+    CHECK(strcmp(r.final_url, "https://cdn.example:8443/f") == 0);
+
+    /* Without a length, a TLS body must end with close_notify. */
+    resp_count = 1; conn_no = 0; set(0, "HTTP/1.1 200 OK\r\n\r\nall of it");
+    CHECK(get("https://a.com/", &r) == 200);
+    resp_count = 1; conn_no = 0; tls_end = -2;
+    CHECK(get("https://a.com/", &r) == NET_HTTP_ERR_TRUNCATED);
+    tls_end = -1;
+
+    tls_fails = 1;
+    CHECK(get("https://a.com/", &r) == NET_HTTP_ERR_TLS);
+    tls_fails = 0;
 
     /* Redirect loop gives up. */
     resp_count = 8; conn_no = 0;
@@ -117,8 +157,21 @@ int main(void) {
     resp_count = 1; conn_no = 0; set(0, "HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\n\r\nnope");
     CHECK(get("http://a.com/missing", &r) == 404 && strcmp(body, "nope") == 0);
 
+    /* Headers far larger than any buffer, and one very long line. */
+    static char big_reply[20000];
+    char filler[1001]; memset(filler, 'x', 1000); filler[1000] = 0;
+    int at = snprintf(big_reply, sizeof(big_reply), "HTTP/1.1 200 OK\r\n");
+    for (int i = 0; i < 14; i++) at += snprintf(big_reply + at, sizeof(big_reply) - at, "X-Filler: %s\r\n", filler);
+    snprintf(big_reply + at, sizeof(big_reply) - at, "Content-Length: 4\r\n\r\nbody");
+    resp_count = 1; conn_no = 0; set(0, big_reply);
+    CHECK(get("http://a.com/", &r) == 200 && strcmp(body, "body") == 0);
+
+    /* A redirect target that does not fit is an error, not a cut URL. */
+    snprintf(big_reply, sizeof(big_reply), "HTTP/1.1 302 Found\r\nLocation: /%s\r\n\r\n", filler);
+    resp_count = 1; conn_no = 0; set(0, big_reply);
+    CHECK(get("http://a.com/", &r) == NET_HTTP_ERR_URL);
+
     /* URL validation. */
-    CHECK(get("https://a.com/", &r) == NET_HTTP_ERR_HTTPS);
     CHECK(get("http://a.com:99999/", &r) == NET_HTTP_ERR_URL);
     CHECK(get("http://a.com:/", &r) == NET_HTTP_ERR_URL);
     CHECK(get("http://a.com/a b", &r) == NET_HTTP_ERR_URL);

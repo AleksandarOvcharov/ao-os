@@ -1,5 +1,6 @@
 /* wget: fetch a URL and show or save it. */
 #include "../commands_internal.h"
+#include "tls.h"
 
 static void wget_sink(void* vctx, const uint8_t* d, uint32_t n) {
     wget_ctx_t* c = (wget_ctx_t*)vctx;
@@ -49,8 +50,10 @@ void cmd_wget(const char* args) {
         terminal_writestring("wget failed: ");
         switch (st) {
         case NET_HTTP_ERR_URL:       terminal_writestring("bad URL"); break;
-        case NET_HTTP_ERR_HTTPS:
-            terminal_writestring("HTTPS is not supported (AO OS has no TLS) - ");
+        case NET_HTTP_ERR_TLS:
+            terminal_writestring("TLS: ");
+            terminal_writestring(tls_error());
+            terminal_writestring(" - ");
             terminal_writestring(res.final_url);
             break;
         case NET_HTTP_ERR_DNS:       terminal_writestring("could not resolve host"); break;

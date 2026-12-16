@@ -1,0 +1,202 @@
+/* Host harness for kernel/crypto and kernel/net/tls, built by test-tls.sh:
+ *   tls_test vectors                        published test vectors
+ *   tls_test verify ALG pub.der msg sig     one signature made by openssl
+ *   tls_test get HOST PORT PATH out         HTTPS GET against 127.0.0.1
+ * The kernel's TCP, timer and clock are replaced by sockets and libc. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#ifdef _WIN32
+#include <winsock2.h>
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#define closesocket close
+#endif
+#include "tls_internal.h"
+#include "rtc.h"
+
+static int failures;
+
+/* ── Kernel stand-ins ─────────────────────────────────────────────────── */
+
+uint32_t timer_get_ticks(void) {
+    return (uint32_t)(clock() * 100 / CLOCKS_PER_SEC);
+}
+
+void rtc_read(rtc_time_t* t) {
+    time_t now = time(0);
+    struct tm* g = gmtime(&now);
+    t->second = (uint8_t)g->tm_sec;  t->minute = (uint8_t)g->tm_min;
+    t->hour = (uint8_t)g->tm_hour;   t->day = (uint8_t)g->tm_mday;
+    t->month = (uint8_t)(g->tm_mon + 1);
+    t->year = (uint16_t)(g->tm_year + 1900);
+    t->weekday = (uint8_t)g->tm_wday;
+}
+
+int net_tcp_open(uint32_t ip, uint16_t port) {
+    int s = (int)socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a = {0};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(port);
+    a.sin_addr.s_addr = htonl(ip);
+    return s >= 0 && connect(s, (struct sockaddr*)&a, sizeof(a)) == 0 ? s : -1;
+}
+
+int net_tcp_write(int h, const void* data, uint32_t len) {
+    return (int)send(h, data, (int)len, 0);
+}
+
+int net_tcp_read(int h, void* buf, uint32_t max, uint32_t timeout_ticks) {
+    fd_set set;
+    struct timeval tv = { (long)(timeout_ticks / 100), (long)(timeout_ticks % 100) * 10000 };
+    FD_ZERO(&set);
+    FD_SET(h, &set);
+    if (select(h + 1, &set, 0, 0, &tv) <= 0) return 0;
+    int n = (int)recv(h, buf, (int)max, 0);
+    return n > 0 ? n : -1;
+}
+
+void net_tcp_release(int h) { closesocket(h); }
+
+/* ── Known answers ────────────────────────────────────────────────────── */
+
+static size_t unhex(const char* s, uint8_t* out) {
+    size_t n = 0;
+    for (; s[0] && s[1]; s += 2) {
+        unsigned v;
+        sscanf(s, "%2x", &v);
+        out[n++] = (uint8_t)v;
+    }
+    return n;
+}
+
+static void expect(const char* name, const uint8_t* got, const char* hex) {
+    uint8_t want[256];
+    size_t n = unhex(hex, want);
+    if (memcmp(got, want, n) == 0) return;
+    printf("FAIL: %s\n", name);
+    failures++;
+}
+
+static void vectors(void) {
+    uint8_t out[256], key[64], nonce[16], aad[32], data[256], tag[16], pt[256];
+    size_t n, an;
+
+    hash(HASH_SHA256, "abc", 3, out);
+    expect("sha256", out, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    hash(HASH_SHA384, "abc", 3, out);
+    expect("sha384", out, "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed"
+                          "8086072ba1e7cc2358baeca134c825a7");
+    hash(HASH_SHA512, "abc", 3, out);
+    expect("sha512", out, "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
+                          "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
+    hmac_sha256((const uint8_t*)"Jefe", 4, "what do ya want for nothing?", 28, out);
+    expect("hmac (RFC 4231)", out, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+
+    /* RFC 8439 2.8.2 */
+    const char* text = "Ladies and Gentlemen of the class of '99: If I could offer you "
+                       "only one tip for the future, sunscreen would be it.";
+    n = strlen(text);
+    unhex("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f", key);
+    unhex("070000004041424344454647", nonce);
+    an = unhex("50515253c0c1c2c3c4c5c6c7", aad);
+    memcpy(data, text, n);
+    chacha_poly_seal(key, nonce, aad, an, data, n, tag);
+    expect("chacha20 ciphertext", data, "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d6");
+    expect("poly1305 tag", tag, "1ae10b594f09e26a7e902ecbd0600691");
+    if (chacha_poly_open(key, nonce, aad, an, data, n, tag) != 0 || memcmp(data, text, n) != 0) {
+        printf("FAIL: chacha20-poly1305 open\n");
+        failures++;
+    }
+    tag[0] ^= 1;
+    if (chacha_poly_open(key, nonce, aad, an, data, n, tag) == 0) {
+        printf("FAIL: chacha20-poly1305 accepted a bad tag\n");
+        failures++;
+    }
+
+    /* The GCM specification, test case 4. */
+    unhex("feffe9928665731c6d6a8f9467308308", key);
+    unhex("cafebabefacedbaddecaf888", nonce);
+    an = unhex("feedfacedeadbeeffeedfacedeadbeefabaddad2", aad);
+    n = unhex("d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72"
+              "1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39", pt);
+    memcpy(data, pt, n);
+    aes_gcm_seal(key, nonce, aad, an, data, n, tag);
+    expect("aes-gcm ciphertext", data, "42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e"
+                                       "21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091");
+    expect("aes-gcm tag", tag, "5bc94fbc3221a5db94fae95ae7121a47");
+    if (aes_gcm_open(key, nonce, aad, an, data, n, tag) != 0 || memcmp(data, pt, n) != 0) {
+        printf("FAIL: aes-gcm open\n");
+        failures++;
+    }
+
+    /* RFC 7748 6.1 */
+    unhex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a", key);
+    x25519_base(out, key);
+    expect("x25519 public", out, "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a");
+    unhex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f", data);
+    x25519(out, key, data);
+    expect("x25519 shared", out, "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742");
+}
+
+/* ── Signatures and HTTPS ─────────────────────────────────────────────── */
+
+static size_t slurp(const char* path, uint8_t* buf, size_t max) {
+    FILE* f = fopen(path, "rb");
+    if (!f) { perror(path); exit(2); }
+    size_t n = fread(buf, 1, max, f);
+    fclose(f);
+    return n;
+}
+
+static int verify(char** argv) {
+    static uint8_t der[2048], msg[4096], sig[1024];
+    span_t in = { der, slurp(argv[1], der, sizeof(der)) }, spki;
+    size_t mn = slurp(argv[2], msg, sizeof(msg));
+    span_t s = { sig, slurp(argv[3], sig, sizeof(sig)) };
+    pubkey_t key;
+    uint16_t alg = (uint16_t)strtoul(argv[0], 0, 16);
+    if (der_expect(&in, DER_SEQUENCE, &spki) || x509_parse_key(spki, &key)) return 2;
+    if (tls_check_signature(&key, alg, msg, mn, s) != 0) return 1;
+    msg[0] ^= 1;                                  /* a changed message must fail */
+    return tls_check_signature(&key, alg, msg, mn, s) == 0 ? 3 : 0;
+}
+
+static int get(const char* host, int port, const char* path, const char* out) {
+    char request[512];
+    static uint8_t buf[4096];
+    if (tls_open(host, 0x7f000001u, (uint16_t)port) != 0) {
+        printf("%s\n", tls_error());
+        return 1;
+    }
+    int n = snprintf(request, sizeof(request), "GET %s HTTP/1.0\r\nHost: %s\r\n\r\n", path, host);
+    if (tls_write(request, (uint32_t)n) != 0) return 1;
+    FILE* f = fopen(out, "wb");
+    int r;
+    while ((r = tls_read(buf, sizeof(buf), 500)) > 0) fwrite(buf, 1, (size_t)r, f);
+    fclose(f);
+    tls_close();
+    if (r != -1) {
+        printf("no clean end: %s\n", r == 0 ? "timeout" : tls_error());
+        return 1;
+    }
+    return 0;
+}
+
+int main(int argc, char** argv) {
+#ifdef _WIN32
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+#endif
+    if (argc == 2 && strcmp(argv[1], "vectors") == 0) {
+        vectors();
+        return failures != 0;
+    }
+    if (argc == 6 && strcmp(argv[1], "verify") == 0) return verify(argv + 2);
+    if (argc == 6 && strcmp(argv[1], "get") == 0) return get(argv[2], atoi(argv[3]), argv[4], argv[5]);
+    return 2;
+}

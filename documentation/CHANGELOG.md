@@ -2,6 +2,24 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - HTTPS
+
+- `wget` fetches `https://` URLs and follows redirects into them. Own TLS 1.3 client (`kernel/net/tls/`) with certificate verification against built-in roots, on own primitives (`kernel/crypto/`). See the README for its limits.
+- HTTP response headers are parsed line by line, so sites with very long headers work.
+- `make test-tls`: published test vectors, openssl signatures and real handshakes with `openssl s_server`.
+
+## Unreleased - virtio-net
+
+- Driver for virtio-net (legacy PCI); it and the NE2000 sit behind `include/nic.h`.
+
+## Unreleased - TCP sliding window
+
+- Uploads use a sliding window with slow start, congestion avoidance and fast retransmit instead of one segment at a time. `make test-net` covers loss and small windows.
+
+## Unreleased - Source layout
+
+- The large source files are split into subsystem folders (shell, processes, FAT, system calls, network layers, interrupt stubs, stage 2). No behaviour change.
+
 ## Unreleased - netconf
 
 - The `ifconfig` command is now called `netconf`.

@@ -39,7 +39,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso test-fat test-net test-ramfs host-tools
+.PHONY: all clean run run-disk iso test-fat test-net test-ramfs test-tls host-tools
 
 all: iso
 
@@ -134,6 +134,10 @@ test-ramfs:
 # Host-side unit tests for checksums, DNS and HTTP parsing (set HOST_CC if `cc` is missing)
 test-net:
 	sh tools/tests/test-net.sh
+
+# Crypto vectors and TLS handshakes against openssl
+test-tls:
+	sh tools/tests/test-tls.sh
 
 clean:
 	rm -rf $(BUILD_DIR) $(ISO_FILE) floppy.img

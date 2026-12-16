@@ -110,7 +110,7 @@ not merely by the text label in the boot sector.
 make test-fat
 ```
 
-This builds a host test executable around the production `kernel/fs/fat.c` using
+This builds a host test executable around the production `kernel/fs/fat/` using
 a file-backed ATA adapter. It creates and validates:
 
 | Image | Size | Coverage |

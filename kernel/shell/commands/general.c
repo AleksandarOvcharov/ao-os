@@ -20,7 +20,7 @@ void cmd_help(void) {
     terminal_writestring("  netconf  - Show IP address, gateway, DNS\n");
     terminal_writestring("  dhcp     - Renew the IP configuration via DHCP\n");
     terminal_writestring("  nslookup - Resolve a hostname (usage: nslookup <host>)\n");
-    terminal_writestring("  wget     - HTTP download (usage: wget <url> [file])\n");
+    terminal_writestring("  wget     - HTTP(S) download (usage: wget <url> [file])\n");
     terminal_writestring("  udp-send - Send UDP packet (usage: udp-send <ip> <port> <text>)\n");
     terminal_writestring("  udp-listen - Show last received UDP packet\n");
     terminal_writestring("  tcp-connect - Open a TCP connection (usage: tcp-connect <ip> <port>)\n");
