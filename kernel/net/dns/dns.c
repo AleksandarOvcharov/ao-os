@@ -85,7 +85,9 @@ static int parse_response(const uint8_t* b, int len, uint16_t id, uint32_t* ip, 
     return 0;
 }
 
-int net_dns_resolve(const char* name, uint32_t* out_ip) {
+int net_dns_resolve(const char* name, uint32_t* out_ip) { return net_dns_resolve_for(name, out_ip, 0); }
+
+int net_dns_resolve_for(const char* name, uint32_t* out_ip, uint64_t owner) {
     if (!name || !*name || !out_ip) return 0;
     if (net_status.driver == NET_DRIVER_NONE) return -1;
 
@@ -118,6 +120,7 @@ int net_dns_resolve(const char* name, uint32_t* out_ip) {
     uint16_t sport = (uint16_t)(DNS_PORT_BASE + (net_rand32() % 12000));
     int sock = udp_bind(sport);
     if (sock < 0) return 0;
+    udp_set_owner(sock, owner);
 
     uint8_t resp[UDP_DGRAM_MAX];
     int result = 0;

@@ -12,6 +12,7 @@ typedef struct {
     uint32_t src_ip;
     uint16_t src_port;
     uint16_t len;
+    uint64_t owner;     /* process waiting on it; 0 = the kernel */
     uint8_t data[UDP_DGRAM_MAX];
 } udp_sock_t;
 
@@ -47,6 +48,16 @@ void udp_unbind(int sock) {
     socks[sock].used = 0;
     socks[sock].has = 0;
     net_irq_restore(fl);
+}
+
+void udp_set_owner(int sock, uint64_t owner) {
+    if (sock >= 0 && sock < UDP_MAX_SOCKS) socks[sock].owner = owner;
+}
+
+void udp_release_owner(uint64_t owner) {
+    if (owner == 0) return;
+    for (int i = 0; i < UDP_MAX_SOCKS; i++)
+        if (socks[i].used && socks[i].owner == owner) udp_unbind(i);
 }
 
 void udp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {

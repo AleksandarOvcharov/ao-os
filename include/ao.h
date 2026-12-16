@@ -27,6 +27,13 @@ typedef unsigned long uintptr_t;
 #define SYS_SETCOLOR    13
 #define SYS_WAITPID     14
 #define SYS_SLEEP       15
+#define SYS_RESOLVE     16
+#define SYS_CONNECT     17
+#define SYS_LISTEN      18
+#define SYS_ACCEPT      19
+#define SYS_SEND        20
+#define SYS_RECV        21
+#define SYS_SOCKCLOSE   22
 
 // Colors
 enum vga_color {
@@ -128,6 +135,44 @@ static inline int ao_write(const char* buf, uint32_t len) {
 
 static inline int ao_close(int fd) {
     return syscall(SYS_CLOSE, (uint64_t)fd, 0, 0);
+}
+
+// Network (TCP). Sockets are closed automatically when the program ends.
+#define AO_NET_ERR      (-1)
+#define AO_NET_TIMEOUT  (-2)    /* ao_accept, or ao_recv after 10 s of silence */
+
+/* IPv4 address of a name or a dotted quad. 0 = ok. */
+static inline int ao_resolve(const char* name, uint32_t* ip) {
+    return syscall(SYS_RESOLVE, (uintptr_t)name, (uintptr_t)ip, 0);
+}
+
+/* A socket, or a negative error. */
+static inline int ao_connect(uint32_t ip, uint16_t port) {
+    return syscall(SYS_CONNECT, ip, port, 0);
+}
+
+static inline int ao_listen(uint16_t port) {
+    return syscall(SYS_LISTEN, port, 0, 0);
+}
+
+/* The next connection on a listening socket. timeout_ticks (100 per second)
+ * 0 = wait forever. */
+static inline int ao_accept(int sock, uint32_t timeout_ticks) {
+    return syscall(SYS_ACCEPT, (uint64_t)sock, timeout_ticks, 0);
+}
+
+/* Blocks until the peer has acknowledged the data; returns the bytes sent. */
+static inline int ao_send(int sock, const void* data, uint32_t len) {
+    return syscall(SYS_SEND, (uint64_t)sock, (uintptr_t)data, len);
+}
+
+/* >0 bytes received, 0 = the peer closed, negative = error or timeout. */
+static inline int ao_recv(int sock, void* buf, uint32_t len) {
+    return syscall(SYS_RECV, (uint64_t)sock, (uintptr_t)buf, len);
+}
+
+static inline int ao_sockclose(int sock) {
+    return syscall(SYS_SOCKCLOSE, (uint64_t)sock, 0, 0);
 }
 
 // argc/argv - written by shell before execution at 0x00091000

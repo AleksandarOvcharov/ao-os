@@ -198,14 +198,14 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - **waitpid/sleep**: user programs can wait for child process exit and sleep on scheduler wakeup ticks
 - **Context switching** saves/restores all 15 GPRs + CPU interrupt frame (RIP, CS, RFLAGS, RSP, SS)
 - **TSS** provides RSP0 for automatic ring 3 -> ring 0 stack switching on interrupts
-- **Syscall interface** via `int 0x80` allows user programs to request kernel services
+- **Syscall interface** via `int 0x80` allows user programs to request kernel services, TCP sockets included
 
 ## Limitations
 
 - Process cleanup frees private user pages and private page-table hierarchy pages; full parent/child ownership tracking is still basic
 - FAT creation currently uses 8.3 names; LFN creation and permissions are not supported
 - VFS has mount/umount commands, `/proc`, and `/dev`, but lacks per-mount CWD tracking and persistent multi-disk mount configuration
-- Networking is IPv4 only, one network card; no TCP server sockets and no socket system calls for user programs
+- Networking is IPv4 only, one network card; user programs get TCP sockets, but no UDP or TLS
 - ELF support is limited to static ELF64 `ET_EXEC` load segments; no dynamic linker yet
 - Inter-process communication is limited to pipes
 - No signals or asynchronous event delivery
@@ -220,7 +220,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - [ ] FAT write optimizations and long-name creation
 - [ ] Graphics mode (VESA framebuffer)
 - [ ] Shared memory
-- [ ] Socket system calls for user programs
+- [ ] UDP and TLS sockets for user programs
 
 ## Documentation
 

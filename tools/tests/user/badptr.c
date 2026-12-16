@@ -34,6 +34,21 @@ void _start(void) {
     for (int pid = 0; pid < 64; pid++)
         if (ao_waitpid(pid, 0, 1) != -1) foreign++;
     check("waitpid-foreign", foreign == 0);
+    /* Sockets: kernel pointers, and numbers this program doesn't own. */
+    uint32_t ip = 0;
+    check("resolve-literal", ao_resolve("10.0.2.2", &ip) == 0 && ip == 0x0A000202U);
+    check("resolve-kernel-name", syscall(SYS_RESOLVE, KERNEL_ADDR, (uint64_t)&ip, 0) == -1);
+    check("resolve-kernel-out", syscall(SYS_RESOLVE, (uint64_t)"10.0.2.2", KERNEL_ADDR, 0) == -1);
+    int stray = 0;
+    for (int s = -1; s < 0x110; s++)
+        if (ao_send(s, buf, 4) != -1 || ao_recv(s, buf, 4) != -1 || ao_sockclose(s) != -1) stray++;
+    check("socket-foreign", stray == 0);
+    int l = ao_listen(81);
+    check("listen", l >= 0);
+    check("listen-twice", ao_listen(81) < 0);
+    check("accept-timeout", ao_accept(l, 10) == AO_NET_TIMEOUT);
+    check("send-listener", ao_send(l, buf, 4) == -1);
+    check("close-listener", ao_sockclose(l) == 0 && ao_accept(l, 1) == -1);
     ao_println("badptr done");
     ao_exit(0);
 }

@@ -84,6 +84,11 @@ void net_tick(void);
 int net_dhcp_start(void);
 /* Accepts dotted-quad or a hostname. 1 = ok, 0 = failed/NXDOMAIN, -1 = no NIC. */
 int net_dns_resolve(const char* name, uint32_t* ip);
+/* The same on behalf of a process. */
+int net_dns_resolve_for(const char* name, uint32_t* ip, uint64_t owner);
+/* Frees everything the network stack holds for a process. graceful = 0 never
+ * waits (connections are reset). */
+void net_release_owner(uint64_t owner, int graceful);
 /* Like net_ping_ipv4() but reports the round-trip time in milliseconds. */
 int net_ping_rtt(uint32_t ip, uint32_t* rtt_ms);
 

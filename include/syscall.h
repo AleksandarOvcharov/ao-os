@@ -19,6 +19,13 @@
 #define SYS_SETCOLOR    13
 #define SYS_WAITPID     14
 #define SYS_SLEEP       15
+#define SYS_RESOLVE     16
+#define SYS_CONNECT     17
+#define SYS_LISTEN      18
+#define SYS_ACCEPT      19
+#define SYS_SEND        20
+#define SYS_RECV        21
+#define SYS_SOCKCLOSE   22
 
 void syscall_init(void);
 int  syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3);

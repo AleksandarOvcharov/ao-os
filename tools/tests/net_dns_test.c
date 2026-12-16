@@ -8,6 +8,7 @@ net_config_t net_cfg;
 uint32_t timer_get_ticks(void) { static uint32_t t; return t += 3; }
 int udp_bind(uint16_t p) { (void)p; return -1; }
 void udp_unbind(int s) { (void)s; }
+void udp_set_owner(int s, uint64_t o) { (void)s; (void)o; }
 int udp_recv(int s, void* b, uint16_t m, uint32_t* a, uint16_t* p, uint32_t t) { (void)s;(void)b;(void)m;(void)a;(void)p;(void)t; return 0; }
 int udp_send_from(uint16_t s, uint32_t d, uint16_t p, const void* b, uint16_t l) { (void)s;(void)d;(void)p;(void)b;(void)l; return 0; }
 

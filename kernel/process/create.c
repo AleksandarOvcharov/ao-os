@@ -20,6 +20,7 @@ void process_cleanup(process_t* p) {
     if (!p || p->pid == 0) return;
 
     syscall_close_process_fds(p->pid);
+    net_release_owner(p->pid, 0);
     /* Normally already done on exit; kept as a safety net. */
     close_process_pipes(p);
 

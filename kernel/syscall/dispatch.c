@@ -3,23 +3,6 @@
 #include "vga.h"
 #include "timer.h"
 
-// Syscall numbers - must match ao.h
-#define SYS_PRINT       1
-#define SYS_PUTCHAR     2
-#define SYS_CLEAR       3
-#define SYS_GETCHAR     4
-#define SYS_READLINE    5
-#define SYS_EXIT        6
-#define SYS_UPTIME      7
-#define SYS_SYSINFO     8
-#define SYS_OPEN        9
-#define SYS_READ        10
-#define SYS_WRITE       11
-#define SYS_CLOSE       12
-#define SYS_SETCOLOR    13
-#define SYS_WAITPID     14
-#define SYS_SLEEP       15
-
 int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) {
     switch (num) {
         case SYS_PRINT: {
@@ -49,6 +32,7 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
             return sys_readline(arg1, (uint32_t)arg2);
 
         case SYS_EXIT:
+            sys_net_exit();         /* while there is still time to close politely */
             process_exit((int)arg1);
             /* Never reached */
             return 0;
@@ -87,6 +71,27 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
         case SYS_SLEEP:
             process_sleep_ticks(arg1);
             return 0;
+
+        case SYS_RESOLVE:
+            return sys_resolve(arg1, arg2);
+
+        case SYS_CONNECT:
+            return sys_connect((uint32_t)arg1, (uint32_t)arg2);
+
+        case SYS_LISTEN:
+            return sys_listen((uint32_t)arg1);
+
+        case SYS_ACCEPT:
+            return sys_accept((int)arg1, (uint32_t)arg2);
+
+        case SYS_SEND:
+            return sys_send((int)arg1, arg2, (uint32_t)arg3);
+
+        case SYS_RECV:
+            return sys_recv((int)arg1, arg2, (uint32_t)arg3);
+
+        case SYS_SOCKCLOSE:
+            return sys_sockclose((int)arg1);
 
         default:
             return -1;

@@ -23,4 +23,14 @@ int sys_open(uint64_t name_addr);
 int sys_read(int fd, uint64_t addr, uint32_t len);
 int sys_close(int fd);
 
+/* net.c - sockets */
+int sys_resolve(uint64_t name_addr, uint64_t ip_addr);
+int sys_connect(uint32_t ip, uint32_t port);
+int sys_listen(uint32_t port);
+int sys_accept(int sock, uint32_t timeout_ticks);
+int sys_send(int sock, uint64_t addr, uint32_t len);
+int sys_recv(int sock, uint64_t addr, uint32_t len);
+int sys_sockclose(int sock);
+void sys_net_exit(void);
+
 #endif

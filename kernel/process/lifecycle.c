@@ -13,6 +13,10 @@ void process_exit(int exit_code) {
      * since a TERMINATED process never runs again, those waiters would
      * stay PROC_BLOCKED forever. cli/sti makes the pair atomic so the
      * timer can't observe the state in between. */
+
+    /* A crashed program's connections are reset (SYS_EXIT has already closed
+     * them properly). */
+    net_release_owner(current_process->pid, 0);
     asm volatile("cli");
     current_process->state = PROC_TERMINATED;
     current_process->exit_code = exit_code;
@@ -111,4 +115,5 @@ void process_terminate(uint64_t pid) {
     }
     close_process_pipes(p);
     asm volatile("sti");
+    net_release_owner(pid, 0);
 }
