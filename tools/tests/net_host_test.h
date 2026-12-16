@@ -8,11 +8,7 @@
 static int tests_run, tests_failed;
 
 /* The kernel's string.h has no memcmp/strstr; tiny local versions. */
-__attribute__((unused)) static int t_memcmp(const void* a, const void* b, size_t n) {
-    const unsigned char* x = (const unsigned char*)a; const unsigned char* y = (const unsigned char*)b;
-    for (size_t i = 0; i < n; i++) if (x[i] != y[i]) return x[i] < y[i] ? -1 : 1;
-    return 0;
-}
+#define t_memcmp memcmp
 __attribute__((unused)) static const char* t_strstr(const char* h, const char* n) {
     size_t nl = strlen(n);
     for (; *h; h++) if (strncmp(h, n, nl) == 0) return h;
