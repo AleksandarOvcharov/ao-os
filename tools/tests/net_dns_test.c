@@ -1,7 +1,7 @@
 /* Host unit tests: DNS name encoding and response parsing. */
 #define NET_HOST_TEST 1
 #include "net_host_test.h"
-#include "../../kernel/net/dns.c"
+#include "../../kernel/net/dns/dns.c"
 
 net_status_t net_status;
 net_config_t net_cfg;

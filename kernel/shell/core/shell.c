@@ -1,0 +1,110 @@
+/* The interactive shell: prompt, line input and the main loop. */
+#include "shell_internal.h"
+#include "keyboard.h"
+#include "fs.h"
+
+char command_buffer[MAX_COMMAND_LENGTH];
+int command_index = 0;
+static uint8_t user_color = 0;
+
+void shell_print_prompt(void) {
+    uint8_t prompt_color = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
+    terminal_setcolor(prompt_color);
+    terminal_writestring("AO-OS:");
+    
+    uint8_t path_color = vga_entry_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK);
+    terminal_setcolor(path_color);
+    terminal_writestring(fs_getcwd());
+    
+    terminal_setcolor(prompt_color);
+    terminal_writestring("> ");
+    terminal_setcolor(user_color);
+}
+
+void shell_clear_command(void) {
+    memset(command_buffer, 0, MAX_COMMAND_LENGTH);
+    command_index = 0;
+}
+
+void shell_set_color(uint8_t color) {
+    user_color = color;
+    terminal_setcolor(color);
+}
+
+/* A red message; b, if given, follows a on the same line. */
+void shell_error(const char* a, const char* b) {
+    terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));
+    terminal_writestring(a);
+    if (b) terminal_writestring(b);
+    terminal_writestring("\n");
+    terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
+}
+
+void shell_init(void) {
+    terminal_clear();
+    
+    history_reset();
+    
+    uint8_t title_color = vga_entry_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK);
+    uint8_t normal_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+    user_color = normal_color;
+    
+    terminal_setcolor(title_color);
+    terminal_writestring("========================================\n");
+    terminal_writestring("  Welcome to AO OS!\n");
+    terminal_writestring("  Aleksandar Ovcharov's Operating System\n");
+    terminal_writestring("========================================\n");
+    
+    terminal_setcolor(normal_color);
+    terminal_writestring("\n");
+    terminal_writestring("Type 'help' for available commands.\n");
+    terminal_writestring("\n");
+    
+    shell_clear_command();
+}
+
+void shell_run(void) {
+    shell_print_prompt();
+    
+    while (1) {
+        unsigned char c = keyboard_getchar();
+
+        if (c == 0) {
+            asm volatile("hlt");
+            continue;
+        }
+        
+        if (c == KEY_PAGEUP) {
+            terminal_scroll_up();
+            continue;
+        }
+        
+        if (c == KEY_PAGEDOWN) {
+            terminal_scroll_down();
+            continue;
+        }
+        
+        if (c == KEY_UP) {
+            history_up();
+        } else if (c == KEY_DOWN) {
+            history_down();
+        } else if (c == '\n') {
+            terminal_putchar('\n');
+            command_buffer[command_index] = '\0';
+            history_add(command_buffer);
+            shell_execute_command(command_buffer);
+            shell_clear_command();
+            history_stop_browsing();
+            shell_print_prompt();
+        } else if (c == '\b') {
+            if (command_index > 0) {
+                command_index--;
+                command_buffer[command_index] = '\0';
+                terminal_backspace();
+            }
+        } else if (c < 0x80 && command_index < MAX_COMMAND_LENGTH - 1) {
+            command_buffer[command_index++] = c;
+            terminal_putchar(c);
+        }
+    }
+}

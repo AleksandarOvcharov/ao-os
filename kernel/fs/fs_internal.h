@@ -1,0 +1,26 @@
+#ifndef FS_INTERNAL_H
+#define FS_INTERNAL_H
+
+/* Private to kernel/fs/. */
+
+#include "fs.h"
+#include "ramfs.h"
+#include "fat.h"
+#include "vfs.h"
+#include "block_cache.h"
+#include "klog.h"
+#include "process.h"
+#include "string.h"
+#include "net.h"
+
+const char* fatfs_name(void);
+void ramfs_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb);
+extern vfs_ops_t fat_ops;
+extern const vfs_ops_t ramfs_ops;
+int readonly_fail(const char* path, const char* data, uint32_t size);
+int path_fail(const char* path);
+int chdir_fail(const char* path);
+extern const vfs_ops_t proc_ops;
+extern const vfs_ops_t dev_ops;
+
+#endif

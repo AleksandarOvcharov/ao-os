@@ -1,0 +1,37 @@
+/* FAT and ramfs as VFS filesystems. */
+#include "../fs_internal.h"
+
+static int fatfs_list(fs_file_info_t** files, int* count) {
+    void* fat_entries;
+    int fat_count;
+    if (fat_list(&fat_entries, &fat_count) == 0) {
+        *files = (fs_file_info_t*)fat_entries;
+        *count = fat_count;
+        return 0;
+    }
+    return -1;
+}
+
+const char* fatfs_name(void) {
+    if (fat_get_type() == FAT_TYPE_16) return "FAT16";
+    if (fat_get_type() == FAT_TYPE_32) return "FAT32";
+    return "FAT12";
+}
+
+void ramfs_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb) {
+    *total_kb = 0;
+    *used_kb = 0;
+    *free_kb = 0;
+}
+
+vfs_ops_t fat_ops = {
+    "FAT",
+    fat_create, fat_read, fat_delete, fatfs_list,
+    fat_mkdir, fat_rmdir, fat_chdir, fat_getcwd, fat_get_disk_info
+};
+
+const vfs_ops_t ramfs_ops = {
+    "ramfs",
+    ramfs_create, ramfs_read, ramfs_delete, ramfs_list,
+    ramfs_mkdir, ramfs_rmdir, ramfs_chdir, ramfs_getcwd, ramfs_disk_info
+};

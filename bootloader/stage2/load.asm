@@ -1,0 +1,149 @@
+; Reading the kernel from disk.
+; ════════════════════════════════════════════════════════════════════
+; Kernel loader
+; ════════════════════════════════════════════════════════════════════
+load_kernel:
+    ; loading screen
+    push es
+    push di
+    mov  ax, VGA_SEG
+    mov  es, ax
+    xor  di, di
+    mov  cx, 80*25
+    mov  ax, 0x1720
+    rep  stosw
+    pop  di
+    pop  es
+    mov  ah, 0x1F
+    mov  bh, 12
+    mov  bl, 31
+    mov  si, msg_loading
+    call vga_puts
+
+    mov  dword [lba_cur],   5
+    mov  dword [dest],      0x100000
+    mov  word  [remaining], KERNEL_SECS
+
+.batch:
+    cmp  word [remaining], 0
+    je   .done_read
+    mov  ax, [remaining]
+    cmp  ax, 32
+    jbe  .got_batch
+    mov  ax, 32
+.got_batch:
+    mov  [batch], ax
+
+    mov  eax, [lba_cur]
+    xor  edx, edx
+    mov  ecx, 63
+    div  ecx
+    mov  byte [s], dl
+    inc  byte [s]
+    xor  edx, edx
+    mov  ecx, 255
+    div  ecx
+    mov  [h], dl
+    mov  [c], ax
+
+    push es
+    mov  ax, 0x0900
+    mov  es, ax
+    xor  bx, bx
+    mov  ah, 0x02
+    mov  al, [batch]
+    mov  ch, [c]
+    mov  cl, [s]
+    mov  bl, byte [c+1]
+    and  bl, 0x03
+    shl  bl, 6
+    or   cl, bl
+    xor  bx, bx
+    mov  dh, [h]
+    mov  dl, [boot_drive]
+    int  0x13
+    pop  es
+    jc   .disk_err
+
+    movzx ecx, word [batch]
+    shl   ecx, 9
+    mov   esi, 0x9000
+    mov   edi, [dest]
+.copy:
+    mov   al, [esi]
+    a32   mov [fs:edi], al
+    inc   esi
+    inc   edi
+    dec   ecx
+    jnz   .copy
+
+    movzx eax, word [batch]
+    add   [lba_cur], eax
+    shl   eax, 9
+    add   [dest], eax
+    mov   ax, [batch]
+    sub   [remaining], ax
+    jmp   .batch
+
+.done_read:
+    movzx eax, byte [boot_flag]
+    a32   mov [fs:0x7000], al
+
+    ; ── Enter 32-bit protected mode first ───────────────────────────
+    cli
+    lgdt [gdt_ptr]
+    mov  eax, cr0
+    or   al, 1
+    mov  cr0, eax
+    jmp  0x08:pmode32
+
+.disk_err:
+    mov  ah, 0x4F
+    mov  bh, 14
+    mov  bl, 29
+    mov  si, msg_disk_err
+    call vga_puts
+.halt:
+    cli
+    hlt
+    jmp  .halt
+
+; ════════════════════════════════════════════════════════════════════
+; Data
+; ════════════════════════════════════════════════════════════════════
+boot_drive:  db 0
+boot_flag:   db 0
+sel:         db 0
+conf_sel:    db 1
+lba_cur:     dd 5
+dest:        dd 0x100000
+remaining:   dw KERNEL_SECS
+batch:       dw 0
+c:           dw 0
+h:           db 0
+s:           db 0
+
+KERNEL_SECS  equ 480
+
+str_hdr:      db "AO OS  Bootloader", 0
+str_os:       db "AO  OS", 0
+str_tag:      db "v2.0.0  -  Nebula", 0
+str_prompt:   db "Please select a boot option:", 0
+str_opt0:     db "Boot AO OS normally", 0
+str_opt1:     db "Reinstall  /  Format disk", 0
+str_footer:   db "[ Up/Down ] Navigate    [ Enter ] Select", 0
+str_warn_hdr: db "! WARNING !", 0
+str_warn1:    db "All data on the primary disk will be ERASED.", 0
+str_warn2:    db "The filesystem will be completely reformatted.", 0
+str_warn3:    db "This action CANNOT be undone.", 0
+str_question: db "Are you sure you want to reinstall?", 0
+str_yes:      db "  YES - Reinstall  ", 0
+str_no:       db "  NO  - Go Back  ", 0
+str_cfooter:  db "[ Left/Right ] Navigate    [ Enter ] Confirm    [ Esc ] Cancel", 0
+msg_loading:  db "Loading kernel...", 0
+msg_disk_err: db "DISK READ ERROR!", 0
+
+; ════════════════════════════════════════════════════════════════════
+; GDT — used for initial 32-bit protected mode (unreal mode + PM entry)
+; ════════════════════════════════════════════════════════════════════
+align 8

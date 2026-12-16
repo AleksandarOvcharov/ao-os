@@ -1,0 +1,174 @@
+/* File contents: ls, cat, write, rm, touch, edit. */
+#include "../commands_internal.h"
+
+void cmd_ls(void) {
+    fs_file_info_t* files;
+    int count;
+    
+    if (fs_list(&files, &count) != 0) {
+        terminal_writestring("Failed to list files\n");
+        return;
+    }
+    
+    if (count == 0) {
+        terminal_writestring("No files found\n");
+        return;
+    }
+    
+    uint8_t dir_color = vga_entry_color(VGA_COLOR_LIGHT_BLUE, VGA_COLOR_BLACK);
+    uint8_t file_color = vga_entry_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK);
+    uint8_t size_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+    
+    for (int i = 0; i < count && i < 224; i++) {
+        if (!files[i].used) continue;
+        
+        if (files[i].is_directory) {
+            terminal_setcolor(dir_color);
+            terminal_writestring("[DIR] ");
+            terminal_writestring(files[i].name);
+            terminal_writestring("\n");
+        } else {
+            terminal_setcolor(file_color);
+            terminal_writestring(files[i].name);
+            
+            terminal_setcolor(size_color);
+            terminal_writestring(" (");
+            print_uint32(files[i].size);
+            terminal_writestring(" bytes)\n");
+        }
+    }
+    
+    terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
+}
+
+void cmd_cat(const char* args) {
+    if (!args || !*args) {
+        terminal_writestring("Usage: cat <filename>\n");
+        return;
+    }
+    
+    static char buffer[FS_MAX_FILESIZE];   /* too big for the 16 KiB stack */
+    uint32_t size;
+    
+    if (fs_read(args, buffer, &size, sizeof(buffer)) == 0) {
+        for (uint32_t i = 0; i < size; i++) {
+            terminal_putchar(buffer[i]);
+        }
+        terminal_writestring("\n");
+    } else {
+        uint8_t error_color = vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);
+        terminal_setcolor(error_color);
+        terminal_writestring("Error: File not found: ");
+        terminal_writestring(args);
+        terminal_writestring("\n");
+        uint8_t label_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+        terminal_setcolor(label_color);
+    }
+}
+
+void cmd_write(const char* args) {
+    if (!args || !*args) {
+        terminal_writestring("Usage: write <filename> <content>\n");
+        return;
+    }
+    
+    char filename[FS_MAX_FILENAME];
+    int i = 0, j = 0;
+    
+    while (args[i] && args[i] != ' ' && j < FS_MAX_FILENAME - 1) {
+        filename[j++] = args[i++];
+    }
+    filename[j] = '\0';
+    
+    while (args[i] == ' ') i++;
+    
+    if (!args[i]) {
+        terminal_writestring("Usage: write <filename> <content>\n");
+        return;
+    }
+    
+    const char* content = &args[i];
+    uint32_t size = strlen(content);
+    
+    if (size > FS_MAX_FILESIZE) {
+        uint8_t error_color = vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);
+        terminal_setcolor(error_color);
+        terminal_writestring("Error: Content too large (max 16 KiB)\n");
+        uint8_t label_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+        terminal_setcolor(label_color);
+        return;
+    }
+    
+    if (fs_create(filename, content, size) == 0) {
+        uint8_t success_color = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
+        terminal_setcolor(success_color);
+        terminal_writestring("File written: ");
+        terminal_writestring(filename);
+        terminal_writestring("\n");
+        uint8_t label_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+        terminal_setcolor(label_color);
+    } else {
+        uint8_t error_color = vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);
+        terminal_setcolor(error_color);
+        terminal_writestring("Error: Could not write file (filesystem full?)\n");
+        uint8_t label_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+        terminal_setcolor(label_color);
+    }
+}
+
+void cmd_rm(const char* args) {
+    if (!args || !*args) {
+        terminal_writestring("Usage: rm <filename>\n");
+        return;
+    }
+    
+    if (fs_delete(args) == 0) {
+        uint8_t success_color = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
+        terminal_setcolor(success_color);
+        terminal_writestring("File removed: ");
+        terminal_writestring(args);
+        terminal_writestring("\n");
+        uint8_t label_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+        terminal_setcolor(label_color);
+    } else {
+        uint8_t error_color = vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);
+        terminal_setcolor(error_color);
+        terminal_writestring("Error: File not found: ");
+        terminal_writestring(args);
+        terminal_writestring("\n");
+        uint8_t label_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+        terminal_setcolor(label_color);
+    }
+}
+
+void cmd_touch(const char* args) {
+    if (!args || !*args) {
+        terminal_writestring("Usage: touch <filename>\n");
+        return;
+    }
+    
+    if (fs_create(args, "", 0) == 0) {
+        uint8_t success_color = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
+        terminal_setcolor(success_color);
+        terminal_writestring("File created: ");
+        terminal_writestring(args);
+        terminal_writestring("\n");
+        uint8_t label_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+        terminal_setcolor(label_color);
+    } else {
+        uint8_t error_color = vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);
+        terminal_setcolor(error_color);
+        terminal_writestring("Error: Cannot create file (must be in root /)\n");
+        uint8_t label_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+        terminal_setcolor(label_color);
+    }
+}
+
+void cmd_edit(const char* args) {
+    if (!args || !*args) {
+        terminal_writestring("Usage: edit <filename>\n");
+        return;
+    }
+    
+    editor_open(args);
+}

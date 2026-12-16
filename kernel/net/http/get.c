@@ -1,122 +1,15 @@
-/* Minimal HTTP/1.1 GET client: DNS, TCP, header parsing, Content-Length and
- * chunked bodies, redirects (plain http only - AO OS has no TLS). */
-#include "net_internal.h"
-#include "string.h"
-
-#define HDR_MAX    2048
-#define HOST_MAX   96
-#define PATH_MAX_  160
-#define MAX_REDIRS 4
-#define IDLE_TICKS 1000   /* give up after 10 s without data */
-
-enum { CS_SIZE, CS_DATA, CS_CRLF, CS_DONE };
-
-typedef struct {
-    int chunked;
-    int32_t remaining;        /* identity body: bytes left, -1 = until close */
-    int cs;                   /* chunk state */
-    uint32_t chunk_left;
-    uint32_t size_acc;
-    int have_digit, in_ext;
-    int done;
-    int deliver;
-    net_http_sink_t sink;
-    void* ctx;
-    uint32_t delivered;
-} body_t;
+/* HTTP/1.1 GET: request, headers, redirects. */
+#include "http_internal.h"
 
 static char hdr[HDR_MAX];   /* header block; the stack is too small for this */
 
-static int icmp_prefix(const char* line, const char* name) {
+int icmp_prefix(const char* line, const char* name) {
     while (*name) {
         char a = *line++, b = *name++;
         if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
         if (a != b) return 0;
     }
     return 1;
-}
-
-static void emit(body_t* b, const uint8_t* d, uint32_t n) {
-    if (!n) return;
-    b->delivered += n;
-    if (b->deliver && b->sink) b->sink(b->ctx, d, n);
-}
-
-static void body_feed(body_t* b, const uint8_t* d, uint32_t n) {
-    if (!b->chunked) {
-        if (b->remaining >= 0) {
-            if ((int32_t)n > b->remaining) n = (uint32_t)b->remaining;
-            b->remaining -= (int32_t)n;
-            if (b->remaining == 0) b->done = 1;
-        }
-        emit(b, d, n);
-        return;
-    }
-    uint32_t i = 0;
-    while (i < n && b->cs != CS_DONE) {
-        switch (b->cs) {
-        case CS_SIZE: {
-            uint8_t c = d[i++];
-            if (c == '\n') {
-                if (b->have_digit && b->size_acc == 0) { b->cs = CS_DONE; b->done = 1; }
-                else if (b->have_digit) { b->chunk_left = b->size_acc; b->cs = CS_DATA; }
-                b->size_acc = 0; b->have_digit = 0; b->in_ext = 0;
-            } else if (c == ';') b->in_ext = 1;
-            else if (!b->in_ext) {
-                int v = (c >= '0' && c <= '9') ? c - '0' :
-                        (c >= 'a' && c <= 'f') ? c - 'a' + 10 :
-                        (c >= 'A' && c <= 'F') ? c - 'A' + 10 : -1;
-                if (v >= 0) { b->size_acc = (b->size_acc << 4) | (uint32_t)v; b->have_digit = 1; }
-            }
-            break;
-        }
-        case CS_DATA: {
-            uint32_t take = n - i < b->chunk_left ? n - i : b->chunk_left;
-            emit(b, d + i, take);
-            i += take;
-            b->chunk_left -= take;
-            if (b->chunk_left == 0) b->cs = CS_CRLF;
-            break;
-        }
-        case CS_CRLF:
-            if (d[i++] == '\n') b->cs = CS_SIZE;
-            break;
-        default: i = n; break;
-        }
-    }
-}
-
-static int parse_url(const char* url, char* host, uint16_t* port, char* path) {
-    if (icmp_prefix(url, "https://")) return NET_HTTP_ERR_HTTPS;
-    if (icmp_prefix(url, "http://")) url += 7;
-    for (const char* p = url; *p; p++) if ((unsigned char)*p <= 0x20) return NET_HTTP_ERR_URL;
-
-    int hl = 0;
-    while (*url && *url != '/' && *url != ':') {
-        if (hl >= HOST_MAX - 1) return NET_HTTP_ERR_URL;
-        host[hl++] = *url++;
-    }
-    host[hl] = '\0';
-    if (hl == 0) return NET_HTTP_ERR_URL;
-
-    *port = 80;
-    if (*url == ':') {
-        url++;
-        uint32_t pv = 0;
-        int digits = 0;
-        while (*url >= '0' && *url <= '9') { pv = pv * 10 + (uint32_t)(*url++ - '0'); digits++; if (pv > 65535) return NET_HTTP_ERR_URL; }
-        if (!digits || pv == 0) return NET_HTTP_ERR_URL;
-        *port = (uint16_t)pv;
-    }
-    if (*url && *url != '/') return NET_HTTP_ERR_URL;
-    int pl = 0;
-    if (!*url) path[pl++] = '/';
-    while (*url) {
-        if (pl >= PATH_MAX_ - 1) return NET_HTTP_ERR_URL;
-        path[pl++] = *url++;
-    }
-    path[pl] = '\0';
-    return 0;
 }
 
 static void put(char* b, int* n, int max, const char* s) {

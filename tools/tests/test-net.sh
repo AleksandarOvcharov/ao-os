@@ -13,6 +13,6 @@ STR="$ROOT/kernel/lib/string.c"
 for t in net_util net_dns net_http net_dhcp; do
     # dns.c / http.c / dhcp.c are #included by their test so their static parsers are
     # reachable; net_util.c supplies checksums and formatters.
-    $CC $CFLAGS -DNET_HOST_TEST "$ROOT/tools/tests/${t}_test.c" "$ROOT/kernel/net/net_util.c" "$STR" -o "$OUT/$t"
+    $CC $CFLAGS -DNET_HOST_TEST "$ROOT/tools/tests/${t}_test.c" "$ROOT/kernel/net/core/util.c" "$STR" -o "$OUT/$t"
     "$OUT/$t"
 done

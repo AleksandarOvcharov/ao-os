@@ -1,0 +1,36 @@
+/* Validating pointers that user programs hand to the kernel. */
+#include "syscall_internal.h"
+#include "vmm.h"
+
+/* Longest NUL-terminated string (filename, print message, ...) a syscall
+ * will scan for from user memory before giving up. */
+#define SYSCALL_MAX_STR 4096
+
+/* True if [addr, addr+len) lies entirely in memory the calling user process
+ * can itself read/write. Must be checked before the kernel dereferences any
+ * pointer a syscall receives from ring 3 - otherwise a process can hand in
+ * a kernel address and use the syscall as a read/write gadget into kernel
+ * memory. A zero-length range is accepted without touching any page. */
+int user_buf_ok(uint64_t addr, uint64_t len) {
+    if (len == 0) return 1;
+    process_t* p = process_get_current();
+    if (!p || !p->is_user) return 0;
+    return vmm_user_range_ok(p->cr3, addr, len);
+}
+
+/* user_buf_ok() for buffers the kernel writes into: they must also be
+ * writable by the process (not its code or read-only data). */
+int user_out_ok(uint64_t addr, uint64_t len) {
+    if (len == 0) return 1;
+    process_t* p = process_get_current();
+    if (!p || !p->is_user) return 0;
+    return vmm_user_range_writable(p->cr3, addr, len);
+}
+
+/* Validates a NUL-terminated user string and returns its length, or -1 if
+ * it isn't fully readable by the calling process within SYSCALL_MAX_STR. */
+long user_str_len(uint64_t addr) {
+    process_t* p = process_get_current();
+    if (!p || !p->is_user) return -1;
+    return vmm_user_strlen(p->cr3, addr, SYSCALL_MAX_STR);
+}

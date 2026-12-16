@@ -1,7 +1,9 @@
 /* DHCP lease upkeep: dhcp.c is #included and driven second by second against
  * a fake UDP layer, so lease times of hours can be checked instantly. */
 #include "net_host_test.h"
-#include "../../kernel/net/dhcp.c"
+#include "../../kernel/net/dhcp/message.c"
+#include "../../kernel/net/dhcp/client.c"
+#include "../../kernel/net/dhcp/lease.c"
 
 net_status_t net_status;
 net_config_t net_cfg;

@@ -1,7 +1,9 @@
 /* Host unit tests: HTTP client against a fake TCP layer serving canned replies. */
 #define NET_HOST_TEST 1
 #include "net_host_test.h"
-#include "../../kernel/net/http.c"
+#include "../../kernel/net/http/body.c"
+#include "../../kernel/net/http/url.c"
+#include "../../kernel/net/http/get.c"
 
 net_status_t net_status;
 net_config_t net_cfg;

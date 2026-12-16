@@ -22,7 +22,7 @@ if [ -z "${MKFS_FAT:-}" ]; then $CC -std=gnu99 -Wall -Wextra -Werror -O2 "$ROOT/
 if [ -z "${FSCK_FAT:-}" ]; then $CC -std=gnu99 -Wall -Wextra -Werror -O2 "$ROOT/tools/fsck-ao.c" -o "$ROOT/build/fsck-ao"; fi
 
 $CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/include" -I"$ROOT/tools" \
-    "$ROOT/tools/tests/fat_host_test.c" "$ROOT/kernel/fs/fat.c" \
+    "$ROOT/tools/tests/fat_host_test.c" "$ROOT"/kernel/fs/fat/*.c \
     "$ROOT/kernel/drivers/storage/block_cache.c" "$ROOT/kernel/lib/string.c" -o "$BIN"
 
 make_image() {

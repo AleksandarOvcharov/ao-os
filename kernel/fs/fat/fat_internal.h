@@ -1,0 +1,75 @@
+#ifndef FAT_INTERNAL_H
+#define FAT_INTERNAL_H
+
+/* Private to kernel/fs/fat/. */
+
+#include "fat.h"
+#include "fs.h"
+#include "ata.h"
+#include "block_cache.h"
+#include "string.h"
+#include "klog.h"
+
+#define ata_read_sector block_cache_read_sector
+
+#define ata_write_sector block_cache_write_sector
+
+#define SECTOR_SIZE 512
+
+#define DIR_ENTRY_SIZE 32
+
+#define ATTR_DIRECTORY 0x10
+
+#define ATTR_VOLUME_ID 0x08
+
+#define ATTR_LFN 0x0F
+
+#define MAX_DIR_ENTRIES 512
+
+typedef struct {
+    uint8_t jump[3]; char oem[8]; uint16_t bytes_per_sector;
+    uint8_t sectors_per_cluster; uint16_t reserved_sectors;
+    uint8_t fat_count; uint16_t root_entries; uint16_t total16;
+    uint8_t media; uint16_t fat16_size; uint16_t sectors_per_track;
+    uint16_t heads; uint32_t hidden; uint32_t total32;
+} __attribute__((packed)) fat_bpb_t;
+
+typedef struct {
+    char name[8]; char ext[3]; uint8_t attr; uint8_t nt_reserved;
+    uint8_t create_tenths; uint16_t create_time, create_date, access_date;
+    uint16_t cluster_high; uint16_t modify_time, modify_date;
+    uint16_t cluster_low; uint32_t size;
+} __attribute__((packed)) fat_dir_entry_t;
+
+extern fat_bpb_t bpb;
+extern fat_type_t type;
+extern uint32_t total_sectors;
+extern uint32_t fat_size;
+extern uint32_t root_sectors;
+extern uint32_t first_data;
+extern uint32_t cluster_count;
+extern uint32_t root_cluster;
+extern uint32_t current_cluster;
+extern uint16_t fsinfo_sector;
+extern uint16_t backup_boot_sector;
+extern uint8_t mounted_drive;
+extern char cwd[FS_MAX_FILENAME];
+extern fs_file_info_t file_list[MAX_DIR_ENTRIES];
+uint32_t entry_cluster(const fat_dir_entry_t* e);
+void set_entry_cluster(fat_dir_entry_t* e, uint32_t c);
+int is_eoc(uint32_t c);
+int valid_data_cluster(uint32_t c);
+int checked_next(uint32_t c, uint32_t* next, int* terminal);
+uint32_t cluster_sector(uint32_t c);
+uint32_t fat_get(uint32_t cluster);
+int fat_set(uint32_t cluster, uint32_t value);
+uint32_t alloc_cluster(void);
+void free_chain(uint32_t c);
+int dir_read(uint32_t dir, int index, fat_dir_entry_t* e);
+int dir_write(uint32_t dir, int index, const fat_dir_entry_t* e);
+void make_sfn(const char* input, char out[11]);
+int find_entry(uint32_t dir, const char* name, fat_dir_entry_t* out, int* out_index);
+int free_entry_index(uint32_t dir);
+int fat_available(void);
+
+#endif
