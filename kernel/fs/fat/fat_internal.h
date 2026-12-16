@@ -86,7 +86,11 @@ int dir_read(uint32_t dir, int index, fat_dir_entry_t* e);
 int dir_write(uint32_t dir, int index, const fat_dir_entry_t* e);
 void make_sfn(const char* input, char out[11]);
 int find_entry(uint32_t dir, const char* name, fat_dir_entry_t* out, int* out_index);
-int free_entry_index(uint32_t dir);
+int free_entries(uint32_t dir, int count);
+/* lfn.c: directories by name. */
+int list_entry(uint32_t dir, int* next, fat_dir_entry_t* e, char name[FS_MAX_FILENAME]);
+int add_entry(uint32_t dir, const char* name, fat_dir_entry_t* e);
+int remove_entry(uint32_t dir, int index);
 int fat_available(void);
 
 #endif

@@ -125,6 +125,7 @@
   - Integer printing: `ao_printint()`
 
 ### Storage
+- FAT long file names (ASCII), read and written
 - **Filesystem Abstraction Layer**:
   - Generic filesystem interface (`fs_init()`, `fs_create()`, `fs_read()`, `fs_delete()`, `fs_list()`)
   - Decouples applications from filesystem implementations

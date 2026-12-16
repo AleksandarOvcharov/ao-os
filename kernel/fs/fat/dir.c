@@ -1,4 +1,4 @@
-/* Directory entries and 8.3 names. */
+/* Raw directory entries: locating, reading, writing and finding free runs. */
 #include "fat_internal.h"
 
 /* Resolve a directory entry index to its sector and byte offset. */
@@ -47,24 +47,10 @@ void make_sfn(const char* input, char out[11]) {
     }
 }
 
-static int name_match(const fat_dir_entry_t* e, const char* name) {
-    char sfn[11]; make_sfn(name, sfn);
-    for (int i = 0; i < 8; i++) if (e->name[i] != sfn[i]) return 0;
-    for (int i = 0; i < 3; i++) if (e->ext[i] != sfn[8 + i]) return 0;
-    return 1;
-}
-
-int find_entry(uint32_t dir, const char* name, fat_dir_entry_t* out, int* out_index) {
-    for (int i = 0; i < MAX_DIR_ENTRIES; i++) {
-        fat_dir_entry_t e; if (dir_read(dir, i, &e) != 0) break;
-        if ((uint8_t)e.name[0] == 0) break;
-        if ((uint8_t)e.name[0] == 0xE5 || e.attr == ATTR_LFN || (e.attr & ATTR_VOLUME_ID)) continue;
-        if (name_match(&e, name)) { if (out) *out = e; if (out_index) *out_index = i; return 0; }
-    }
-    return -1;
-}
-
-int free_entry_index(uint32_t dir) {
+/* The first of `count` consecutive free entries, growing the directory if it
+ * is a cluster chain; -1 when there is no room. */
+int free_entries(uint32_t dir, int count) {
+    int run = 0;
     for (int i = 0; i < MAX_DIR_ENTRIES; i++) {
         fat_dir_entry_t e;
         if (dir_read(dir, i, &e) != 0) {
@@ -74,9 +60,10 @@ int free_entry_index(uint32_t dir) {
             while (1) { uint32_t next = fat_get(c); if (is_eoc(next)) break; if (next < 2) return -1; c = next; }
             uint32_t added = alloc_cluster();
             if (!added || fat_set(c, added) != 0) return -1;
-            return i;
+            if (dir_read(dir, i, &e) != 0) return -1;
         }
-        if ((uint8_t)e.name[0] == 0 || (uint8_t)e.name[0] == 0xE5) return i;
+        run = (uint8_t)e.name[0] == 0 || (uint8_t)e.name[0] == 0xE5 ? run + 1 : 0;
+        if (run == count) return i - count + 1;
     }
     return -1;
 }

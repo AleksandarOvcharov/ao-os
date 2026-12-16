@@ -1,6 +1,7 @@
 #include "hostio.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <stdint.h>
 #include <stdarg.h>
 
@@ -160,6 +161,58 @@ static void exercise(fat_type_t expected) {
     free(input);free(output);checks+=30;
 }
 
+static int listed(const char* name) {
+    void* entries; int count, hits = 0;
+    CHECK(fat_list(&entries, &count) == 0);
+    fs_file_info_t* f = entries;
+    for (int i = 0; i < count; i++) if (strcmp(f[i].name, name) == 0) hits++;
+    return hits;
+}
+
+/* Long names: create, list, read, aliases, delete, reuse, and the limits. */
+static void long_names(void) {
+    static const char* one = "A rather long file name, version 2.final.text";
+    static const char* two = "A rather long file name, version 3.final.text";
+    char longest[256], out[64], name[64];
+    uint32_t got, total, used0, used1, spare;
+    fat_init(); CHECK(fat_chdir("/") == 0);
+    CHECK(fat_mkdir("Long directory name") == 0); CHECK(fat_chdir("Long directory name") == 0);
+    fat_get_disk_info(&total, &used0, &spare);
+
+    CHECK(fat_create(one, "one", 3) == 0); CHECK(fat_create(two, "two", 3) == 0);
+    CHECK(listed(one) == 1); CHECK(listed(two) == 1);
+    CHECK(fat_read("a RATHER long FILE name, version 2.FINAL.text", out, &got, sizeof(out)) == 0 && got == 3 && out[0] == 'o');
+    CHECK(fat_read("ARATHE~2.TEX", out, &got, sizeof(out)) == 0 && out[0] == 't');     /* the alias */
+    CHECK(fat_read("A rather.tex", out, &got, sizeof(out)) != 0);                        /* no truncated matches */
+    CHECK(fat_create(one, "uno", 3) == 0); CHECK(listed(one) == 1);
+
+    for (int i = 0; i < 40; i++) {                   /* runs across clusters */
+        snprintf(name, sizeof(name), "numbered entry with a long name %02d.data", i);
+        CHECK(fat_create(name, "x", 1) == 0);
+    }
+    for (int i = 0; i < 40; i += 2) {
+        snprintf(name, sizeof(name), "numbered entry with a long name %02d.data", i);
+        CHECK(fat_delete(name) == 0); CHECK(listed(name) == 0);
+    }
+    for (int i = 1; i < 40; i += 2) {
+        snprintf(name, sizeof(name), "numbered entry with a long name %02d.data", i);
+        CHECK(listed(name) == 1); CHECK(fat_delete(name) == 0);
+    }
+
+    for (int i = 0; i < 255; i++) longest[i] = (char)('a' + i % 26);
+    longest[255] = 0;
+    CHECK(fat_create(longest, "max", 3) == 0); CHECK(listed(longest) == 1); CHECK(fat_delete(longest) == 0);
+    CHECK(fat_create("bad:name.txt", "x", 1) != 0); CHECK(fat_create("trailing dot.", "x", 1) != 0);
+    CHECK(fat_create(".hidden", "h", 1) == 0); CHECK(listed(".hidden") == 1); CHECK(fat_delete(".hidden") == 0);
+
+    CHECK(fat_delete(one) == 0); CHECK(fat_delete(two) == 0);
+    fat_get_disk_info(&total, &used1, &spare);
+    CHECK(used1 >= used0);                           /* the directory may have grown */
+    CHECK(fat_chdir("..") == 0); CHECK(fat_rmdir("Long directory name") == 0); CHECK(listed("Long directory name") == 0);
+    CHECK(fat_create("Kept long name.txt", "kept", 4) == 0);          /* stays for fsck */
+    checks += 30;
+}
+
 static void corrupt(fat_type_t expected) {
     layout_t l=layout(); fat_init(); CHECK(fat_get_type()==expected); uint32_t bytes=l.spc*512, size=bytes*4; uint8_t* data=malloc(size),* out=malloc(size);uint32_t got,first;CHECK(data&&out);fill_pattern(data,size,91);
     CHECK(fat_create("LOOP.BIN",(char*)data,size)==0);first=raw_root_entry_cluster(&l,"LOOP.BIN");CHECK(first>=2);raw_fat_set(&l,first,first);block_cache_invalidate();got=0;CHECK(fat_read("LOOP.BIN",(char*)out,&got,size)!=0);
@@ -168,4 +221,4 @@ static void corrupt(fat_type_t expected) {
     free(data);free(out);checks+=12;
 }
 
-int main(int argc,char**argv){if(argc!=4){fprintf(stderr,"usage: %s IMAGE TYPE exercise|corrupt\n",argv[0]);return 2;}disk=fopen(argv[1],"r+b");if(!disk){perror(argv[1]);return 2;}CHECK(host_seek(disk,0,SEEK_END)==0);disk_sectors=(uint64_t)host_tell(disk)/512;selected_drive=0;block_cache_init();fat_type_t expected=(fat_type_t)atoi(argv[2]);if(argv[3][0]=='s'){image_on_slave=1;fat_init();CHECK(fat_available());CHECK(fat_get_type()==expected);}else if(argv[3][0]=='e')exercise(expected);else corrupt(expected);printf("PASS FAT%d %s (%d checks)\n",expected,argv[3],checks);fclose(disk);return 0;}
+int main(int argc,char**argv){if(argc!=4){fprintf(stderr,"usage: %s IMAGE TYPE exercise|corrupt\n",argv[0]);return 2;}disk=fopen(argv[1],"r+b");if(!disk){perror(argv[1]);return 2;}CHECK(host_seek(disk,0,SEEK_END)==0);disk_sectors=(uint64_t)host_tell(disk)/512;selected_drive=0;block_cache_init();fat_type_t expected=(fat_type_t)atoi(argv[2]);if(argv[3][0]=='s'){image_on_slave=1;fat_init();CHECK(fat_available());CHECK(fat_get_type()==expected);}else if(argv[3][0]=='e'){exercise(expected);long_names();}else corrupt(expected);printf("PASS FAT%d %s (%d checks)\n",expected,argv[3],checks);fclose(disk);return 0;}

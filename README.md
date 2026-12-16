@@ -233,7 +233,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 ## Limitations
 
 - Process cleanup frees private user pages and private page-table hierarchy pages; full parent/child ownership tracking is still basic
-- FAT creation currently uses 8.3 names; LFN creation and permissions are not supported
+- FAT long names are ASCII; a name that fits 8.3 is stored upper case. No permissions
 - VFS has mount/umount commands, `/proc`, and `/dev`, but lacks per-mount CWD tracking and persistent multi-disk mount configuration
 - Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)
 - ELF support is limited to static ELF64 `ET_EXEC` load segments; no dynamic linker yet
@@ -247,7 +247,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - [ ] Multiple physical block-device mounting under `/mnt`
 - [ ] Parent/child process ownership and richer zombie accounting
 - [ ] ELF relocation, PIE, and dynamic linking support
-- [ ] FAT write optimizations and long-name creation
+- [ ] FAT write optimizations
 - [ ] Graphics mode (VESA framebuffer)
 - [ ] Shared memory
 - [ ] Certificate revocation checks

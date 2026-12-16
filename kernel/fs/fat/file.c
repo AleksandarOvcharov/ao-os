@@ -37,9 +37,8 @@ int fat_create(const char* name, const char* data, uint32_t size) {
         if (e.attr & ATTR_DIRECTORY) return -1;
         free_chain(entry_cluster(&e));
     } else {
-        index = free_entry_index(current_cluster); if (index < 0) return -1;
-        memset(&e, 0, sizeof(e)); char sfn[11]; make_sfn(name, sfn);
-        memcpy(e.name, sfn, 8); memcpy(e.ext, sfn + 8, 3); e.attr = 0x20;
+        index = -1;
+        memset(&e, 0, sizeof(e)); e.attr = 0x20;
     }
     uint32_t first = 0, prev = 0, written = 0;
     while (written < size || (!size && !first)) {
@@ -54,23 +53,26 @@ int fat_create(const char* name, const char* data, uint32_t size) {
         }
         prev = c;
     }
-    set_entry_cluster(&e, first); e.size = size; return dir_write(current_cluster, index, &e);
+    set_entry_cluster(&e, first); e.size = size;
+    if (index >= 0) return dir_write(current_cluster, index, &e);
+    if (add_entry(current_cluster, name, &e) != 0) { free_chain(first); return -1; }
+    return 0;
 }
 
 int fat_delete(const char* name) {
     fat_dir_entry_t e; int i;
     if (find_entry(current_cluster, name, &e, &i) || (e.attr & ATTR_DIRECTORY)) return -1;
-    free_chain(entry_cluster(&e)); e.name[0] = (char)0xE5; return dir_write(current_cluster, i, &e);
+    free_chain(entry_cluster(&e)); return remove_entry(current_cluster, i);
 }
 
 int fat_list(void** entries, int* count) {
+    fat_dir_entry_t e;
+    char name[FS_MAX_FILENAME];
+    int next = 0;
     *count = 0;
-    for (int i = 0; i < MAX_DIR_ENTRIES; i++) {
-        fat_dir_entry_t e; if (dir_read(current_cluster, i, &e) != 0 || (uint8_t)e.name[0] == 0) break;
-        if ((uint8_t)e.name[0] == 0xE5 || e.attr == ATTR_LFN || (e.attr & ATTR_VOLUME_ID)) continue;
-        fs_file_info_t* f = &file_list[(*count)++]; memset(f, 0, sizeof(*f)); int p = 0;
-        for (int j = 0; j < 8 && e.name[j] != ' '; j++) f->name[p++] = e.name[j];
-        if (!(e.attr & ATTR_DIRECTORY) && e.ext[0] != ' ') { f->name[p++] = '.'; for (int j = 0; j < 3 && e.ext[j] != ' '; j++) f->name[p++] = e.ext[j]; }
+    while (*count < MAX_DIR_ENTRIES && list_entry(current_cluster, &next, &e, name) == 0) {
+        fs_file_info_t* f = &file_list[(*count)++]; memset(f, 0, sizeof(*f));
+        strcpy(f->name, name);
         f->size = e.size; f->used = 1; f->is_directory = !!(e.attr & ATTR_DIRECTORY);
     }
     *entries = file_list; return 0;

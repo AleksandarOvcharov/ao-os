@@ -2,6 +2,10 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Long file names
+
+- FAT: long file names (VFAT) are read, listed, created and deleted; they used to be skipped, and longer names were silently cut to 8.3. ASCII only.
+
 ## Unreleased - UDP and TLS for programs
 
 - System calls 23-27: UDP sockets (`ao_udp_open`, `ao_sendto`, `ao_recvfrom`; up to 1472 bytes) and TLS connections (`ao_tls_connect`, `ao_tls_error`). Process kernel stacks are 16 KiB so that a handshake fits.
