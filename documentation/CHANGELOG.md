@@ -2,6 +2,10 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Randomness, boot area, FAT variants
+
+- The unused old FAT12 driver is gone.
+
 ## Unreleased - HTTPS
 
 - `wget` fetches `https://` URLs and follows redirects into them. Own TLS 1.3 client (`kernel/net/tls/`) with certificate verification against built-in roots, on own primitives (`kernel/crypto/`). See the README for its limits.

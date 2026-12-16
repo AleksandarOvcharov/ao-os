@@ -119,8 +119,6 @@ ao-os/
 └── Makefile
 ```
 
-`kernel/fs/fat12.c` is the old FAT12 driver, kept in the tree but not built.
-
 ## TLS
 
 `wget https://...` speaks TLS 1.3 only, with X25519 key exchange. The server's

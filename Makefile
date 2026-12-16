@@ -25,9 +25,8 @@ ISO_FILE = ao-os.iso
 BOOT_OBJ = $(BUILD_DIR)/boot.o $(BUILD_DIR)/interrupt.o $(BUILD_DIR)/gdt_asm.o
 
 # Every .c file under kernel/ is part of the kernel; its object mirrors the
-# path under build/. (kernel/fs/fat12.c is the old, unused FAT12-only driver.)
-C_SRCS = $(filter-out $(KERNEL_DIR)/fs/fat12.c, \
-           $(wildcard $(KERNEL_DIR)/*/*.c $(KERNEL_DIR)/*/*/*.c $(KERNEL_DIR)/*/*/*/*.c))
+# path under build/.
+C_SRCS = $(wildcard $(KERNEL_DIR)/*/*.c $(KERNEL_DIR)/*/*/*.c $(KERNEL_DIR)/*/*/*/*.c)
 KERNEL_OBJS = $(C_SRCS:%.c=$(BUILD_DIR)/%.o)
 
 KERNEL_ELF  = $(BUILD_DIR)/ao-os.elf
