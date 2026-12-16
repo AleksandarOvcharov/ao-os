@@ -41,6 +41,25 @@ typedef struct {
     uint16_t cluster_low; uint32_t size;
 } __attribute__((packed)) fat_dir_entry_t;
 
+/* What differs between FAT12, FAT16 and FAT32 (fat12.c, fat16.c, fat32.c). */
+typedef struct {
+    fat_type_t type;
+    const char* name;
+    uint32_t eoc;          /* written to end a chain */
+    uint32_t eoc_min;      /* this and above end a chain */
+    int wide_clusters;     /* directory entries use cluster_high */
+    /* Entry `cluster` of the FAT starting at sector fat_start; 0 or -1. */
+    int (*read_entry)(uint32_t fat_start, uint32_t cluster, uint32_t* value);
+    int (*write_entry)(uint32_t fat_start, uint32_t cluster, uint32_t value);
+    /* Optional: extra boot sector fields (sets root_cluster), 0 or -1. */
+    int (*mount)(const uint8_t* boot_sector);
+    /* Optional: clusters were taken (delta < 0) or freed. */
+    void (*allocation_changed)(int delta, uint32_t next_free);
+} fat_variant_t;
+
+extern const fat_variant_t fat12_variant, fat16_variant, fat32_variant;
+extern const fat_variant_t* variant;       /* of the mounted volume */
+
 extern fat_bpb_t bpb;
 extern fat_type_t type;
 extern uint32_t total_sectors;
@@ -50,8 +69,6 @@ extern uint32_t first_data;
 extern uint32_t cluster_count;
 extern uint32_t root_cluster;
 extern uint32_t current_cluster;
-extern uint16_t fsinfo_sector;
-extern uint16_t backup_boot_sector;
 extern uint8_t mounted_drive;
 extern char cwd[FS_MAX_FILENAME];
 extern fs_file_info_t file_list[MAX_DIR_ENTRIES];

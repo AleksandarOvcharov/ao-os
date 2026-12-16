@@ -15,12 +15,12 @@ static int mount_drive(int drive) {
     first_data = bpb.reserved_sectors + bpb.fat_count * fat_size + root_sectors;
     if (!fat_size || total_sectors <= first_data) return -1;
     cluster_count = (total_sectors - first_data) / bpb.sectors_per_cluster;
-    type = cluster_count < 4085 ? FAT_TYPE_12 : (cluster_count < 65525 ? FAT_TYPE_16 : FAT_TYPE_32);
-    root_cluster = type == FAT_TYPE_32 ? (*(uint32_t*)&sector[44] & 0x0FFFFFFF) : 0;
-    fsinfo_sector = type == FAT_TYPE_32 ? *(uint16_t*)&sector[48] : 0;
-    backup_boot_sector = type == FAT_TYPE_32 ? *(uint16_t*)&sector[50] : 0;
-    if (type == FAT_TYPE_32 && root_cluster < 2) return -1;
-    current_cluster = type == FAT_TYPE_32 ? root_cluster : 0;
+    /* The cluster count alone decides the variant. */
+    variant = cluster_count < 4085 ? &fat12_variant : (cluster_count < 65525 ? &fat16_variant : &fat32_variant);
+    root_cluster = 0;                        /* FAT12/16: a fixed area */
+    if (variant->mount && variant->mount(sector) != 0) return -1;
+    type = variant->type;
+    current_cluster = root_cluster;
     mounted_drive = (uint8_t)drive; cwd[0] = '/'; cwd[1] = 0; return 0;
 }
 
@@ -28,9 +28,10 @@ void fat_init(void) {
     type = FAT_TYPE_NONE;
     if (!ata_is_available()) return;
     if (mount_drive(0) != 0 && mount_drive(1) != 0) { ata_select_drive(0); block_cache_invalidate(); type = FAT_TYPE_NONE; return; }
-    if (type == FAT_TYPE_12) klog_info("FAT12 filesystem initialized");
-    else if (type == FAT_TYPE_16) klog_info("FAT16 filesystem initialized");
-    else klog_info("FAT32 filesystem initialized");
+    char message[40] = "";
+    strcat(message, variant->name);
+    strcat(message, " filesystem initialized");
+    klog_info(message);
 }
 
 int fat_available(void) { return type != FAT_TYPE_NONE; }

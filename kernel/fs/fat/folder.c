@@ -18,10 +18,10 @@ int fat_rmdir(const char* name) {
 }
 
 int fat_chdir(const char* name) {
-    if (!name || !*name || strcmp(name, "/") == 0) { current_cluster = type == FAT_TYPE_32 ? root_cluster : 0; cwd[0]='/'; cwd[1]=0; return 0; }
+    if (!name || !*name || strcmp(name, "/") == 0) { current_cluster = root_cluster; cwd[0]='/'; cwd[1]=0; return 0; }
     if (strcmp(name, "..") == 0) {
-        if ((type != FAT_TYPE_32 && current_cluster == 0) || (type == FAT_TYPE_32 && current_cluster == root_cluster)) return 0;
-        fat_dir_entry_t e; if (dir_read(current_cluster, 1, &e) != 0) return -1; uint32_t p = entry_cluster(&e); current_cluster = p ? p : (type == FAT_TYPE_32 ? root_cluster : 0);
+        if (current_cluster == root_cluster) return 0;
+        fat_dir_entry_t e; if (dir_read(current_cluster, 1, &e) != 0) return -1; uint32_t p = entry_cluster(&e); current_cluster = p ? p : root_cluster;
         int n = strlen(cwd); while (n > 1 && cwd[n-1] == '/') cwd[--n]=0; while (n > 1 && cwd[n-1] != '/') cwd[--n]=0; return 0;
     }
     fat_dir_entry_t e; if (find_entry(current_cluster, name, &e, 0) || !(e.attr & ATTR_DIRECTORY)) return -1;

@@ -4,7 +4,7 @@ All notable changes to AO OS will be documented in this file.
 
 ## Unreleased - Randomness, boot area, FAT variants
 
-- The unused old FAT12 driver is gone.
+- FAT12, FAT16 and FAT32 each have their own file, in the driver and in the installer. The unused old FAT12 driver is gone.
 
 ## Unreleased - HTTPS
 
