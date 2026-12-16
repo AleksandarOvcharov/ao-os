@@ -141,6 +141,29 @@ Know its limits before trusting it with anything that matters:
   clock shows no jitter at all, HTTPS is refused.
 - One connection at a time; no session resumption or client certificates.
 
+## Network programs
+
+User programs reach TCP through the socket calls in `include/ao.h`
+(`ao_resolve`, `ao_connect`, `ao_listen`, `ao_accept`, `ao_send`, `ao_recv`,
+`ao_sockclose`). Two examples are built as ELF files:
+
+```bash
+make -C examples elf
+```
+
+Copy `examples/httpd.elf` and `examples/fetch.elf` to a disk that AO OS can read:
+
+- `httpd.elf &` serves a built-in page and the files of the current drive on
+  port 80; stop it with `kill <pid>`.
+- `fetch.elf example.com` prints what an HTTP server answers.
+
+To reach the server from the host in QEMU, forward a port by adding
+`hostfwd=tcp:127.0.0.1:8080-:80` to `-netdev user,id=n0`, then open
+`http://127.0.0.1:8080/`.
+
+At most 8 TCP connections and 4 listening ports exist at once, shared with the
+shell.
+
 ## Available Commands
 
 - `help` - Display available commands

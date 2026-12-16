@@ -182,7 +182,7 @@
   - NE2000 and virtio-net drivers, DHCP, DNS, IPv4 routing through the gateway
   - TCP with sliding window and congestion control; HTTP/1.1 client
   - HTTPS: TLS 1.3 with certificate verification (see the README for limits)
-  - TCP server side and socket system calls for user programs
+  - TCP server side and socket system calls for user programs (`examples/httpd.c`, `examples/fetch.c`)
 
 ### Input
 - **Keyboard Driver**: PS/2 keyboard with interrupt-driven input (IRQ1)
