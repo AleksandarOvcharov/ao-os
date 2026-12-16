@@ -62,7 +62,10 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     }
     p->exit_code = 0;
     p->detached = 0;
-    p->wait_target = 0;
+    p->sig_pending = 0;
+    memset(p->sig_handler, 0, sizeof(p->sig_handler));
+    p->sig_restorer = 0;
+    p->in_signal = 0;
     p->wake_tick = 0;
     p->stdin_pipe = -1;
     p->stdout_pipe = -1;

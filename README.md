@@ -232,20 +232,23 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 
 ## Limitations
 
-- Process cleanup frees private user pages and private page-table hierarchy pages; full parent/child ownership tracking is still basic
+- Programs start children (`ao_spawn`, ELF only) and wait for them; there are no
+  process groups, and Ctrl+C does not reach a shell pipeline. A child of a piped
+  program writes to the terminal, not into the pipe
 - FAT long names are ASCII; a name that fits 8.3 is stored upper case. No permissions
 - VFS has mount/umount commands, `/proc`, and `/dev`, but lacks per-mount CWD tracking and persistent multi-disk mount configuration
 - Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)
 - ELF support is limited to static ELF64 `ET_EXEC` load segments; no dynamic linker yet
 - Inter-process communication is limited to pipes
-- No signals or asynchronous event delivery
+- Signals: SIGINT (Ctrl+C), SIGKILL, SIGTERM, SIGUSR1/2 and SIGCHLD. Handlers run
+  one at a time; `ao_sleep_ticks`, `ao_waitpid` and `ao_accept` return early for
+  them, other blocking calls finish first
 
 ## Roadmap
 
 - [ ] More complete UDP sockets and multi-listener dispatch
 - [ ] Better packet timeout tuning and interrupt diagnostics
 - [ ] Multiple physical block-device mounting under `/mnt`
-- [ ] Parent/child process ownership and richer zombie accounting
 - [ ] ELF relocation, PIE, and dynamic linking support
 - [ ] FAT write optimizations
 - [ ] Graphics mode (VESA framebuffer)

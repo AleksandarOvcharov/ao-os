@@ -6,6 +6,12 @@ All notable changes to AO OS will be documented in this file.
 
 - FAT: long file names (VFAT) are read, listed, created and deleted; they used to be skipped, and longer names were silently cut to 8.3. ASCII only.
 
+## Unreleased - Children and signals
+
+- System calls 28-33: `ao_spawn`, `ao_signal`, `ao_kill`, `ao_getpid`, `ao_getppid` (and the return from a handler). Ctrl+C sends SIGINT to the foreground program.
+- `ao_waitpid` returns the pid that ended (it returned the exit code), accepts -1 for any child, and reports 128 + signal for a killed one.
+- Children of a process that ends are handed to the kernel and reaped. `ps` shows the parent.
+
 ## Unreleased - UDP and TLS for programs
 
 - System calls 23-27: UDP sockets (`ao_udp_open`, `ao_sendto`, `ao_recvfrom`; up to 1472 bytes) and TLS connections (`ao_tls_connect`, `ao_tls_error`). Process kernel stacks are 16 KiB so that a handshake fits.

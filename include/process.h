@@ -67,7 +67,6 @@ typedef struct {
     int exit_code;
     uint64_t parent_pid;        /* only the parent (or the shell) may wait */
     int detached;               /* 1 = background process, reap automatically */
-    uint64_t wait_target;
     uint64_t wake_tick;
 
     /* -1 = normal terminal/keyboard; else an index into pipe.c's pipe
@@ -76,6 +75,12 @@ typedef struct {
      * aob_spawn()/elf_spawn() at spawn time, before process_activate(). */
     int stdin_pipe;
     int stdout_pipe;
+
+    /* Signals, see ksignal.h. */
+    uint32_t sig_pending;
+    uint64_t sig_handler[32];
+    uint64_t sig_restorer;      /* user code that calls SYS_SIGRETURN */
+    int in_signal;              /* a handler is running: others wait */
 
     uint64_t user_pages[PROCESS_MAX_USER_PAGES];
     int user_page_count;
@@ -90,6 +95,8 @@ process_t* process_get(uint64_t pid);
 int process_is_running(uint64_t pid);
 void process_exit(int exit_code);
 void process_wait(uint64_t pid);
+/* Waits for a child (the shell: for any process); pid -1 = any child. Returns
+ * the pid reaped, 0 with WNOHANG (options 1) while it runs, or -1. */
 int process_waitpid(uint64_t pid, int* status, int options);
 int process_list(process_t** list);
 int process_reap_terminated(void);
@@ -117,6 +124,7 @@ int process_setup_user_args(process_t* p, const char* full_cmd);
  * foreground, so it can never consume input meant for the shell. */
 void process_set_foreground(uint64_t pid);
 int process_is_foreground(uint64_t pid);
+uint64_t process_foreground(void);
 
 /* Scheduler */
 void scheduler_start(void);  /* Enable scheduling (call after boot completes) */

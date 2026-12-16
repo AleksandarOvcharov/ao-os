@@ -6,6 +6,7 @@
 #include "syscall_internal.h"
 #include "net.h"
 #include "tls.h"
+#include "ksignal.h"
 #include "string.h"
 
 #define SOCK_LISTENER  0x100
@@ -48,7 +49,14 @@ int sys_listen(uint32_t port) {
 int sys_accept(int sock, uint32_t timeout_ticks) {
     uint64_t pid = self_pid();
     if (!pid || !net_tcp_listener_owned(sock - SOCK_LISTENER, pid)) return SOCK_ERR;
-    int h = net_tcp_accept(sock - SOCK_LISTENER, timeout_ticks);
+    /* In short waits, so that a signal can end an endless one. */
+    int h;
+    uint32_t waited = 0;
+    do {
+        uint32_t slice = timeout_ticks && timeout_ticks - waited < 10 ? timeout_ticks - waited : 10;
+        h = net_tcp_accept(sock - SOCK_LISTENER, slice);
+        waited += slice;
+    } while (h == NET_TCP_ERR_TIMEOUT && !signal_interrupted() && (!timeout_ticks || waited < timeout_ticks));
     if (h == NET_TCP_ERR_TIMEOUT) return SOCK_TIMEOUT;
     return h < 0 ? SOCK_ERR : h;
 }

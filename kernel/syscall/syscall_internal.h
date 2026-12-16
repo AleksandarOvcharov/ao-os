@@ -35,6 +35,9 @@ int sys_udpopen(uint32_t port);
 int sys_sendto(int sock, uint64_t msg_addr);
 int sys_recvfrom(int sock, uint64_t msg_addr);
 int sys_tlsconnect(uint64_t host_addr, uint32_t port);
+int sys_spawn(uint64_t cmd_addr);
+int sys_waitpid(int pid, uint64_t status_addr, int options);
+int sys_kill(int pid, int sig);
 int sys_tlserror(uint64_t addr, uint32_t len);
 void sys_net_exit(void);
 

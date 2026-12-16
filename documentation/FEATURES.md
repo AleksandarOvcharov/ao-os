@@ -3,6 +3,7 @@
 ## AO-OS Features (v2.0.0 - Nebula)
 
 ### Core System
+- Child processes and signals: `ao_spawn`/`ao_waitpid`/`ao_kill`, user handlers, Ctrl+C
 - **Custom 2-Stage Bootloader**: Replaces GRUB, full control over boot sequence
   - Stage 1 (MBR): Loads stage 2 from disk
   - Stage 2: Interactive boot menu, A20 line, 64-bit mode transition, kernel loading

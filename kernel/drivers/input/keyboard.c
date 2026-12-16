@@ -3,6 +3,7 @@
 #include "io.h"
 #include "scancode.h"
 #include "entropy.h"
+#include "ksignal.h"
 
 /* Ring buffer for interrupt-driven keyboard input */
 #define KB_BUFFER_SIZE 256
@@ -67,6 +68,7 @@ void keyboard_irq_handler(void) {
     unsigned char scancode = inb(0x60);
     entropy_event(ENTROPY_KEYBOARD);
     unsigned char ch = translate_scancode(scancode);
+    if (ch == 3 && signal_interrupt_foreground()) return;   /* Ctrl+C */
     if (ch != 0) {
         int next = (kb_head + 1) % KB_BUFFER_SIZE;
         if (next != kb_tail) {

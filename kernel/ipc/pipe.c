@@ -1,4 +1,5 @@
 #include "pipe.h"
+#include "ksignal.h"
 
 /* Fixed-size ring-buffer pipes, independent of the file-descriptor table in
  * syscall.c. Blocking uses the same tight-busy-wait style already used by
@@ -62,6 +63,7 @@ int pipe_write(int idx, const void* data, uint32_t len) {
             written++;
         }
         pipe_unlock(flags);
+        signal_interrupted();
     }
     return (int)written;
 }
@@ -77,6 +79,7 @@ int pipe_read(int idx, void* data, uint32_t maxlen) {
             return 0;
         }
         pipe_unlock(flags);
+        signal_interrupted();
         flags = pipe_lock();
     }
 

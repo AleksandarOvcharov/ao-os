@@ -39,6 +39,12 @@ typedef unsigned long uintptr_t;
 #define SYS_RECVFROM    25
 #define SYS_TLSCONNECT  26
 #define SYS_TLSERROR    27
+#define SYS_SPAWN       28
+#define SYS_SIGRETURN   29
+#define SYS_SIGNAL      30
+#define SYS_KILL        31
+#define SYS_GETPID      32
+#define SYS_GETPPID     33
 
 // Colors
 enum vga_color {
@@ -108,6 +114,9 @@ static inline void ao_exit(int code) {
     syscall(SYS_EXIT, (uint64_t)code, 0, 0);
 }
 
+/* Waits for a child (pid -1 = any): the pid that ended, its exit code in
+ * *status (128 + signal when killed); 0 = still running (options 1); -1 = no
+ * such child. */
 static inline int ao_waitpid(int pid, int* status, int options) {
     return syscall(SYS_WAITPID, (uint64_t)pid, (uintptr_t)status, (uint64_t)options);
 }
@@ -215,6 +224,42 @@ static inline int ao_tls_connect(const char* host, uint16_t port) {
 
 static inline int ao_tls_error(char* buf, uint32_t len) {
     return syscall(SYS_TLSERROR, (uintptr_t)buf, len, 0);
+}
+
+// Children and signals
+#define SIGINT       2      // Ctrl+C
+#define SIGKILL      9      // cannot be caught
+#define SIGUSR1      10
+#define SIGUSR2      12
+#define SIGTERM      15
+#define SIGCHLD      17     // a child ended; ignored unless caught
+
+typedef void (*ao_handler_t)(int sig);
+#define SIG_DFL ((ao_handler_t)0)
+#define SIG_IGN ((ao_handler_t)1)
+
+/* Starts an ELF program, "file.elf args", as a child. Its pid or -1. */
+static inline int ao_spawn(const char* cmdline) {
+    return syscall(SYS_SPAWN, (uintptr_t)cmdline, 0, 0);
+}
+
+static inline int ao_getpid(void) { return syscall(SYS_GETPID, 0, 0, 0); }
+static inline int ao_getppid(void) { return syscall(SYS_GETPPID, 0, 0, 0); }
+
+/* Signals yourself or a child. */
+static inline int ao_kill(int pid, int sig) {
+    return syscall(SYS_KILL, (uint64_t)pid, (uint64_t)sig, 0);
+}
+
+/* Where a handler returns to. */
+__attribute__((naked, unused)) static void ao_sigreturn(void) {
+    __asm__ volatile("mov $29, %eax; int $0x80");   // SYS_SIGRETURN
+}
+
+/* The handler runs on the program's stack, one at a time. ao_sleep_ticks,
+ * ao_waitpid and ao_accept return early for it. */
+static inline int ao_signal(int sig, ao_handler_t handler) {
+    return syscall(SYS_SIGNAL, (uint64_t)sig, (uintptr_t)handler, (uintptr_t)ao_sigreturn);
 }
 
 // argc/argv - written by shell before execution at 0x00091000

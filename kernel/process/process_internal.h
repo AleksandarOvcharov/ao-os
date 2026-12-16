@@ -13,6 +13,7 @@
 #include "syscall.h"
 #include "pipe.h"
 #include "net.h"
+#include "ksignal.h"
 
 /* Scheduling */
 #define TIME_QUANTUM 5  /* 50ms at 100Hz */
@@ -24,6 +25,9 @@ extern process_t* current_process;
 process_t* process_get(uint64_t pid);
 void close_process_pipes(process_t* p);
 void process_cleanup(process_t* p);
+/* Turns p into a zombie: orphans its children, tells its parent. Call with
+ * interrupts off; a process that dies this way runs no further once switched. */
+void process_die(process_t* p, int exit_code);
 int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags);
 
 #endif

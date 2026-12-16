@@ -3,6 +3,7 @@
 #include "vga.h"
 #include "keyboard.h"
 #include "pipe.h"
+#include "ksignal.h"
 #include "version.h"
 
 /* Writes len bytes to this process's stdout - the real terminal, or a pipe
@@ -31,6 +32,7 @@ int read_stdin_byte(process_t* self) {
     unsigned char c = 0;
     while (c == 0) {
         if (process_is_foreground(pid)) c = keyboard_getchar();
+        signal_interrupted();           /* a fatal signal ends the wait */
     }
     return (int)c;
 }

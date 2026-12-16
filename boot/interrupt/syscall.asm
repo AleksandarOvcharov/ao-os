@@ -2,10 +2,14 @@
 ; rax = syscall number
 ; rbx = arg1, rcx = arg2, rdx = arg3
 ; return value in rax
+;
+; The registers are pushed as a cpu_context_t (same order as irq0_handler), so
+; C can read the arguments, set the result and redirect the return (signals).
 global syscall_handler
-extern syscall_dispatch
+extern syscall_entry
 syscall_handler:
     cld
+    push rax
     push rbx
     push rcx
     push rdx
@@ -16,6 +20,10 @@ syscall_handler:
     push r9
     push r10
     push r11
+    push r12
+    push r13
+    push r14
+    push r15
 
     ; int 0x80 is an interrupt gate (idt.c sets 0x80 with flags 0xEE), so
     ; the CPU clears IF on entry and it stays clear for this whole handler
@@ -29,16 +37,13 @@ syscall_handler:
     ; it's safe to just allow interrupts for the duration of the syscall.
     sti
 
-    ; System V AMD64 ABI: rdi, rsi, rdx, rcx
-    mov rdi, rax        ; 1st param: syscall number
-    mov rsi, rbx        ; 2nd param: arg1
-    mov r8,  rdx        ; save arg3
-    mov rdx, rcx        ; 3rd param: arg2
-    mov rcx, r8         ; 4th param: arg3
+    mov rdi, rsp        ; cpu_context_t*
+    call syscall_entry  ; returns with interrupts off
 
-    call syscall_dispatch
-    ; rax now holds return value
-
+    pop r15
+    pop r14
+    pop r13
+    pop r12
     pop r11
     pop r10
     pop r9
@@ -49,5 +54,5 @@ syscall_handler:
     pop rdx
     pop rcx
     pop rbx
-    ; rax is NOT restored — it carries the syscall return value
+    pop rax
     iretq

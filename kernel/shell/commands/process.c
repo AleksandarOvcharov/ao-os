@@ -31,12 +31,18 @@ void cmd_ps(void) {
     process_t* list;
     int max = process_list(&list);
     terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK));
-    terminal_writestring("PID  STATE       NAME\n");
+    terminal_writestring("PID  PPID STATE       NAME\n");
     terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
     for (int i = 0; i < max; i++) {
         if (list[i].state == PROC_UNUSED) continue;
         char num[12], tmp[12];
         int n = (int)list[i].pid, len = 0, pos = 0;
+        do { tmp[len++] = (char)('0' + n % 10); n /= 10; } while (n > 0);
+        while (len > 0) num[pos++] = tmp[--len];
+        num[pos] = '\0';
+        print_padded(num, 5);
+        n = (int)list[i].parent_pid;
+        len = pos = 0;
         do { tmp[len++] = (char)('0' + n % 10); n /= 10; } while (n > 0);
         while (len > 0) num[pos++] = tmp[--len];
         num[pos] = '\0';

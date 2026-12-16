@@ -11,6 +11,10 @@ void process_set_foreground(uint64_t pid) {
     foreground_pid = pid;
 }
 
+uint64_t process_foreground(void) {
+    return foreground_pid;
+}
+
 int process_is_foreground(uint64_t pid) {
     return foreground_pid == pid;
 }
@@ -33,7 +37,6 @@ void process_init(void) {
     p->cr3 = vmm_get_cr3();
     p->exit_code = 0;
     p->detached = 0;
-    p->wait_target = 0;
     p->wake_tick = 0;
     p->stdin_pipe = -1;
     p->stdout_pipe = -1;

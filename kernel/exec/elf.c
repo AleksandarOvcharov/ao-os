@@ -5,6 +5,7 @@
 #include "string.h"
 #include "vga.h"
 #include "vmm.h"
+#include "entropy.h"
 
 #define EI_CLASS      4
 #define EI_DATA       5
@@ -42,6 +43,11 @@ static int map_range(process_t* proc, uint64_t start, uint64_t end, uint32_t ph_
     return 0;
 }
 
+static void discard(uint64_t pid) {
+    process_terminate(pid);
+    process_waitpid(pid, 0, 1);
+}
+
 static int valid_user_range(uint64_t vaddr, uint64_t size) {
     if (size == 0) return 1;
     /* Below USER_CODE_BASE lies the kernel itself: mapping a segment there
@@ -56,7 +62,7 @@ static int valid_user_range(uint64_t vaddr, uint64_t size) {
     return 1;
 }
 
-int elf_spawn(const char* filename, const char* cmdline, int background, int stdin_pipe, int stdout_pipe) {
+static int load(const char* filename, const char* cmdline, int stdin_pipe, int stdout_pipe) {
     if (!filename) return -1;
 
     uint32_t file_size = 0;
@@ -107,8 +113,7 @@ int elf_spawn(const char* filename, const char* cmdline, int background, int std
         if (ph[i].memsz < ph[i].filesz ||
             ph[i].offset + ph[i].filesz > file_size ||
             !valid_user_range(ph[i].vaddr, ph[i].memsz)) {
-            process_terminate(proc->pid);
-            process_wait(proc->pid);
+            discard(proc->pid);
             klog_error("Invalid ELF load segment");
             return -1;
         }
@@ -116,8 +121,7 @@ int elf_spawn(const char* filename, const char* cmdline, int background, int std
         if (map_range(proc, ph[i].vaddr, ph[i].vaddr + ph[i].memsz, ph[i].flags) != 0 ||
             process_write_user(proc, ph[i].vaddr, elf_buffer + ph[i].offset, ph[i].filesz) != 0 ||
             process_zero_user(proc, ph[i].vaddr + ph[i].filesz, ph[i].memsz - ph[i].filesz) != 0) {
-            process_terminate(proc->pid);
-            process_wait(proc->pid);
+            discard(proc->pid);
             klog_error("Failed to map ELF segment");
             return -1;
         }
@@ -132,17 +136,31 @@ int elf_spawn(const char* filename, const char* cmdline, int background, int std
     /* Everything the process needs is mapped and written now - safe to
      * let the scheduler actually run it. */
     process_activate(proc->pid);
+    return (int)proc->pid;
+}
+
+int elf_load(const char* filename, const char* cmdline, int stdin_pipe, int stdout_pipe) {
+    /* elf_buffer is shared and programs can spawn at any moment. */
+    uint64_t fl = arch_irq_save();
+    int pid = load(filename, cmdline, stdin_pipe, stdout_pipe);
+    arch_irq_restore(fl);
+    return pid;
+}
+
+int elf_spawn(const char* filename, const char* cmdline, int background, int stdin_pipe, int stdout_pipe) {
+    int pid = elf_load(filename, cmdline, stdin_pipe, stdout_pipe);
+    if (pid < 0) return -1;
 
     if (background) {
-        process_detach(proc->pid);
-        return (int)proc->pid;
+        process_detach((uint64_t)pid);
+        return pid;
     }
 
     /* Only the foreground process may consume keyboard input - see
      * process_set_foreground(). A process reading from a pipe instead of
      * the real keyboard has no need to claim it. */
-    if (stdin_pipe < 0) process_set_foreground(proc->pid);
-    process_wait(proc->pid);
+    if (stdin_pipe < 0) process_set_foreground((uint64_t)pid);
+    process_wait((uint64_t)pid);
     if (stdin_pipe < 0) process_set_foreground(0);
     return 0;
 }

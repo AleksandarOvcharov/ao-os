@@ -26,6 +26,10 @@ void process_sleep_ticks(uint64_t ticks) {
     current_process->state = PROC_SLEEPING;
     while (current_process->state == PROC_SLEEPING) {
         asm volatile("sti; hlt");
+        if (signal_interrupted()) {          /* wake early for the handler */
+            current_process->state = PROC_RUNNING;
+            break;
+        }
     }
 }
 
@@ -37,6 +41,10 @@ uint64_t schedule_tick(uint64_t current_rsp) {
     net_tick();
 
     if (!scheduling_enabled || !current_process) return current_rsp;
+
+    /* A program busy in user mode gets its signals here. */
+    int fatal = signal_deliver((cpu_context_t*)(uintptr_t)current_rsp);
+    if (fatal) process_die(current_process, 128 + fatal);
 
     /* Check if we need to switch */
     int need_switch = 0;

@@ -1,41 +1,42 @@
-/* Exit, kill, wait and reap. */
+/* Exit, kill, wait and reap: the parent/child life of a process. */
 #include "process_internal.h"
+#include "entropy.h"
+
+void process_die(process_t* p, int exit_code) {
+    if (p->state == PROC_UNUSED || p->state == PROC_TERMINATED) return;
+    p->state = PROC_TERMINATED;
+    p->exit_code = exit_code;
+    p->sig_pending = 0;
+
+    /* Orphans go to the kernel, which reaps them without being asked. */
+    for (int i = 1; i < MAX_PROCESSES; i++) {
+        if (processes[i].state != PROC_UNUSED && processes[i].parent_pid == p->pid) {
+            processes[i].parent_pid = 0;
+            processes[i].detached = 1;
+        }
+    }
+    if (p->parent_pid) signal_post(process_get(p->parent_pid), SIGCHLD);
+
+    /* Everyone blocked in waitpid looks again and blocks again if need be. */
+    for (int i = 0; i < MAX_PROCESSES; i++)
+        if (processes[i].state == PROC_BLOCKED) processes[i].state = PROC_READY;
+
+    /* Close any pipe ends now, not only once someone reaps it: a process on
+     * the other end may be blocked waiting for exactly this. */
+    close_process_pipes(p);
+}
 
 void process_exit(int exit_code) {
     if (!current_process || current_process->pid == 0) return;
 
-    /* schedule_tick() runs with interrupts already disabled (interrupt
-     * gates, no sti before it) and switches away from any process whose
-     * state is TERMINATED/BLOCKED/SLEEPING the instant it sees it. Setting
-     * state = TERMINATED and then unblocking waiters are two separate
-     * writes; if a timer tick landed between them, the scheduler would
-     * switch this (now-dead) process out before the unblock loop ran, and
-     * since a TERMINATED process never runs again, those waiters would
-     * stay PROC_BLOCKED forever. cli/sti makes the pair atomic so the
-     * timer can't observe the state in between. */
-
     /* A crashed program's connections are reset (SYS_EXIT has already closed
      * them properly). */
     net_release_owner(current_process->pid, 0);
+
+    /* One atomic step: a timer tick in the middle would switch this dead
+     * process out before its waiters were woken. */
     asm volatile("cli");
-    current_process->state = PROC_TERMINATED;
-    current_process->exit_code = exit_code;
-
-    /* Unblock any waiting process */
-    for (int i = 0; i < MAX_PROCESSES; i++) {
-        if (processes[i].state == PROC_BLOCKED &&
-            (processes[i].wait_target == 0 || processes[i].wait_target == current_process->pid)) {
-            processes[i].state = PROC_READY;
-            processes[i].wait_target = 0;
-        }
-    }
-
-    /* Close any pipe ends this process owned now, not only once someone reaps
-     * it: a process on the other end may be blocked waiting for exactly this.
-     * It has to happen before sti - once preempted, a TERMINATED process
-     * never runs again. */
-    close_process_pipes(current_process);
-    asm volatile("sti");
+    process_die(current_process, exit_code);
 
     /* Spin until scheduler switches us out */
     while (1) {
@@ -47,36 +48,55 @@ void process_wait(uint64_t pid) {
     process_waitpid(pid, 0, 0);
 }
 
+static void release_slot(process_t* p) {
+    process_cleanup(p);
+    p->state = PROC_UNUSED;
+    p->pid = 0;
+    p->detached = 0;
+}
+
 int process_waitpid(uint64_t pid, int* status, int options) {
-    process_t* target = process_get(pid);
-    if (!target || target->state == PROC_UNUSED || pid == 0) return -1;
-    /* A process may only wait for (and so reap) its own children. The shell,
-     * PID 0, owns the machine and may wait for anything. */
-    if (current_process->pid != 0 && target->parent_pid != current_process->pid) return -1;
+    process_t* self = current_process;
+    int any = pid == (uint64_t)-1;
+    if (!any && pid == 0) return -1;
+    /* A foreground program hands the keyboard (and Ctrl+C) to the child it
+     * waits for. */
+    int lend = !any && self->pid && process_is_foreground(self->pid);
+    int result;
 
-    if (options & 1) {
-        if (target->state != PROC_TERMINATED) return 0;
-    } else {
-        current_process->wait_target = pid;
-        current_process->state = PROC_BLOCKED;
-
-        while (target->state != PROC_TERMINATED && target->state != PROC_UNUSED) {
-            asm volatile("sti; hlt");
+    for (;;) {
+        uint64_t fl = arch_irq_save();
+        process_t* dead = 0;
+        int children = 0;
+        for (int i = 1; i < MAX_PROCESSES && !dead; i++) {
+            process_t* c = &processes[i];
+            if (c->state == PROC_UNUSED || (!any && c->pid != pid)) continue;
+            /* A process may only wait for (and so reap) its own children. The
+             * shell, PID 0, owns the machine and may wait for anything. */
+            if ((any || self->pid) && c->parent_pid != self->pid) continue;
+            children = 1;
+            if (c->state == PROC_TERMINATED) dead = c;
         }
-
-        current_process->state = PROC_RUNNING;
-        current_process->wait_target = 0;
+        if (dead || !children || (options & 1)) {
+            result = dead ? (int)dead->pid : (children ? 0 : -1);
+            if (dead) {
+                if (status) *status = dead->exit_code;
+                release_slot(dead);
+            }
+            arch_irq_restore(fl);
+            break;
+        }
+        if (lend) process_set_foreground(pid);
+        self->state = PROC_BLOCKED;
+        asm volatile("sti; hlt");
+        arch_irq_restore(fl);
+        /* A caught signal ends the wait; SIGCHLD is what we are waiting for. */
+        if (signal_interrupted() && (self->sig_pending & ~(1u << SIGCHLD))) { result = -1; break; }
     }
 
-    if (target->state == PROC_UNUSED) return -1;
-    if (status) *status = target->exit_code;
-    int exit_code = target->exit_code;
-
-    /* Clean up terminated process */
-    process_cleanup(target);
-    target->state = PROC_UNUSED;
-    target->pid = 0;
-    return exit_code;
+    if (lend) process_set_foreground(self->pid);
+    self->state = PROC_RUNNING;
+    return result;
 }
 
 void process_detach(uint64_t pid) {
@@ -88,10 +108,7 @@ int process_reap_terminated(void) {
     int reaped = 0;
     for (int i = 1; i < MAX_PROCESSES; i++) {
         if (processes[i].state == PROC_TERMINATED && processes[i].detached) {
-            process_cleanup(&processes[i]);
-            processes[i].state = PROC_UNUSED;
-            processes[i].pid = 0;
-            processes[i].detached = 0;
+            release_slot(&processes[i]);
             reaped++;
         }
     }
@@ -102,18 +119,8 @@ void process_terminate(uint64_t pid) {
     process_t* p = process_get(pid);
     if (!p || p->pid == 0) return;
 
-    /* Same hazard as process_exit(): state must become TERMINATED and the
-     * blocked-process sweep must happen as one atomic step, or a timer
-     * tick landing in between can leave waiters stuck forever. */
-    asm volatile("cli");
-    p->state = PROC_TERMINATED;
-
-    for (int i = 0; i < MAX_PROCESSES; i++) {
-        if (processes[i].state == PROC_BLOCKED) {
-            processes[i].state = PROC_READY;
-        }
-    }
-    close_process_pipes(p);
-    asm volatile("sti");
+    uint64_t fl = arch_irq_save();
+    process_die(p, 128 + SIGKILL);
+    arch_irq_restore(fl);
     net_release_owner(pid, 0);
 }

@@ -31,6 +31,12 @@
 #define SYS_RECVFROM    25
 #define SYS_TLSCONNECT  26
 #define SYS_TLSERROR    27
+#define SYS_SPAWN       28
+#define SYS_SIGRETURN   29
+#define SYS_SIGNAL      30
+#define SYS_KILL        31
+#define SYS_GETPID      32
+#define SYS_GETPPID     33
 
 void syscall_init(void);
 int  syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3);

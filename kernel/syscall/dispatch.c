@@ -2,6 +2,7 @@
 #include "syscall_internal.h"
 #include "vga.h"
 #include "timer.h"
+#include "ksignal.h"
 
 int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) {
     switch (num) {
@@ -65,8 +66,7 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
             return 0;
 
         case SYS_WAITPID:
-            if (arg2 && !user_out_ok(arg2, sizeof(int))) return -1;
-            return process_waitpid(arg1, (int*)(uintptr_t)arg2, (int)arg3);
+            return sys_waitpid((int)arg1, arg2, (int)arg3);
 
         case SYS_SLEEP:
             process_sleep_ticks(arg1);
@@ -108,9 +108,36 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
         case SYS_TLSERROR:
             return sys_tlserror(arg1, (uint32_t)arg2);
 
+        case SYS_SPAWN:
+            return sys_spawn(arg1);
+
+        case SYS_SIGNAL:
+            return signal_set_handler((int)arg1, arg2, arg3);
+
+        case SYS_KILL:
+            return sys_kill((int)arg1, (int)arg2);
+
+        case SYS_GETPID:
+            return (int)process_get_current()->pid;
+
+        case SYS_GETPPID:
+            return (int)process_get_current()->parent_pid;
+
         default:
             return -1;
     }
+}
+
+/* int 0x80 (boot/interrupt/syscall.asm). */
+void syscall_entry(cpu_context_t* ctx) {
+    if (ctx->rax == SYS_SIGRETURN) {        /* replaces the whole context */
+        if (signal_return(ctx) != 0) process_exit(128 + SIGKILL);
+    } else {
+        ctx->rax = (uint64_t)(int64_t)syscall_dispatch(ctx->rax, ctx->rbx, ctx->rcx, ctx->rdx);
+    }
+    asm volatile("cli");                    /* iretq turns them back on */
+    int fatal = signal_deliver(ctx);
+    if (fatal) process_exit(128 + fatal);
 }
 
 void syscall_init(void) {
