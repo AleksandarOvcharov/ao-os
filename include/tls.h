@@ -1,7 +1,7 @@
 #ifndef TLS_H
 #define TLS_H
 
-/* TLS 1.3 client with certificate verification (kernel/net/tls/).
+/* TLS 1.3 and 1.2 client with certificate verification (kernel/net/tls/).
  * One connection at a time. */
 
 #include <stdint.h>

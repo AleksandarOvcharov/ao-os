@@ -2,20 +2,12 @@
 
 All notable changes to AO OS will be documented in this file.
 
-## Unreleased - TCP server
-
-- TCP accepts incoming connections (up to 8 connections and 4 listening ports). Received frames are processed with interrupts off, so a killed process cannot leave the stack locked.
-
-## Unreleased - Sockets
-
-- Socket system calls (16-22): resolve, connect, listen, accept, send, receive, close. A program's sockets are closed when it exits and reset when it is killed or crashes.
-- TCP accepts incoming connections (up to 8 connections and 4 listening ports). Received frames are processed with interrupts off, so a killed process cannot leave the stack locked.
-
-## Unreleased - Sockets
+## Unreleased - Sockets and TLS 1.2
 
 - Socket system calls (16-22): resolve, connect, listen, accept, send, receive, close. A program's sockets are closed when it exits and reset when it is killed or crashes.
 - TCP accepts incoming connections (up to 8 connections and 4 listening ports). Received frames are processed with interrupts off, so a killed process cannot leave the stack locked.
 - Example programs: `examples/httpd.c` (web server) and `examples/fetch.c` (HTTP client), built with `make -C examples elf`.
+- TLS 1.2 with ECDHE and AEAD cipher suites, beside TLS 1.3, and key exchange on P-256 and P-384.
 
 ## Unreleased - Randomness, boot area, FAT variants
 

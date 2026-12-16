@@ -1,11 +1,10 @@
-/* The TLS 1.3 key schedule (RFC 8446 section 7), SHA-256 suites only. */
+/* Key derivation: the TLS 1.3 schedule (RFC 8446 section 7) and the TLS 1.2
+ * key block (RFC 5246 6.3). The 1.3 suites here use SHA-256. */
 #include "tls_internal.h"
-
-static size_t key_length(uint16_t suite) { return suite == SUITE_AES128_GCM ? 16 : 32; }
 
 void tls_set_traffic(traffic_t* t, const uint8_t secret[32], uint16_t suite) {
     memcpy(t->secret, secret, 32);
-    hkdf_expand_label(secret, "key", 0, 0, t->key, key_length(suite));
+    hkdf_expand_label(secret, "key", 0, 0, t->key, tls_key_length(suite));
     hkdf_expand_label(secret, "iv", 0, 0, t->iv, 12);
     t->seq = 0;
 }
@@ -45,4 +44,20 @@ void tls_finished_mac(const uint8_t secret[32], const uint8_t transcript[32], ui
     uint8_t key[32];
     hkdf_expand_label(secret, "finished", 0, 0, key, 32);
     hmac_sha256(key, 32, transcript, 32, out);
+}
+
+void tls12_set_keys(const uint8_t master[48], const uint8_t client_random[32],
+                    const uint8_t server_random[32]) {
+    size_t key = tls_key_length(tls_conn.suite);
+    size_t iv = tls_suite_is_gcm(tls_conn.suite) ? 4 : 12;     /* GCM: the salt only */
+    uint8_t seed[64], block[2 * (32 + 12)];         /* two keys, two IVs */
+    memcpy(seed, server_random, 32);
+    memcpy(seed + 32, client_random, 32);
+    tls12_prf(tls_suite_hash(tls_conn.suite), master, 48, "key expansion", seed, 64, block, 2 * (key + iv));
+    memcpy(tls_conn.out.key, block, key);
+    memcpy(tls_conn.in.key, block + key, key);
+    memcpy(tls_conn.out.iv, block + 2 * key, iv);
+    memcpy(tls_conn.in.iv, block + 2 * key + iv, iv);
+    tls_conn.out.seq = tls_conn.in.seq = 0;
+    memset(block, 0, sizeof(block));
 }

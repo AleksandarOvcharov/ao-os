@@ -109,7 +109,7 @@ serve() { # certificate [s_server options...]
     chain=
     case "$cert" in leafrsa|leafp256) chain="-cert_chain inter.pem" ;; esac
     openssl s_server -accept "$PORT" -cert "$cert.pem" -key "$cert.key" $chain \
-        -tls1_3 -www -quiet "$@" >server.log 2>&1 &
+        "${VERSION:--tls1_3}" -www -quiet "$@" >server.log 2>&1 &
     SERVER=$!
     sleep 1
 }
@@ -158,7 +158,59 @@ refused ao.test "expired" "expired certificate"
 serve stray
 refused ao.test "not signed by a trusted" "unknown authority"
 serve leafp256 -groups P-256
-refused ao.test "needs TLS 1.3 and X25519" "server without X25519"
+page ao.test "TLS 1.3 with P-256 key exchange"
+serve leafp256 -groups P-384
+refused ao.test "unsupported key exchange" "1.3 server with P-384 key exchange only"
+
+# ── TLS 1.2 ──────────────────────────────────────────────────────────────
+VERSION=-tls1_2
+for suite in ECDHE-RSA-AES128-GCM-SHA256 ECDHE-RSA-CHACHA20-POLY1305; do
+    serve leafrsa -cipher "$suite"
+    page ao.test "1.2 $suite" "$suite"
+done
+for suite in ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-ECDSA-CHACHA20-POLY1305; do
+    serve leafp256 -cipher "$suite"
+    page ao.test "1.2 $suite" "$suite"
+done
+serve leafrsa -cipher ECDHE-RSA-AES256-GCM-SHA384
+page ao.test "1.2 ECDHE-RSA-AES256-GCM-SHA384" ECDHE-RSA-AES256-GCM-SHA384
+serve leafp256 -cipher ECDHE-ECDSA-AES256-GCM-SHA384
+page ao.test "1.2 ECDHE-ECDSA-AES256-GCM-SHA384" ECDHE-ECDSA-AES256-GCM-SHA384
+serve leafrsa -cipher ECDHE-RSA-AES256-GCM-SHA384 -no_ems
+page ao.test "1.2 AES-256 without extended master secret"
+serve leafrsa -groups P-256
+page ao.test "1.2 with P-256 key exchange"
+serve leafp384 -groups X25519:P-384
+page ao.test "1.2 P-384 certificate"
+serve leafrsa -groups P-384
+page ao.test "1.2 with P-384 key exchange"
+serve leafrsa -sigalgs rsa_pkcs1_sha256
+page ao.test "1.2 signed with PKCS#1"
+serve leafrsa -verify 1
+page ao.test "1.2 server asking for a client certificate"
+serve leafrsa -no_ems
+page ao.test "1.2 without extended master secret"
+
+stop
+"$PY" "$ROOT/tools/tests/tls_server.py" "$PORT" fullchain.pem leafrsa.key www/big.bin 1.2 2>server.log &
+SERVER=$!
+sleep 2
+./tls_test get ao.test "$PORT" /big.bin reply > client.log || { cat client.log server.log; fail "1.2 download"; }
+"$PY" -c "
+import sys
+data = open('reply', 'rb').read().split(b'\r\n\r\n', 1)[1]
+sys.exit(data != open('www/big.bin', 'rb').read())" || fail "1.2 download: wrong data"
+echo "1.2 200000 byte download: ok"
+
+serve old
+refused ao.test "expired" "1.2 expired certificate"
+serve leafrsa -cipher ECDHE-RSA-AES128-SHA256
+refused ao.test "refused the handshake" "1.2 server with CBC only"
+serve leafrsa -cipher AES128-GCM-SHA256
+refused ao.test "refused the handshake" "1.2 server without forward secrecy"
+VERSION=-tls1_1
+serve leafrsa -cipher "DEFAULT:@SECLEVEL=0"
+refused ao.test "refused the handshake\|older than TLS 1.2" "TLS 1.1 server"
 
 stop
 echo "TLS tests passed."

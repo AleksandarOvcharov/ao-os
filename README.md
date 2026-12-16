@@ -121,7 +121,8 @@ ao-os/
 
 ## TLS
 
-`wget https://...` speaks TLS 1.3 only, with X25519 key exchange. The server's
+`wget https://...` speaks TLS 1.3 and TLS 1.2, with ephemeral key exchange
+(X25519 or P-256; TLS 1.2 also P-384) and AES-GCM or ChaCha20-Poly1305. The server's
 certificate must chain to one of the roots in `kernel/net/tls/roots.c`, match the
 host name and be valid at the time the CMOS clock shows (read as UTC).
 Regenerate the roots from Mozilla's bundle with:
@@ -133,7 +134,8 @@ python tools/gen-roots.py /path/to/ca-bundle.crt
 Know its limits before trusting it with anything that matters:
 
 - It is written for this project and has not been audited.
-- Servers that only speak TLS 1.2 (or lack X25519) are refused.
+- Servers older than TLS 1.2, or offering only CBC cipher suites or RSA key
+  exchange, are refused. So is a TLS 1.3 server that accepts only P-384.
 - Revocation is not checked, and certificates with name constraints are refused.
 - Random numbers come from `RDSEED`/`RDRAND` where the CPU has them, timing
   jitter and interrupt timing, through a ChaCha20 generator. Without a hardware

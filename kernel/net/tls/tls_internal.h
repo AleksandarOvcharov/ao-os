@@ -4,9 +4,13 @@
 /* Private to kernel/net/tls/.
  *
  *   client.c     the public API: connect, read, write, close
- *   handshake.c  the TLS 1.3 handshake
+ *   handshake.c  hello, then TLS 1.3 or 1.2
+ *   hello.c      ClientHello, ServerHello, ECDH keys
+ *   message.c    handshake messages and the transcript
+ *   certificate.c the server's Certificate message
+ *   handshake13.c, handshake12.c  the rest of each handshake
  *   record.c     record framing and encryption over TCP
- *   keys.c       the key schedule
+ *   keys.c       the key schedules
  *   der.c        DER encoding primitives
  *   x509.c       certificate parsing
  *   verify.c     signatures, chain of trust, host name and dates
@@ -104,6 +108,28 @@ extern const int tls_root_count;
 /* ── keys.c ───────────────────────────────────────────────────────────── */
 #define SUITE_AES128_GCM  0x1301
 #define SUITE_CHACHA20    0x1303
+/* TLS 1.2 */
+#define SUITE_ECDHE_ECDSA_AES128  0xC02B
+#define SUITE_ECDHE_RSA_AES128    0xC02F
+#define SUITE_ECDHE_ECDSA_AES256  0xC02C
+#define SUITE_ECDHE_RSA_AES256    0xC030
+#define SUITE_ECDHE_RSA_CHACHA    0xCCA8
+#define SUITE_ECDHE_ECDSA_CHACHA  0xCCA9
+
+static inline int tls_suite_is_gcm(uint16_t s) {
+    return s == SUITE_AES128_GCM || s == SUITE_ECDHE_ECDSA_AES128 || s == SUITE_ECDHE_RSA_AES128 ||
+           s == SUITE_ECDHE_ECDSA_AES256 || s == SUITE_ECDHE_RSA_AES256;
+}
+
+static inline size_t tls_key_length(uint16_t s) {
+    return s == SUITE_AES128_GCM || s == SUITE_ECDHE_ECDSA_AES128 || s == SUITE_ECDHE_RSA_AES128 ? 16 : 32;
+}
+
+/* The hash of a TLS 1.2 suite's PRF and transcript. (The 1.3 suites here all
+ * use SHA-256.) */
+static inline hash_alg_t tls_suite_hash(uint16_t s) {
+    return s == SUITE_ECDHE_ECDSA_AES256 || s == SUITE_ECDHE_RSA_AES256 ? HASH_SHA384 : HASH_SHA256;
+}
 
 typedef struct {
     uint8_t secret[32];
@@ -121,6 +147,9 @@ void tls_handshake_secrets(const uint8_t shared[32], const uint8_t transcript[32
 void tls_application_secrets(const uint8_t master[32], const uint8_t transcript[32],
                              uint8_t client[32], uint8_t server[32]);
 void tls_finished_mac(const uint8_t secret[32], const uint8_t transcript[32], uint8_t out[32]);
+/* TLS 1.2: both directions' keys from the master secret. */
+void tls12_set_keys(const uint8_t master[48], const uint8_t client_random[32],
+                    const uint8_t server_random[32]);
 
 /* ── record.c ─────────────────────────────────────────────────────────── */
 #define REC_CCS        20
@@ -131,6 +160,7 @@ void tls_finished_mac(const uint8_t secret[32], const uint8_t transcript[32], ui
 typedef struct {
     int tcp;                    /* net_tcp handle */
     uint16_t suite;
+    uint16_t version;           /* 0x0303 or 0x0304, 0 before ServerHello */
     int encrypt_in, encrypt_out;
     traffic_t in, out;
 } tls_conn_t;
@@ -143,7 +173,72 @@ void tls_record_reset(void);
 int tls_record_read(uint8_t* type, uint8_t** data, uint32_t* len, uint32_t timeout_ticks);
 int tls_record_write(uint8_t type, const void* data, uint32_t len);
 
-/* ── handshake.c ──────────────────────────────────────────────────────── */
+/* ── message.c ────────────────────────────────────────────────────────── */
+#define HS_CLIENT_HELLO         1
+#define HS_SERVER_HELLO         2
+#define HS_ENCRYPTED_EXTENSIONS 8
+#define HS_CERTIFICATE          11
+#define HS_SERVER_KEY_EXCHANGE  12
+#define HS_CERTIFICATE_REQUEST  13
+#define HS_SERVER_HELLO_DONE    14
+#define HS_CERTIFICATE_VERIFY   15
+#define HS_CLIENT_KEY_EXCHANGE  16
+#define HS_FINISHED             20
+#define HS_KEY_UPDATE           24
+
+#define TLS_HS_BUFFER   32768
+#define TLS_HS_TIMEOUT  1500      /* 15 s per record */
+
+void tls_message_reset(void);
+/* The next handshake message, header included, not yet hashed. */
+int tls_next_message(uint8_t* type, uint8_t** msg, uint32_t* len);
+int tls_messages_pending(void);
+void tls_transcript_add(const uint8_t* data, size_t len);
+void tls_transcript_hash(uint8_t out[32]);              /* SHA-256 */
+size_t tls12_transcript_hash(uint8_t out[48]);          /* the suite's hash; its length */
+
+typedef struct { const uint8_t* p; const uint8_t* end; int bad; } reader_t;
+/* n <= 256 bytes; zeros and r->bad once the input runs out. */
+const uint8_t* tls_take(reader_t* r, size_t n);
+uint32_t tls_number(reader_t* r, int bytes);
+
+/* ── hello.c ──────────────────────────────────────────────────────────── */
+#define GROUP_P256    0x0017
+#define GROUP_P384    0x0018
+#define TLS_POINT_MAX 97          /* an uncompressed P-384 point */
+#define GROUP_X25519  0x001d
+
+typedef struct {
+    uint8_t random[32], session[32];
+    uint8_t x_priv[32], x_pub[32];
+    uint8_t p_priv[32], p_pub[65];
+    uint8_t q_priv[48];             /* P-384, TLS 1.2 only: its public key is made on demand */
+} tls_keys_t;
+
+typedef struct {
+    uint16_t version, suite;
+    uint8_t random[32];
+    int extended_master;            /* TLS 1.2, RFC 7627 */
+    uint16_t group;                 /* TLS 1.3 key share */
+    uint8_t share[65];
+    uint32_t share_len;
+} server_hello_t;
+
+int tls_make_keys(tls_keys_t* k);
+uint32_t tls_client_hello(uint8_t* out, const char* host, const tls_keys_t* k);
+int tls_server_hello(const uint8_t* msg, uint32_t len, const tls_keys_t* k, server_hello_t* out);
+/* The secret's length (32 or 48), or -1. */
+int tls_shared_secret(const tls_keys_t* k, uint16_t group, const uint8_t* share, uint32_t len,
+                      uint8_t out[48]);
+
+/* ── certificate.c ────────────────────────────────────────────────────── */
+/* Checks the chain and host name; *key is the server's public key. */
+int tls_server_certificate(const uint8_t* msg, uint32_t len, int tls13, const char* host,
+                           const pubkey_t** key);
+
+/* ── handshake*.c ─────────────────────────────────────────────────────── */
 int tls_handshake(const char* host);
+int tls_handshake13(const char* host, const tls_keys_t* k, const server_hello_t* sh);
+int tls_handshake12(const char* host, const tls_keys_t* k, const server_hello_t* sh);
 
 #endif

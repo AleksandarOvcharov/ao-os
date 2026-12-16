@@ -1,5 +1,7 @@
-/* ECDSA verification on the NIST curves P-256 and P-384 (Jacobian
- * coordinates, a = -3). Only public data is involved. */
+/* ECDSA verification on the NIST curves P-256 and P-384, and ECDH on both
+ * (Jacobian coordinates, a = -3). Verification only sees public data; the ECDH
+ * scalar is secret but used for one connection, and every bit costs the same
+ * point operations. */
 #include "crypto.h"
 #include "bignum.h"
 #include "string.h"
@@ -37,7 +39,7 @@ static void unhex(const char* s, uint8_t* out, size_t len) {
 
 /* A curve constant as a number; mont selects Montgomery form. */
 static void constant(uint32_t* out, const char* hex, size_t len, int mont) {
-    uint8_t tmp[48];
+    uint8_t tmp[48] = {0};
     unhex(hex, tmp, len);
     bn_from_bytes(out, fp.n, tmp, len);
     if (mont) mont_in(&fp, out, out);
@@ -135,16 +137,107 @@ static int der_int(const uint8_t** p, const uint8_t* end, uint32_t* out, size_t 
     return bn_is_zero(out, fn.n) || bn_cmp(out, fn.m, fn.n) >= 0 ? -1 : 0;
 }
 
+static void select_curve(const curve_t* c, size_t len) {
+    uint8_t tmp[48] = {0};
+    unhex(c->p, tmp, len); mont_init(&fp, tmp, len);
+    unhex(c->n, tmp, len); mont_init(&fn, tmp, len);
+}
+
+/* 0x04 || X || Y into q; -1 unless it is a point of the curve
+ * (y^2 = x^3 - 3x + b). */
+static int load_point(const curve_t* c, size_t len, const uint8_t* point, point_t* q) {
+    uint32_t b[L], lhs[L], rhs[L], one[L] = {1};
+    int n = fp.n;
+    memset(q, 0, sizeof(*q));
+    if (point[0] != 0x04) return -1;
+    bn_from_bytes(q->x, n, point + 1, len);
+    bn_from_bytes(q->y, n, point + 1 + len, len);
+    if (bn_cmp(q->x, fp.m, n) >= 0 || bn_cmp(q->y, fp.m, n) >= 0) return -1;
+    mont_in(&fp, q->x, q->x);
+    mont_in(&fp, q->y, q->y);
+    mont_in(&fp, q->z, one);
+    constant(b, c->b, len, 1);
+    mont_mul(&fp, lhs, q->y, q->y);
+    mont_mul(&fp, rhs, q->x, q->x);
+    mont_mul(&fp, rhs, rhs, q->x);
+    for (int i = 0; i < 3; i++) mod_sub(&fp, rhs, rhs, q->x);
+    mod_add(&fp, rhs, rhs, b);
+    return bn_cmp(lhs, rhs, n) == 0 ? 0 : -1;
+}
+
+/* The affine coordinates of p (not infinity), big endian; y may be null. */
+static void to_affine(const point_t* p, uint8_t* x, uint8_t* y, size_t len) {
+    uint32_t zinv[L], z2[L], t[L];
+    mont_inverse(&fp, zinv, p->z);
+    mont_mul(&fp, z2, zinv, zinv);
+    mont_mul(&fp, t, p->x, z2);
+    mont_out(&fp, t, t);
+    bn_to_bytes(t, x, len);
+    if (!y) return;
+    mont_mul(&fp, z2, z2, zinv);
+    mont_mul(&fp, t, p->y, z2);
+    mont_out(&fp, t, t);
+    bn_to_bytes(t, y, len);
+}
+
+/* r = scalar * p, always doubling and adding. */
+static void point_mul(point_t* r, const uint8_t* scalar, size_t len, const point_t* p) {
+    point_t acc, sum;
+    memset(&acc, 0, sizeof(acc));
+    for (int i = 0; i < (int)(8 * len); i++) {
+        uint32_t mask = 0u - (uint32_t)((scalar[i / 8] >> (7 - i % 8)) & 1);
+        point_double(&acc, &acc);
+        point_add(&sum, &acc, p);
+        uint32_t* a = (uint32_t*)&acc;
+        const uint32_t* b = (const uint32_t*)&sum;
+        for (size_t k = 0; k < sizeof(acc) / 4; k++) a[k] ^= (a[k] ^ b[k]) & mask;
+    }
+    *r = acc;
+}
+
+static const curve_t* curve_of(int curve_bytes) {
+    return curve_bytes == 32 ? &P256 : curve_bytes == 48 ? &P384 : 0;
+}
+
+int ecdh_public(int curve_bytes, uint8_t* out, const uint8_t* priv) {
+    const curve_t* c = curve_of(curve_bytes);
+    if (!c) return -1;
+    size_t len = (size_t)curve_bytes;
+    select_curve(c, len);
+    point_t g, r;
+    uint32_t one[L] = {1};
+    memset(&g, 0, sizeof(g));
+    constant(g.x, c->gx, len, 1);
+    constant(g.y, c->gy, len, 1);
+    mont_in(&fp, g.z, one);
+    point_mul(&r, priv, len, &g);
+    if (bn_is_zero(r.z, fp.n)) return -1;
+    out[0] = 0x04;
+    to_affine(&r, out + 1, out + 1 + len, len);
+    return 0;
+}
+
+int ecdh_shared(int curve_bytes, uint8_t* out, const uint8_t* priv, const uint8_t* peer, size_t peer_len) {
+    const curve_t* c = curve_of(curve_bytes);
+    if (!c) return -1;
+    size_t len = (size_t)curve_bytes;
+    select_curve(c, len);
+    point_t q, r;
+    if (peer_len != 1 + 2 * len || load_point(c, len, peer, &q)) return -1;
+    point_mul(&r, priv, len, &q);
+    if (bn_is_zero(r.z, fp.n)) return -1;
+    to_affine(&r, out, 0, len);
+    return 0;
+}
+
 int ecdsa_verify(int curve_bytes, const uint8_t* point, size_t point_len,
                  const uint8_t* sig, size_t sig_len, const uint8_t* digest, size_t digest_len) {
     if (curve_bytes != 32 && curve_bytes != 48) return -1;
     const curve_t* c = curve_bytes == 32 ? &P256 : &P384;
     size_t len = (size_t)curve_bytes;
-    if (point_len != 1 + 2 * len || point[0] != 0x04) return -1;
+    if (point_len != 1 + 2 * len) return -1;
 
-    uint8_t tmp[48];
-    unhex(c->p, tmp, len); mont_init(&fp, tmp, len);
-    unhex(c->n, tmp, len); mont_init(&fn, tmp, len);
+    select_curve(c, len);
     int n = fp.n;
 
     /* Signature: SEQUENCE { INTEGER r, INTEGER s } */
@@ -155,24 +248,10 @@ int ecdsa_verify(int curve_bytes, const uint8_t* point, size_t point_len,
     uint32_t r[L] = {0}, s[L] = {0}, e[L] = {0};
     if (der_int(&p, end, r, len) || der_int(&p, end, s, len)) return -1;
 
-    /* The public key must be a point of the curve: y^2 = x^3 - 3x + b. */
     point_t g, q;
-    uint32_t b[L], lhs[L], rhs[L], one[L] = {1};
+    uint32_t one[L] = {1};
     memset(&g, 0, sizeof(g));
-    memset(&q, 0, sizeof(q));
-    bn_from_bytes(q.x, n, point + 1, len);
-    bn_from_bytes(q.y, n, point + 1 + len, len);
-    if (bn_cmp(q.x, fp.m, n) >= 0 || bn_cmp(q.y, fp.m, n) >= 0) return -1;
-    mont_in(&fp, q.x, q.x);
-    mont_in(&fp, q.y, q.y);
-    mont_in(&fp, q.z, one);
-    constant(b, c->b, len, 1);
-    mont_mul(&fp, lhs, q.y, q.y);
-    mont_mul(&fp, rhs, q.x, q.x);
-    mont_mul(&fp, rhs, rhs, q.x);
-    for (int i = 0; i < 3; i++) mod_sub(&fp, rhs, rhs, q.x);
-    mod_add(&fp, rhs, rhs, b);
-    if (bn_cmp(lhs, rhs, n) != 0) return -1;
+    if (load_point(c, len, point, &q)) return -1;
 
     constant(g.x, c->gx, len, 1);
     constant(g.y, c->gy, len, 1);

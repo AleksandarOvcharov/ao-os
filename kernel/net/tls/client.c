@@ -49,7 +49,8 @@ static int post_handshake(const uint8_t* p, uint32_t len) {
     while (len >= 4) {
         uint32_t n = 4 + (((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]);
         if (n > len) return 0;                       /* a long ticket split over records */
-        if (p[0] == 24 && n == 5) {
+        /* 1.2 has no KeyUpdate; its HelloRequest (renegotiation) is ignored. */
+        if (tls_conn.version == 0x0304 && p[0] == HS_KEY_UPDATE && n == 5) {
             tls_update_traffic(&tls_conn.in, tls_conn.suite);
             if (p[4] == 1) {                         /* and ours, if asked */
                 static const uint8_t reply[5] = {24, 0, 0, 1, 0};

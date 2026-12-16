@@ -181,7 +181,7 @@
   - `/proc/net/arp`, `/proc/net/dev`, and `/proc/net/udp` expose network observability
   - NE2000 and virtio-net drivers, DHCP, DNS, IPv4 routing through the gateway
   - TCP with sliding window and congestion control; HTTP/1.1 client
-  - HTTPS: TLS 1.3 with certificate verification (see the README for limits)
+  - HTTPS: TLS 1.3 and 1.2 with certificate verification (see the README for limits)
   - TCP server side and socket system calls for user programs (`examples/httpd.c`, `examples/fetch.c`)
 
 ### Input

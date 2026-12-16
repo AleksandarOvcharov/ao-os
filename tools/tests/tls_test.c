@@ -157,14 +157,30 @@ static void vectors(void) {
     n = unhex("d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72"
               "1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39", pt);
     memcpy(data, pt, n);
-    aes_gcm_seal(key, nonce, aad, an, data, n, tag);
+    aes_gcm_seal(key, 16, nonce, aad, an, data, n, tag);
     expect("aes-gcm ciphertext", data, "42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e"
                                        "21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091");
     expect("aes-gcm tag", tag, "5bc94fbc3221a5db94fae95ae7121a47");
-    if (aes_gcm_open(key, nonce, aad, an, data, n, tag) != 0 || memcmp(data, pt, n) != 0) {
+    if (aes_gcm_open(key, 16, nonce, aad, an, data, n, tag) != 0 || memcmp(data, pt, n) != 0) {
         printf("FAIL: aes-gcm open\n");
         failures++;
     }
+
+    /* Test case 16: the same with a 256 bit key. */
+    unhex("feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308", key);
+    memcpy(data, pt, n);
+    aes_gcm_seal(key, 32, nonce, aad, an, data, n, tag);
+    expect("aes-256-gcm ciphertext", data, "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa"
+                                           "8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662");
+    expect("aes-256-gcm tag", tag, "76fc6ece0f4e1768cddf8853bb2d551b");
+    if (aes_gcm_open(key, 32, nonce, aad, an, data, n, tag) != 0 || memcmp(data, pt, n) != 0) {
+        printf("FAIL: aes-256-gcm open\n");
+        failures++;
+    }
+
+    hmac(HASH_SHA384, (const uint8_t*)"Jefe", 4, "what do ya want for nothing?", 28, out);
+    expect("hmac-sha384 (RFC 4231)", out, "af45d2e376484031617f78d2b58a6b1b9c7ef464f5a01b47e42ec3736322445e"
+                                          "8e2240ca5e69e2c78b3239ecfab21649");
 
     /* RFC 7748 6.1 */
     unhex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a", key);

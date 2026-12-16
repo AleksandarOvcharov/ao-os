@@ -2,7 +2,7 @@
 """A small HTTPS server for test-tls.sh: answers every request with one file.
 (openssl s_server -WWW reads files in text mode on Windows.)
 
-Usage: tls_server.py PORT CHAIN.pem KEY FILE
+Usage: tls_server.py PORT CHAIN.pem KEY FILE [1.2]
 """
 import socket
 import ssl
@@ -10,9 +10,11 @@ import sys
 
 
 def main():
-    port, chain, key, path = sys.argv[1:]
+    port, chain, key, path = sys.argv[1:5]
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.minimum_version = ssl.TLSVersion.TLSv1_3
+    version = ssl.TLSVersion.TLSv1_2 if sys.argv[5:] == ["1.2"] else ssl.TLSVersion.TLSv1_3
+    context.minimum_version = version
+    context.maximum_version = version
     context.load_cert_chain(chain, key)
     with open(path, "rb") as f:
         body = f.read()
