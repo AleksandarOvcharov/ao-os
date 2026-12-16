@@ -9,6 +9,11 @@ int ip_on_link(uint32_t ip) {
     return ((ip ^ net_cfg.ip) & net_cfg.mask) == 0;
 }
 
+uint32_t ip_next_hop(uint32_t dst) {
+    if (dst != 0xFFFFFFFFu && !ip_on_link(dst) && net_cfg.gateway) return net_cfg.gateway;
+    return dst;
+}
+
 static int emit(const uint8_t* dst_mac, uint32_t src, uint32_t dst, uint8_t proto,
                 const void* payload, uint16_t len) {
     if (len > 1480) return -1;
@@ -36,10 +41,8 @@ static int emit(const uint8_t* dst_mac, uint32_t src, uint32_t dst, uint8_t prot
 
 int ip_send(uint32_t dst, uint8_t proto, const void* payload, uint16_t len) {
     if (net_status.driver != NET_DRIVER_NE2000) return -1;
-    uint32_t hop = dst;
-    if (dst != 0xFFFFFFFFu && !ip_on_link(dst) && net_cfg.gateway) hop = net_cfg.gateway;
     uint8_t mac[6];
-    int r = arp_resolve(hop, mac);
+    int r = arp_resolve(ip_next_hop(dst), mac);
     if (r != 0) return r == -1 ? -1 : -2;
     return emit(mac, net_cfg.ip, dst, proto, payload, len);
 }

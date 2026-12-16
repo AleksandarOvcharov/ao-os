@@ -7,6 +7,7 @@
 #include "timer.h"
 #include "syscall.h"
 #include "pipe.h"
+#include "net.h"
 
 static process_t processes[MAX_PROCESSES];
 static process_t* current_process = 0;
@@ -444,6 +445,7 @@ void process_terminate(uint64_t pid) {
 uint64_t schedule_tick(uint64_t current_rsp) {
     timer_tick();
     wake_sleepers();
+    net_tick();
 
     if (!scheduling_enabled || !current_process) return current_rsp;
 

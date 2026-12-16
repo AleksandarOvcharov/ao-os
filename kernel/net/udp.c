@@ -130,7 +130,8 @@ int udp_send_from(uint16_t sport, uint32_t dst, uint16_t dport, const void* data
 }
 
 int udp_send_broadcast(uint16_t sport, uint16_t dport, const void* data, uint16_t len) {
-    return build_and_send(sport, 0, 0xFFFFFFFFu, dport, data, len, 1);
+    uint32_t src = net_cfg.configured ? net_cfg.ip : 0;
+    return build_and_send(sport, src, 0xFFFFFFFFu, dport, data, len, 1);
 }
 
 /* Legacy shell helper: fire-and-forget datagram from a fixed source port. */

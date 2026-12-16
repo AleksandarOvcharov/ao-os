@@ -41,6 +41,7 @@ typedef struct {
     uint32_t dns;
     int dhcp;        /* 1 if the lease came from a DHCP server */
     int configured;  /* 1 once ip is valid */
+    uint32_t lease_left;  /* seconds of DHCP lease remaining, 0xFFFFFFFF = infinite */
 } net_config_t;
 
 void net_init(void);
@@ -77,6 +78,8 @@ void net_tcp_close(void);
 int net_format_tcp_status(char* buffer, uint32_t* size, uint32_t max_size);
 
 /* ── DHCP / DNS / ICMP ───────────────────────────────────────────────── */
+/* Keeps the DHCP lease alive; the scheduler calls it on every timer tick. */
+void net_tick(void);
 /* 1 = lease acquired, 0 = no server answered, -1 = no NIC. */
 int net_dhcp_start(void);
 /* Accepts dotted-quad or a hostname. 1 = ok, 0 = failed/NXDOMAIN, -1 = no NIC. */

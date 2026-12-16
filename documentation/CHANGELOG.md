@@ -2,6 +2,10 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - DHCP lease renewal
+
+- The lease is renewed at T1 (unicast), rebound at T2 (broadcast) and, if it runs out or the server refuses it, dropped and requested again - all from the timer tick, without blocking. `ifconfig` shows the time left. `make test-net` covers it.
+
 ## Unreleased - waitpid limited to children
 
 - Security: a user program can only wait for (and reap) its own children; it used to be able to reap any process by PID. The shell can still wait for anything.

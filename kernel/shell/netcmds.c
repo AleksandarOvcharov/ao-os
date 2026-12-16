@@ -46,6 +46,11 @@ void cmd_ifconfig(void) {
     terminal_writestring("       netmask: "); put_ip(c->mask);
     terminal_writestring("\n       gateway: "); put_ip(c->gateway);
     terminal_writestring("\n       dns:     "); put_ip(c->dns);
+    if (c->dhcp) {
+        terminal_writestring("\n       lease:   ");
+        if (c->lease_left == 0xFFFFFFFFu) terminal_writestring("infinite");
+        else { put_u32(c->lease_left); terminal_writestring(" s left"); }
+    }
     terminal_writestring("\n");
 }
 

@@ -85,6 +85,13 @@ void arp_send_announce(void) {
     if (net_cfg.configured) send_arp(1, bcast, net_cfg.ip, net_cfg.ip);
 }
 
+int arp_cached_or_request(uint32_t ip) {
+    static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    if (lookup(ip)) return 1;
+    send_arp(1, bcast, net_cfg.ip, ip);
+    return 0;
+}
+
 int arp_resolve(uint32_t ip, uint8_t mac_out[6]) {
     static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     if (ip == 0xFFFFFFFFu) { memcpy(mac_out, bcast, 6); return 0; }

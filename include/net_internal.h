@@ -94,10 +94,14 @@ void arp_learn(uint32_t ip, const uint8_t* mac);
  * called from inside the RX loop, where it only consults the cache. */
 int  arp_resolve(uint32_t ip, uint8_t mac_out[6]);
 void arp_send_announce(void);
+/* Non-blocking: 1 if ip is in the cache, otherwise sends a request and
+ * returns 0. For callers that may not wait (timer interrupt). */
+int  arp_cached_or_request(uint32_t ip);
 int  arp_count(void);
 
 /* ── ip.c ─────────────────────────────────────────────────────────────── */
 int  ip_on_link(uint32_t ip);
+uint32_t ip_next_hop(uint32_t dst);
 /* Send one IPv4 datagram (payload <= 1480 bytes), routing via the gateway for
  * off-link destinations. 0 on success, -1 NIC error, -2 unresolved next hop. */
 int  ip_send(uint32_t dst, uint8_t proto, const void* payload, uint16_t len);
