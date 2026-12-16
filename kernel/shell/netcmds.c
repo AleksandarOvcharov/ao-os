@@ -166,7 +166,7 @@ void cmd_wget(const char* args) {
             terminal_writestring(file);
             terminal_writestring("\n");
         } else {
-            terminal_writestring("Could not write file (the RAM filesystem only holds 512-byte files;\ninstall to disk for up to 16 KiB)\n");
+            terminal_writestring("Could not write the file (filesystem full or bad name)\n");
         }
     }
     if (ctx.truncated) {

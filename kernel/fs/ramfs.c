@@ -1,6 +1,7 @@
 #include "ramfs.h"
 #include "string.h"
 #include "klog.h"
+#include "memory.h"
 
 /* In-memory fallback filesystem, used when no FAT volume is found.
  * Entries form a tree through parent indices, so directories behave like
@@ -9,6 +10,23 @@
 static ramfs_file_t files[MAX_FILES];
 static int cwd_index = RAMFS_ROOT;
 static char cwd_path[FS_MAX_FILENAME] = "/";
+
+/* A background process may be reading a file (SYS_OPEN) when the shell
+ * replaces or deletes it, so swapping and copying contents is done with
+ * interrupts off. */
+#ifdef RAMFS_HOST_TEST
+static uint64_t lock(void) { return 0; }
+static void unlock(uint64_t flags) { (void)flags; }
+#else
+static uint64_t lock(void) {
+    uint64_t flags;
+    asm volatile("pushfq; popq %0; cli" : "=r"(flags) : : "memory");
+    return flags;
+}
+static void unlock(uint64_t flags) {
+    asm volatile("pushq %0; popfq" : : "r"(flags) : "memory", "cc");
+}
+#endif
 
 /* Listing handed out by ramfs_list(); rebuilt on every call. */
 static fs_file_info_t list_buf[MAX_FILES];
@@ -57,27 +75,57 @@ int ramfs_create(const char* name, const char* data, uint32_t size) {
 
     int i = find(name);
     if (i >= 0 && files[i].is_directory) return -1;
-    if (i < 0 && (i = alloc_entry(name, 0)) < 0) return -1;
 
-    memset(files[i].data, 0, MAX_FILESIZE);
-    if (size) memcpy(files[i].data, data, size);
+    /* Get the new contents ready first: if memory runs out, an existing file
+     * keeps what it had. */
+    char* copy = 0;
+    if (size) {
+        uint64_t flags = lock();
+        copy = kmalloc(size);
+        unlock(flags);
+        if (!copy) return -1;
+        memcpy(copy, data, size);
+    }
+
+    uint64_t flags = lock();
+    if (i < 0) i = alloc_entry(name, 0);
+    if (i < 0) {
+        kfree(copy);
+        unlock(flags);
+        return -1;
+    }
+    kfree(files[i].data);
+    files[i].data = copy;
     files[i].size = size;
+    unlock(flags);
     return 0;
 }
 
 int ramfs_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size) {
+    uint64_t flags = lock();
     int i = find(name);
-    if (i < 0 || files[i].is_directory) return -1;
-    if (files[i].size > max_size) { *size = files[i].size; return -1; }
-    memcpy(buffer, files[i].data, files[i].size);
-    *size = files[i].size;
-    return 0;
+    int result = -1;
+    if (i >= 0 && !files[i].is_directory) {
+        *size = files[i].size;
+        if (files[i].size <= max_size) {
+            if (files[i].size) memcpy(buffer, files[i].data, files[i].size);
+            result = 0;
+        }
+    }
+    unlock(flags);
+    return result;
 }
 
 int ramfs_delete(const char* name) {
+    uint64_t flags = lock();
     int i = find(name);
-    if (i < 0 || files[i].is_directory) return -1;
+    if (i < 0 || files[i].is_directory) {
+        unlock(flags);
+        return -1;
+    }
+    kfree(files[i].data);
     memset(&files[i], 0, sizeof(files[i]));
+    unlock(flags);
     return 0;
 }
 

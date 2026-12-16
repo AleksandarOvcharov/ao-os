@@ -6,14 +6,14 @@
 
 #define MAX_FILES 32
 #define MAX_FILENAME 32
-#define MAX_FILESIZE 512
+#define MAX_FILESIZE FS_MAX_FILESIZE
 
 /* RAMFS_ROOT as a parent index means "lives in /". */
 #define RAMFS_ROOT (-1)
 
 typedef struct {
     char name[MAX_FILENAME];   /* single path component, never contains '/' */
-    char data[MAX_FILESIZE];
+    char* data;                /* kmalloc()ed to the file's size; 0 if empty */
     uint32_t size;
     int parent;                /* index of parent directory, or RAMFS_ROOT */
     uint8_t used;

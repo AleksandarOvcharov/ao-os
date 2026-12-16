@@ -805,7 +805,7 @@ void cmd_cat(const char* args) {
         return;
     }
     
-    char buffer[FS_MAX_FILESIZE];
+    static char buffer[FS_MAX_FILESIZE];   /* too big for the 16 KiB stack */
     uint32_t size;
     
     if (fs_read(args, buffer, &size, sizeof(buffer)) == 0) {
@@ -851,7 +851,7 @@ void cmd_write(const char* args) {
     if (size > FS_MAX_FILESIZE) {
         uint8_t error_color = vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);
         terminal_setcolor(error_color);
-        terminal_writestring("Error: Content too large (max 512 bytes)\n");
+        terminal_writestring("Error: Content too large (max 16 KiB)\n");
         uint8_t label_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
         terminal_setcolor(label_color);
         return;

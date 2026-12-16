@@ -155,7 +155,7 @@
 - **RAM Filesystem (ramfs)**:
   - In-memory filesystem (data is lost on reboot)
   - Maximum of 16 files
-  - Maximum file size: 512 bytes
+  - Maximum file size: 16 KiB (contents are heap-allocated)
   - Maximum filename length: 31 characters + null terminator
   - Supports basic operations: create, write, read, list, delete
   - Automatic null terminator for text files

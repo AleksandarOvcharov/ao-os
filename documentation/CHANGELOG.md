@@ -7,6 +7,11 @@ All notable changes to AO OS will be documented in this file.
 - Security: syscalls reject non-canonical addresses (a user program could halt the machine with #GP), require output buffers to be writable by the caller, and interrupt entry clears the direction flag. `tools/tests/user/` has the hostile test programs.
 - Security: the kernel's BSS (including process kernel stacks) overlapped the user address window starting at 0x200000, and the ELF loader accepted segments on top of the kernel itself (ring 3 code would then run in ring 0). BSS now lives at 10 MiB, is zeroed at boot, and ELF segments must start at or above 0x200000. The OS now needs at least 16 MiB of RAM.
 
+## Unreleased - Larger RAM filesystem files
+
+- RAM filesystem files can be up to 16 KiB (was 512 bytes); contents are allocated from the kernel heap. `make test-ramfs` covers it.
+- `edit` opens files up to 16 KiB (a file over 4 KiB used to open as new and be emptied on save), and `cat` no longer puts a 16 KiB buffer on the 16 KiB boot stack.
+
 ## Unreleased - Own FAT tooling
 
 - `tools/mkfs-ao.c`: FAT12/16/32 formatter (`-F`, `-n`, `-s`, `-r`, `-R`, `-f`, `--fsinfo`, `--backup`, `--keep-reserved`); `make host-tools` builds it with `tools/fsck-ao.c`, a read-only checker (FAT copies, chains, cross-links, lost clusters, sizes, FSInfo, backup boot sector).

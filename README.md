@@ -47,6 +47,7 @@ make run      # Run in QEMU (with serial console output)
 make run-disk # Run with a second FAT12 floppy disk
 make test-fat # FAT12/16/32 boundary, multi-cluster, reuse and corruption tests
 make test-net # Host unit tests for network checksums, DNS and HTTP parsing
+make test-ramfs # RAM filesystem unit tests
 make clean    # Clean build files
 ```
 
