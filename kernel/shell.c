@@ -295,8 +295,8 @@ void shell_execute_command(const char* cmd) {
         cmd_netstat();
     } else if (strncmp(cmd, "ping", cmd_len) == 0 && cmd_len == 4) {
         cmd_ping(args);
-    } else if (strncmp(cmd, "ifconfig", cmd_len) == 0 && cmd_len == 8) {
-        cmd_ifconfig();
+    } else if (strncmp(cmd, "netconf", cmd_len) == 0 && cmd_len == 7) {
+        cmd_netconf();
     } else if (strncmp(cmd, "dhcp", cmd_len) == 0 && cmd_len == 4) {
         cmd_dhcp();
     } else if (strncmp(cmd, "nslookup", cmd_len) == 0 && cmd_len == 8) {

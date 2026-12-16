@@ -15,7 +15,7 @@ void cmd_sysinfo(void);
 void cmd_diskinfo(void);
 void cmd_netstat(void);
 void cmd_ping(const char* args);
-void cmd_ifconfig(void);
+void cmd_netconf(void);
 void cmd_dhcp(void);
 void cmd_nslookup(const char* args);
 void cmd_wget(const char* args);

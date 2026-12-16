@@ -1,4 +1,4 @@
-/* Shell commands for the network stack: ifconfig, dhcp, nslookup, wget. */
+/* Shell commands for the network stack: netconf, dhcp, nslookup, wget. */
 #include "commands.h"
 #include "vga.h"
 #include "string.h"
@@ -31,7 +31,7 @@ static void put_mac(const uint8_t* m) {
     }
 }
 
-void cmd_ifconfig(void) {
+void cmd_netconf(void) {
     const net_status_t* s = net_get_status();
     const net_config_t* c = net_get_config();
     if (s->driver == NET_DRIVER_NONE) { terminal_writestring("No network device\n"); return; }
@@ -57,7 +57,7 @@ void cmd_ifconfig(void) {
 void cmd_dhcp(void) {
     terminal_writestring("Requesting lease...\n");
     int r = net_dhcp_start();
-    if (r == 1) { terminal_writestring("Lease acquired\n"); cmd_ifconfig(); }
+    if (r == 1) { terminal_writestring("Lease acquired\n"); cmd_netconf(); }
     else if (r == 0) terminal_writestring("No DHCP server answered; configuration unchanged\n");
     else terminal_writestring("No supported network device\n");
 }

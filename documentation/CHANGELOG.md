@@ -2,6 +2,10 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - netconf
+
+- The `ifconfig` command is now called `netconf`.
+
 ## Unreleased - DHCP lease renewal
 
 - The lease is renewed at T1 (unicast), rebound at T2 (broadcast) and, if it runs out or the server refuses it, dropped and requested again - all from the timer tick, without blocking. `ifconfig` shows the time left. `make test-net` covers it.
