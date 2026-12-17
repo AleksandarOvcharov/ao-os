@@ -2,7 +2,14 @@
 
 All notable changes to AO OS will be documented in this file.
 
-## Unreleased - Files and heap for programs
+## Unreleased - VESA graphics
+
+- The bootloader asks the BIOS for a 32-bit linear-framebuffer mode (1024x768, else 800x600, else 640x480) and keeps the BIOS 8x16 font; with no such mode it stays in 80x25 text mode. Stage 2 grew to 6 sectors, so the kernel now starts at sector 7 (`include/bootlayout.h`). The framebuffer, which sits above 2 GiB, is mapped uncached.
+- The framebuffer is mapped write-combining when the CPU has a PAT (uncached otherwise), so drawing is a burst of stores. 800x600 and 640x480 were checked in QEMU as well as 1024x768.
+- The terminal draws with the font into the framebuffer (128x48 cells at 1024x768, a cell is redrawn only when it changed, the cursor is an inverted cell). `terminal_cols()`, `terminal_rows()` and `terminal_put_cell()` replace the editor's direct writes to 0xB8000.
+- `tools/tests/qemu_files.py` reads the screen from the terminal history in kernel memory (symbols from `nm`), because there is no text buffer at 0xB8000 any more.
+
+## Files and heap for programs
 
 - Files of any size: `ao_open` no longer copies the whole file (it was capped at 16 KiB with 8 handles); reads go to the disk on demand. 16 handles.
 - System calls 34-41: `ao_fwrite` (with `ao_open_mode`, `AO_O_WRITE`, `AO_O_APPEND`), `ao_seek` (from the start, here or the end), `ao_readdir`, `ao_mkdir`, `ao_unlink`, `ao_sbrk`, `ao_chdir`, `ao_getcwd`. A write replaces or adds bytes at the position; it cannot start past the end of the file.

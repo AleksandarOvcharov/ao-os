@@ -11,7 +11,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **User Mode (Ring 3)**: User programs run in ring 3 with kernel/user separation via GDT and page tables
 - **CPU Exception Handling**: All 22 CPU exceptions (ISR 0-21); a faulting user program is killed, a kernel fault shows a blue-screen register dump
 - **Enhanced CPUID**: Brand string, feature flags (SSE, AVX, NX...), family/model/stepping
-- **VGA Text Mode**: 80x25 color text display with 1000-line scrollback (PageUp/PageDown)
+- **VESA graphics**: 1024x768 framebuffer text (128x48 cells, 16 colors, BIOS font), 80x25 VGA text mode when the BIOS has no such mode; 1000-line scrollback (PageUp/PageDown)
 - **Interrupt-Driven Keyboard**: PS/2 keyboard via IRQ1 with ring buffer (no polling)
 - **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectory support
 - **AOB + ELF Executables**: Custom AOB binaries and ELF64 `ET_EXEC` user programs with syscall API

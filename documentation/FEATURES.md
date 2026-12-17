@@ -78,7 +78,7 @@
   - Feature detection: FPU, SSE, SSE2, SSE3, SSE4.1, SSE4.2, AVX, APIC, NX, Long Mode
 
 ### Display
-- **VGA Text Mode**: 80x25 character display
+- **VESA graphics**: 32-bit linear framebuffer picked by the bootloader (1024x768, 800x600 or 640x480) drawing text with the BIOS 8x16 font; falls back to the 80x25 VGA text mode
 - **Color Support**: 16 foreground and 16 background colors
 - **Hardware Cursor**: Blinking cursor that follows typing in real-time
 - **Scrolling**: Automatic screen scrolling when text reaches bottom
@@ -269,7 +269,7 @@
 ### Code Organization
 - **Modular Structure**: Separated into logical components
   - Drivers organized by subsystem: display/, input/, storage/, serial/, time/
-  - Display split into VGA hardware (vga.c) and terminal buffer (terminal.c)
+  - Display split into the screen (vga.c text mode, fb.c framebuffer) and the terminal buffer (terminal.c)
   - Keyboard split into IRQ handler (keyboard.c) and scancode tables (scancode.c)
   - Filesystem: fs/, Memory management: memory/, Process management: process/
   - Libraries (String utilities), Shell (Command parsing and execution)
@@ -307,7 +307,7 @@
 
 - **Architecture**: x86-64 (64-bit long mode)
 - **Boot Protocol**: Custom 2-stage bootloader (no GRUB)
-- **Display**: VGA Text Mode 3 (80x25)
+- **Display**: VESA framebuffer (32 bpp), VGA Text Mode 3 (80x25) as fallback
 - **Input**: PS/2 Keyboard (IRQ1 interrupt-driven, Port 0x60/0x64)
 - **Language**: C (kernel) and Assembly (bootloader, interrupts, GDT)
 - **Compiler**: GCC cross-compiler (x86_64-elf-gcc)
