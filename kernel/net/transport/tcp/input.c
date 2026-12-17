@@ -71,6 +71,7 @@ void tcp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
     }
 
     if (flags & TCP_FLAG_RST) {
+        if (seg_seq != c->rcv_nxt) return;      /* a blind guess must not end the connection */
         c->reset = 1;
         c->state = TCP_CLOSED;
         return;

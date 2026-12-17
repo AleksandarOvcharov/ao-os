@@ -155,6 +155,16 @@ int main(void) {
     CHECK(!net_tcp_listener_owned(l, 7));
     CHECK(net_tcp_accept(l, 5) == -1);
 
+    /* A reset counts only at the expected sequence number. */
+    reset_all();
+    l = net_tcp_listen(80, 7);
+    handshake(4000);
+    h = net_tcp_accept(l, 5);
+    inject(4000, 80, TCP_FLAG_RST, 9999, 0, 0);
+    CHECK(tcp_conns[h].state == TCP_ESTABLISHED && !tcp_conns[h].reset);
+    inject(4000, 80, TCP_FLAG_RST, 5001, 0, 0);
+    CHECK(tcp_conns[h].state == TCP_CLOSED && tcp_conns[h].reset);
+
     /* A polite release closes with FIN and waits for the answer. */
     reset_all();
     l = net_tcp_listen(80, 7);
