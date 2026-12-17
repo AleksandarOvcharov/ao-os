@@ -122,6 +122,13 @@ stage2_main:
     je   .down
     cmp  ah, 0x1C          ; Enter
     je   .enter
+    cmp  ah, 0x02          ; keys 1-5 pick the resolution
+    jb   .key_loop
+    cmp  ah, 0x06
+    ja   .key_loop
+    sub  ah, 0x02
+    mov  [res_sel], ah
+    call ui_draw_screen
     jmp  .key_loop
 .up:
     cmp  byte [sel], 0

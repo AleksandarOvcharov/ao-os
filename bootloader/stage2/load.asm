@@ -124,6 +124,7 @@ str_tag:      db "v2.0.0  -  Nebula", 0
 str_prompt:   db "Please select a boot option:", 0
 str_opt0:     db "Boot AO OS normally", 0
 str_opt1:     db "Reinstall  /  Format disk", 0
+str_screen:   db "Screen resolution, keys 1-5:", 0
 str_footer:   db "[ Up/Down ] Navigate    [ Enter ] Select", 0
 str_warn_hdr: db "! WARNING !", 0
 str_warn1:    db "All data on the primary disk will be ERASED.", 0

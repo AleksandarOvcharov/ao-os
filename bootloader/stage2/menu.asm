@@ -132,7 +132,7 @@ ui_draw_main:
     pop  cx
     pop  bx
     pop  ax
-    ret
+    jmp  ui_draw_screen
 
 ; ui_draw_items: redraw the two selectable rows using [sel]
 ui_draw_items:
@@ -327,6 +327,30 @@ ui_draw_yesno:
     mov  si, str_no
     call vga_puts
 
+    pop  si
+    pop  bx
+    pop  ax
+    ret
+
+; Row 22: the screen resolution the kernel will get (keys 1-5 change it)
+ui_draw_screen:
+    push ax
+    push bx
+    push si
+    mov  ah, 0x1B
+    mov  bh, 22
+    mov  bl, 22
+    mov  si, str_screen
+    call vga_puts
+    movzx ax, byte [res_sel]
+    mov  si, ax
+    shl  si, 3
+    add  si, ax
+    add  si, ax                  ; 10 bytes per name
+    add  si, res_names
+    mov  ah, 0x1F
+    mov  bl, 51
+    call vga_puts
     pop  si
     pop  bx
     pop  ax
