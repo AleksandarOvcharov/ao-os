@@ -2,7 +2,13 @@
 
 All notable changes to AO OS will be documented in this file.
 
-## Unreleased - VESA graphics
+## Unreleased - Graphics layer, status bar and resolutions
+
+- `include/gfx.h` (`kernel/drivers/display/gfx.c`) draws on the framebuffer: `gfx_fill_rect`, `gfx_draw_char`, `gfx_draw_string` in pixels with the BIOS 8x16 font. The terminal (`fb.c`) is built on it, so a window system can be too.
+- The last row of the screen is a status bar (uptime and free RAM, redrawn once a second from the timer); the terminal and `edit` use the rows above it.
+- The boot menu has a resolution line: keys 1-5 pick 1920x1080, 1280x1024, 1024x768 (default), 800x600 or 640x480, and the bootloader falls back to the next smaller one the BIOS has. The terminal holds up to 240x70 cells. Checked in QEMU at 1920x1080, 1280x1024 and 1024x768.
+
+## VESA graphics
 
 - The bootloader asks the BIOS for a 32-bit linear-framebuffer mode (1024x768, else 800x600, else 640x480) and keeps the BIOS 8x16 font; with no such mode it stays in 80x25 text mode. Stage 2 grew to 6 sectors, so the kernel now starts at sector 7 (`include/bootlayout.h`). The framebuffer, which sits above 2 GiB, is mapped uncached.
 - The framebuffer is mapped write-combining when the CPU has a PAT (uncached otherwise), so drawing is a burst of stores. 800x600 and 640x480 were checked in QEMU as well as 1024x768.

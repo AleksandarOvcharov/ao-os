@@ -78,7 +78,7 @@
   - Feature detection: FPU, SSE, SSE2, SSE3, SSE4.1, SSE4.2, AVX, APIC, NX, Long Mode
 
 ### Display
-- **VESA graphics**: 32-bit linear framebuffer picked by the bootloader (1024x768, 800x600 or 640x480) drawing text with the BIOS 8x16 font; falls back to the 80x25 VGA text mode
+- **VESA graphics**: 32-bit linear framebuffer picked by the bootloader (1920x1080 down to 640x480, chosen in the boot menu; 1024x768 by default), a status bar, `gfx.h` for pixel drawing drawing text with the BIOS 8x16 font; falls back to the 80x25 VGA text mode
 - **Color Support**: 16 foreground and 16 background colors
 - **Hardware Cursor**: Blinking cursor that follows typing in real-time
 - **Scrolling**: Automatic screen scrolling when text reaches bottom
