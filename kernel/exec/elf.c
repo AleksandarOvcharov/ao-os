@@ -111,7 +111,7 @@ static int load(const char* filename, const char* cmdline, int stdin_pipe, int s
     for (uint16_t i = 0; i < eh->phnum; i++) {
         if (ph[i].type != PT_LOAD) continue;
         if (ph[i].memsz < ph[i].filesz ||
-            ph[i].offset + ph[i].filesz > file_size ||
+            (ph[i].filesz && ph[i].offset + ph[i].filesz > file_size) ||      /* a pure-bss segment has no bytes in the file */
             !valid_user_range(ph[i].vaddr, ph[i].memsz)) {
             discard(proc->pid);
             klog_error("Invalid ELF load segment");
