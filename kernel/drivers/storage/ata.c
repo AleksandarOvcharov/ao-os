@@ -79,14 +79,15 @@ void ata_select_drive(int slave) {
  * (SYS_OPEN's fs_read() runs with interrupts enabled - see syscall_handler
  * in interrupt.asm), so a timer tick landing mid-transaction could switch
  * to a different process that starts its own disk I/O before this one
- * finishes. cli/sti makes each call atomic with respect to the scheduler,
- * the same technique used in process.c for its own cross-tick hazards.
+ * finishes. Disabling interrupts makes each call atomic with respect to the
+ * scheduler. The previous state is restored, never forced on: a caller such
+ * as elf_load() holds interrupts off across many sectors.
  * This never risks a GETCHAR-style deadlock: unlike waiting on a keypress,
  * ata_wait_bsy()/ata_wait_drq() poll a hardware status port that updates
  * on its own regardless of whether interrupts are enabled. */
 
 int ata_read_sector(uint32_t lba, uint8_t* buffer) {
-    asm volatile("cli");
+    uint64_t flags = arch_irq_save();
     entropy_event(ENTROPY_DISK);
     int result = -1;
 
@@ -116,12 +117,12 @@ int ata_read_sector(uint32_t lba, uint8_t* buffer) {
 
     result = 0;
 done:
-    asm volatile("sti");
+    arch_irq_restore(flags);
     return result;
 }
 
 int ata_write_sector(uint32_t lba, uint8_t* buffer) {
-    asm volatile("cli");
+    uint64_t flags = arch_irq_save();
     int result = -1;
 
     if (ata_wait_bsy() != 0) goto done;
@@ -146,6 +147,6 @@ int ata_write_sector(uint32_t lba, uint8_t* buffer) {
 
     result = 0;
 done:
-    asm volatile("sti");
+    arch_irq_restore(flags);
     return result;
 }
