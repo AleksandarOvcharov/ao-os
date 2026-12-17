@@ -115,7 +115,7 @@ void cmd_which(const char* args) {
         return;
     }
 
-    // Search filesystem for a matching .bin or .aob
+    // Search filesystem for a matching program
     fs_file_info_t* files;
     int count;
     if (fs_list(&files, &count) == 0) {

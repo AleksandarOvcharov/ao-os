@@ -6,10 +6,9 @@
 #include "process.h"
 
 /* True if the first whitespace-delimited token of `s` ends in ".aob" or
- * ".elf"; sets *is_elf accordingly. Shell builtins (ls, cat, ...) and
- * `.bin` can't be on either side of a pipe - they aren't separate
- * processes (see kernel/shell/commands.c), so there's nothing real for a
- * kernel pipe to connect. */
+ * ".elf"; sets *is_elf accordingly. Shell builtins (ls, cat, ...) can't be
+ * on either side of a pipe - they aren't separate processes, so there's
+ * nothing real for a kernel pipe to connect. */
 static int shell_is_pipeable(const char* s, size_t name_len, int* is_elf) {
     if (name_len > 4 && strncmp(s + name_len - 4, ".aob", 4) == 0) { *is_elf = 0; return 1; }
     if (name_len > 4 && strncmp(s + name_len - 4, ".elf", 4) == 0) { *is_elf = 1; return 1; }
