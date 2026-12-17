@@ -87,12 +87,3 @@ unsigned char keyboard_getchar(void) {
     return 0;
 }
 
-void keyboard_wait_for_key(void) {
-    while (1) {
-        unsigned char c = keyboard_getchar();
-        if (c != 0) {
-            return;
-        }
-        asm volatile("hlt");
-    }
-}

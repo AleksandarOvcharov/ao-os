@@ -48,16 +48,10 @@ void net_init(void);
 const net_config_t* net_get_config(void);
 const net_status_t* net_get_status(void);
 const char* net_driver_name(net_driver_t driver);
-int net_arp_init(void);
-int net_ipv4_init(void);
-int net_icmp_init(void);
-int net_udp_init(void);
-int net_tcp_init(void);
 void net_irq_handler(uint64_t irq);
 int net_send_packet(const uint8_t* data, uint16_t len);
 int net_receive_packet(uint8_t* data, uint16_t* len);
 int net_poll(void);
-int net_ping_ipv4(uint32_t ip);
 int net_send_udp(uint32_t ip, uint16_t port, const char* data, uint16_t len);
 uint32_t net_parse_ipv4(const char* s);
 int net_format_arp_cache(char* buffer, uint32_t* size, uint32_t max_size);
@@ -67,7 +61,7 @@ int net_format_udp(char* buffer, uint32_t* size, uint32_t max_size);
 /* Single-connection, client-only (active open) TCP - see the tcp_conn_t
  * comment in net.c for exactly what this does and doesn't support.
  * Returns: connect 1/0/-1 = connected/timed out or ARP unresolved/no NIC
- * or TX error (matches net_ping_ipv4()'s convention). send returns bytes
+ * or TX error. send returns bytes
  * sent or -1 (not ESTABLISHED, or len is 0/too large). recv always
  * succeeds if given a buffer, filling in whatever has arrived (possibly
  * nothing) and NUL-terminating. */
@@ -101,7 +95,7 @@ int  net_udp_sendto(int sock, uint32_t ip, uint16_t port, const void* data, uint
 int  net_udp_recvfrom(int sock, void* buf, uint16_t max, uint32_t* ip, uint16_t* port,
                       uint32_t timeout_ticks);
 
-/* Like net_ping_ipv4() but reports the round-trip time in milliseconds. */
+/* Pings ip: 1 = answered (round-trip time in milliseconds), 0 = no answer, -1 = no NIC. */
 int net_ping_rtt(uint32_t ip, uint32_t* rtt_ms);
 
 /* ── Multi-connection TCP (handles) ──────────────────────────────────── */

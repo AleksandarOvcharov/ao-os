@@ -92,7 +92,6 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user);
 void process_terminate(uint64_t pid);
 process_t* process_get_current(void);
 process_t* process_get(uint64_t pid);
-int process_is_running(uint64_t pid);
 void process_exit(int exit_code);
 void process_wait(uint64_t pid);
 /* Waits for a child (the shell: for any process); pid -1 = any child. Returns

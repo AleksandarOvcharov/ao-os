@@ -165,6 +165,3 @@ int elf_spawn(const char* filename, const char* cmdline, int background, int std
     return 0;
 }
 
-int elf_execute(const char* filename, const char* cmdline) {
-    return elf_spawn(filename, cmdline, 0, -1, -1);
-}

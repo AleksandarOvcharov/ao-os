@@ -195,45 +195,6 @@ int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) 
     return 0;
 }
 
-int vmm_map_page(uint64_t virt, uint64_t phys, uint64_t flags) {
-    return vmm_map_page_in(kernel_pml4_phys, virt, phys, flags);
-}
-
-uint64_t vmm_unmap_page_in(uint64_t cr3, uint64_t virt) {
-    virt &= PTE_ADDR_MASK;
-
-    cr3 &= PTE_ADDR_MASK;
-    if (!cr3) return 0;
-    uint64_t* pml4 = phys_to_virt(cr3);
-
-    uint64_t pml4_idx = PML4_INDEX(virt);
-    if (!(pml4[pml4_idx] & PTE_PRESENT)) return 0;
-    uint64_t* pdpt = phys_to_virt(pml4[pml4_idx] & PTE_ADDR_MASK);
-
-    uint64_t pdpt_idx = PDPT_INDEX(virt);
-    if (!(pdpt[pdpt_idx] & PTE_PRESENT)) return 0;
-    uint64_t* pd = phys_to_virt(pdpt[pdpt_idx] & PTE_ADDR_MASK);
-
-    uint64_t pd_idx = PD_INDEX(virt);
-    if (!(pd[pd_idx] & PTE_PRESENT)) return 0;
-
-    /* If it's a 2MB huge page, can't unmap a single 4KB sub-page */
-    if (pd[pd_idx] & PTE_HUGE) return 0;
-
-    uint64_t* pt = phys_to_virt(pd[pd_idx] & PTE_ADDR_MASK);
-    uint64_t pt_idx = PT_INDEX(virt);
-
-    uint64_t old_phys = pt[pt_idx] & PTE_ADDR_MASK;
-    pt[pt_idx] = 0;
-
-    if (cr3 == (vmm_get_cr3() & PTE_ADDR_MASK)) vmm_invlpg(virt);
-    return old_phys;
-}
-
-uint64_t vmm_unmap_page(uint64_t virt) {
-    return vmm_unmap_page_in(kernel_pml4_phys, virt);
-}
-
 uint64_t vmm_get_physical_in(uint64_t cr3, uint64_t virt) {
     cr3 &= PTE_ADDR_MASK;
     if (!cr3) return 0;

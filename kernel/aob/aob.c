@@ -132,10 +132,6 @@ int aob_spawn(aob_context_t* ctx, const char* cmdline, int background, int stdin
     return 0;
 }
 
-int aob_execute(aob_context_t* ctx, const char* cmdline) {
-    return aob_spawn(ctx, cmdline, 0, -1, -1);
-}
-
 void aob_unload(aob_context_t* ctx) {
     if (ctx) {
         ctx->code_ptr = 0;

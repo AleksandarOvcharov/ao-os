@@ -60,11 +60,6 @@ process_t* process_get(uint64_t pid) {
     return 0;
 }
 
-int process_is_running(uint64_t pid) {
-    process_t* p = process_get(pid);
-    return p && (p->state == PROC_RUNNING || p->state == PROC_READY);
-}
-
 int process_list(process_t** list) {
     *list = processes;
     return MAX_PROCESSES;

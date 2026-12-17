@@ -93,6 +93,3 @@ static int write_locked(uint32_t lba, const uint8_t* buffer) {
     return 0;
 }
 
-void block_cache_flush(void) {
-    /* Write-through cache: writes are committed immediately. */
-}

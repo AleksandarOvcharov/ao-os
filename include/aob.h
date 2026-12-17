@@ -32,10 +32,9 @@ typedef struct {
 
 // AOB loader functions
 int aob_load(const char* filename, aob_context_t* ctx);
-int aob_execute(aob_context_t* ctx, const char* cmdline);
 /* stdin_pipe/stdout_pipe: -1 for normal keyboard/terminal, or a pipe index
  * from pipe_create() to redirect this process's I/O (see process_t in
- * process.h). aob_execute()/the 3-arg call site pass -1, -1. */
+ * process.h). */
 int aob_spawn(aob_context_t* ctx, const char* cmdline, int background, int stdin_pipe, int stdout_pipe);
 void aob_unload(aob_context_t* ctx);
 

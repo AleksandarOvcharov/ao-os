@@ -33,12 +33,7 @@ void vmm_init(void);
 int vmm_nx_supported(void);
 
 /* Map a 4KB virtual page to a physical page */
-int vmm_map_page(uint64_t virt, uint64_t phys, uint64_t flags);
 int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags);
-
-/* Unmap a 4KB virtual page. Returns the physical address that was mapped. */
-uint64_t vmm_unmap_page(uint64_t virt);
-uint64_t vmm_unmap_page_in(uint64_t cr3, uint64_t virt);
 
 /* Walk page tables to get the physical address for a virtual address.
  * Returns 0 if not mapped. */

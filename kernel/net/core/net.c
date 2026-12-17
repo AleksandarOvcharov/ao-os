@@ -74,12 +74,6 @@ void net_init(void) {
     klog_warn("No supported network device detected");
 }
 
-int net_arp_init(void)  { return net_status.driver != NET_DRIVER_NONE ? 0 : -1; }
-int net_ipv4_init(void) { return net_status.driver != NET_DRIVER_NONE ? 0 : -1; }
-int net_icmp_init(void) { return net_status.driver != NET_DRIVER_NONE ? 0 : -1; }
-int net_udp_init(void)  { return net_status.driver != NET_DRIVER_NONE ? 0 : -1; }
-int net_tcp_init(void)  { return net_status.driver != NET_DRIVER_NONE ? 0 : -1; }
-
 void net_irq_handler(uint64_t irq) {
     if (irq != net_status.irq) return;
     nic_irq();

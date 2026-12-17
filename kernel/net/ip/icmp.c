@@ -66,4 +66,3 @@ int net_ping_rtt(uint32_t ip, uint32_t* rtt_ms) {
     return 0;
 }
 
-int net_ping_ipv4(uint32_t ip) { return net_ping_rtt(ip, 0); }
