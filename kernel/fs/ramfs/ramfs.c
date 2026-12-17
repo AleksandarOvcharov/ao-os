@@ -71,7 +71,7 @@ void ramfs_init(void) {
 }
 
 int ramfs_create(const char* name, const char* data, uint32_t size) {
-    if (size > MAX_FILESIZE || !valid_name(name)) return -1;
+    if (size > RAMFS_MAX_BYTES || !valid_name(name)) return -1;
 
     int i = find(name);
     if (i >= 0 && files[i].is_directory) return -1;
@@ -114,6 +114,43 @@ int ramfs_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size
     }
     unlock(flags);
     return result;
+}
+
+/* Up to len bytes from offset: the count, 0 at the end, -1 if there is no such file. */
+int ramfs_read_at(const char* name, uint32_t offset, char* buffer, uint32_t len) {
+    uint64_t flags = lock();
+    int i = find(name);
+    int n = -1;
+    if (i >= 0 && !files[i].is_directory) {
+        n = offset >= files[i].size ? 0 : (int)(len < files[i].size - offset ? len : files[i].size - offset);
+        if (n > 0) memcpy(buffer, files[i].data + offset, (size_t)n);
+    }
+    unlock(flags);
+    return n;
+}
+
+/* Replaces bytes at offset (at most the end of the file) and adds what runs past it. */
+int ramfs_write_at(const char* name, uint32_t offset, const char* data, uint32_t len) {
+    uint64_t flags = lock();
+    int i = find(name);
+    if (i < 0 || files[i].is_directory || offset > files[i].size || len > RAMFS_MAX_BYTES - offset) {
+        unlock(flags);
+        return -1;
+    }
+    if (offset + len > files[i].size) {           /* grow: the old contents stay if memory runs out */
+        char* bigger = kmalloc(offset + len);
+        if (!bigger) {
+            unlock(flags);
+            return -1;
+        }
+        if (files[i].size) memcpy(bigger, files[i].data, files[i].size);
+        kfree(files[i].data);
+        files[i].data = bigger;
+        files[i].size = offset + len;
+    }
+    if (len) memcpy(files[i].data + offset, data, len);
+    unlock(flags);
+    return 0;
 }
 
 int ramfs_delete(const char* name) {

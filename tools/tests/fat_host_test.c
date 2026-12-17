@@ -223,6 +223,46 @@ static void long_names(void) {
     CHECK(fat_mkdir("empty") == 0); CHECK(fat_chdir("empty") == 0);
     CHECK(fat_rmdir(".") != 0); CHECK(fat_rmdir("..") != 0);
     CHECK(fat_chdir("..") == 0); CHECK(listed("EMPTY") == 1); CHECK(fat_rmdir("empty") == 0);
+    /* Appending in odd-sized pieces and reading at any offset, across clusters. */
+    {
+        enum { TOTAL = 70001, PIECE = 777 };
+        uint8_t* want = malloc(TOTAL + 8000), * back = malloc(TOTAL + 8000);
+        uint32_t cur = TOTAL;                       /* the file's size as writes extend it */
+        CHECK(want && back); fill_pattern(want, TOTAL, 7);
+        CHECK(fat_create("grow.bin", "", 0) == 0);
+        for (uint32_t at = 0; at < TOTAL; at += PIECE)
+            CHECK(fat_append("grow.bin", (char*)want + at, TOTAL - at < PIECE ? TOTAL - at : PIECE) == 0);
+        CHECK(fat_append("grow.bin", "", 0) == 0);
+        CHECK(fat_read("grow.bin", (char*)back, &got, TOTAL) == 0 && got == TOTAL && memcmp(back, want, TOTAL) == 0);
+        static const uint32_t offs[] = { 0, 1, 511, 512, 513, 4095, 4096, 33333, 69999 }, lens[] = { 1, 700, 5000, 70001 };
+        for (unsigned i = 0; i < sizeof(offs) / sizeof(offs[0]); i++)
+            for (unsigned j = 0; j < sizeof(lens) / sizeof(lens[0]); j++) {
+                uint32_t n = TOTAL - offs[i] < lens[j] ? TOTAL - offs[i] : lens[j];
+                CHECK(fat_read_at("grow.bin", offs[i], (char*)back, lens[j]) == (int)n && memcmp(back, want + offs[i], n) == 0);
+            }
+        CHECK(fat_read_at("grow.bin", TOTAL, (char*)back, 10) == 0);
+        CHECK(fat_read_at("absent", 0, (char*)back, 10) == -1);
+        /* Replacing bytes in the middle, across cluster edges, and running past the end. */
+        static const uint32_t at[] = { 0, 3, 511, 512, 4090, 33333, 69000 }, cut[] = { 1, 600, 5000 };
+        for (unsigned i = 0; i < sizeof(at) / sizeof(at[0]); i++)
+            for (unsigned j = 0; j < sizeof(cut) / sizeof(cut[0]); j++) {
+                uint8_t patch[5000]; fill_pattern(patch, cut[j], 100 + i * 7 + j);
+                CHECK(fat_write_at("grow.bin", at[i], (char*)patch, cut[j]) == 0);
+                memcpy(want + at[i], patch, cut[j]);
+                if (at[i] + cut[j] > cur) cur = at[i] + cut[j];
+            }
+        CHECK(fat_read("grow.bin", (char*)back, &got, cur) == 0 && got == cur && memcmp(back, want, cur) == 0);
+        { uint8_t tail[3000]; fill_pattern(tail, sizeof(tail), 5);
+          CHECK(fat_write_at("grow.bin", cur - 1000, (char*)tail, sizeof(tail)) == 0);
+          memcpy(want + cur - 1000, tail, sizeof(tail)); cur += 2000;
+          CHECK(fat_read("grow.bin", (char*)back, &got, cur) == 0 && got == cur && memcmp(back, want, cur) == 0);
+          CHECK(fat_write_at("grow.bin", cur + 1, "x", 1) == -1);       /* a gap is refused */
+          CHECK(fat_write_at("absent", 0, "x", 1) == -1); }
+        CHECK(fat_append("absent", "x", 1) == -1);
+        CHECK(fat_read_at("empty-dir-check", 0, (char*)back, 1) == -1);
+        CHECK(fat_delete("grow.bin") == 0);
+        free(want); free(back);
+    }
     CHECK(fat_create("Kept long name.txt", "kept", 4) == 0);          /* stays for fsck */
     checks += 30;
 }

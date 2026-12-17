@@ -15,6 +15,9 @@ typedef struct {
     int (*chdir)(const char* path);
     const char* (*getcwd)(void);
     void (*disk_info)(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb);
+    /* Optional: filesystems without them go through read()/create(), which caps files at FS_MAX_FILESIZE. */
+    int (*read_at)(const char* path, uint32_t offset, char* buffer, uint32_t len);
+    int (*write_at)(const char* path, uint32_t offset, const char* data, uint32_t len);
 } vfs_ops_t;
 
 void vfs_init(void);
@@ -25,6 +28,8 @@ int vfs_get_mounts(char* buffer, uint32_t* size, uint32_t max_size);
 const char* vfs_get_root_type(void);
 int vfs_create(const char* path, const char* data, uint32_t size);
 int vfs_read(const char* path, char* buffer, uint32_t* size, uint32_t max_size);
+int vfs_read_at(const char* path, uint32_t offset, char* buffer, uint32_t len);
+int vfs_write_at(const char* path, uint32_t offset, const char* data, uint32_t len);
 int vfs_delete(const char* path);
 int vfs_list(fs_file_info_t** files, int* count);
 int vfs_mkdir(const char* path);

@@ -1,5 +1,33 @@
 /* The fs_* interface: chooses the root filesystem and forwards to the VFS. */
 #include "fs_internal.h"
+#include "entropy.h"
+
+/* One caller in the filesystem at a time: programs are preempted in the middle
+ * of a call, and the drivers below keep global state (the current directory,
+ * the cache, the shared listing). The same process may take it again. */
+static process_t* lock_owner;
+static int lock_depth;
+
+void fs_lock(void) {
+    process_t* me = process_get_current();
+    for (;;) {
+        uint64_t flags = arch_irq_save();
+        if (lock_depth == 0 || lock_owner == me) {
+            lock_owner = me;
+            lock_depth++;
+            arch_irq_restore(flags);
+            return;
+        }
+        arch_irq_restore(flags);
+        asm volatile("hlt");            /* the holder runs on the next tick */
+    }
+}
+
+void fs_unlock(void) {
+    uint64_t flags = arch_irq_save();
+    lock_depth--;
+    arch_irq_restore(flags);
+}
 
 void fs_init(void) {
     klog_info("Initializing VFS and filesystem layer...");
@@ -24,47 +52,97 @@ void fs_init(void) {
     }
 }
 
-int fs_create(const char* name, const char* data, uint32_t size) {
-    return vfs_create(name, data, size);
-}
-
-int fs_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size) {
-    return vfs_read(name, buffer, size, max_size);
-}
-
-int fs_delete(const char* name) {
-    return vfs_delete(name);
-}
-
-int fs_list(fs_file_info_t** files, int* count) {
-    return vfs_list(files, count);
-}
-
-const char* fs_get_type(void) {
-    return vfs_get_root_type();
-}
-
-int fs_mkdir(const char* name) {
-    return vfs_mkdir(name);
-}
-
-int fs_rmdir(const char* name) {
-    return vfs_rmdir(name);
-}
-
-int fs_chdir(const char* name) {
-    return vfs_chdir(name);
+/* The name is copied while no program is borrowing the directory. */
+void fs_cwd_into(char* out, uint32_t size) {
+    fs_lock();
+    strncpy(out, vfs_getcwd(), size - 1);
+    out[size - 1] = '\0';
+    fs_unlock();
 }
 
 const char* fs_getcwd(void) {
-    return vfs_getcwd();
+    static char copy[FS_MAX_FILENAME];
+    fs_cwd_into(copy, sizeof(copy));
+    return copy;
+}
+
+int fs_create(const char* name, const char* data, uint32_t size) {
+    fs_lock();
+    int r = vfs_create(name, data, size);
+    fs_unlock();
+    return r;
+}
+
+int fs_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size) {
+    fs_lock();
+    int r = vfs_read(name, buffer, size, max_size);
+    fs_unlock();
+    return r;
+}
+
+int fs_read_at(const char* name, uint32_t offset, char* buffer, uint32_t len) {
+    fs_lock();
+    int r = vfs_read_at(name, offset, buffer, len);
+    fs_unlock();
+    return r;
+}
+
+int fs_write_at(const char* name, uint32_t offset, const char* data, uint32_t len) {
+    fs_lock();
+    int r = vfs_write_at(name, offset, data, len);
+    fs_unlock();
+    return r;
+}
+
+int fs_delete(const char* name) {
+    fs_lock();
+    int r = vfs_delete(name);
+    fs_unlock();
+    return r;
+}
+
+int fs_list(fs_file_info_t** files, int* count) {
+    fs_lock();
+    int r = vfs_list(files, count);
+    fs_unlock();
+    return r;
+}
+
+const char* fs_get_type(void) {
+    fs_lock();
+    const char* r = vfs_get_root_type();
+    fs_unlock();
+    return r;
+}
+
+int fs_mkdir(const char* name) {
+    fs_lock();
+    int r = vfs_mkdir(name);
+    fs_unlock();
+    return r;
+}
+
+int fs_rmdir(const char* name) {
+    fs_lock();
+    int r = vfs_rmdir(name);
+    fs_unlock();
+    return r;
+}
+
+int fs_chdir(const char* name) {
+    fs_lock();
+    int r = vfs_chdir(name);
+    fs_unlock();
+    return r;
 }
 
 void fs_get_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb) {
+    fs_lock();
     vfs_get_disk_info(total_kb, used_kb, free_kb);
+    fs_unlock();
 }
 
-int fs_mount(const char* type, const char* path) {
+static int mount_locked(const char* type, const char* path) {
     if (!type || !path) return -1;
     if (strcmp(type, "proc") == 0 || strcmp(type, "procfs") == 0) return vfs_mount(path, &proc_ops);
     if (strcmp(type, "dev") == 0 || strcmp(type, "devfs") == 0) return vfs_mount(path, &dev_ops);
@@ -73,10 +151,23 @@ int fs_mount(const char* type, const char* path) {
     return -1;
 }
 
+int fs_mount(const char* type, const char* path) {
+    fs_lock();
+    int r = mount_locked(type, path);
+    fs_unlock();
+    return r;
+}
+
 int fs_umount(const char* path) {
-    return vfs_umount(path);
+    fs_lock();
+    int r = vfs_umount(path);
+    fs_unlock();
+    return r;
 }
 
 int fs_mounts(char* buffer, uint32_t* size, uint32_t max_size) {
-    return vfs_get_mounts(buffer, size, max_size);
+    fs_lock();
+    int r = vfs_get_mounts(buffer, size, max_size);
+    fs_unlock();
+    return r;
 }

@@ -27,11 +27,13 @@ void ramfs_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb) {
 vfs_ops_t fat_ops = {
     "FAT",
     fat_create, fat_read, fat_delete, fatfs_list,
-    fat_mkdir, fat_rmdir, fat_chdir, fat_getcwd, fat_get_disk_info
+    fat_mkdir, fat_rmdir, fat_chdir, fat_getcwd, fat_get_disk_info,
+    fat_read_at, fat_write_at
 };
 
 const vfs_ops_t ramfs_ops = {
     "ramfs",
     ramfs_create, ramfs_read, ramfs_delete, ramfs_list,
-    ramfs_mkdir, ramfs_rmdir, ramfs_chdir, ramfs_getcwd, ramfs_disk_info
+    ramfs_mkdir, ramfs_rmdir, ramfs_chdir, ramfs_getcwd, ramfs_disk_info,
+    ramfs_read_at, ramfs_write_at
 };

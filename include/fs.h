@@ -14,8 +14,13 @@ typedef struct {
 } fs_file_info_t;
 
 void fs_init(void);
+/* Hold these around several fs_* calls that must see one directory. A process may take the lock again. */
+void fs_lock(void);
+void fs_unlock(void);
 int fs_create(const char* name, const char* data, uint32_t size);
 int fs_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size);
+int fs_read_at(const char* name, uint32_t offset, char* buffer, uint32_t len);
+int fs_write_at(const char* name, uint32_t offset, const char* data, uint32_t len);
 int fs_delete(const char* name);
 int fs_list(fs_file_info_t** files, int* count);
 const char* fs_get_type(void);
@@ -23,6 +28,7 @@ int fs_mkdir(const char* name);
 int fs_rmdir(const char* name);
 int fs_chdir(const char* name);
 const char* fs_getcwd(void);
+void fs_cwd_into(char* out, uint32_t size);     /* a copy that stays yours */
 void fs_get_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb);
 int fs_mount(const char* type, const char* path);
 int fs_umount(const char* path);

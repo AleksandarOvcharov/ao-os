@@ -1,5 +1,6 @@
 #include "vfs.h"
 #include "string.h"
+#include "entropy.h"
 
 #define VFS_MAX_MOUNTS 8
 
@@ -123,6 +124,43 @@ int vfs_create(const char* path, const char* data, uint32_t size) {
 int vfs_read(const char* path, char* buffer, uint32_t* size, uint32_t max_size) {
     const char* sub; const vfs_ops_t* ops = resolve(path, &sub);
     return ops && ops->read ? ops->read(sub, buffer, size, max_size) : -1;
+}
+
+/* Whole-file stand-in for filesystems that only read and create whole files.
+ * One shared buffer: the calls below run with interrupts off. */
+static char whole_file[FS_MAX_FILESIZE];
+
+int vfs_read_at(const char* path, uint32_t offset, char* buffer, uint32_t len) {
+    const char* sub; const vfs_ops_t* ops = resolve(path, &sub);
+    if (!ops) return -1;
+    if (ops->read_at) return ops->read_at(sub, offset, buffer, len);
+    if (!ops->read) return -1;
+    uint64_t flags = arch_irq_save();
+    uint32_t size = 0;
+    int n = -1;
+    if (ops->read(sub, whole_file, &size, sizeof(whole_file)) == 0) {
+        n = offset >= size ? 0 : (int)(len < size - offset ? len : size - offset);
+        if (n > 0) memcpy(buffer, whole_file + offset, (size_t)n);
+    }
+    arch_irq_restore(flags);
+    return n;
+}
+
+int vfs_write_at(const char* path, uint32_t offset, const char* data, uint32_t len) {
+    const char* sub; const vfs_ops_t* ops = resolve(path, &sub);
+    if (!ops) return -1;
+    if (ops->write_at) return ops->write_at(sub, offset, data, len);
+    if (!ops->read || !ops->create) return -1;
+    uint64_t flags = arch_irq_save();
+    uint32_t size = 0;
+    int r = -1;
+    if (ops->read(sub, whole_file, &size, sizeof(whole_file)) == 0 && offset <= size && len <= sizeof(whole_file) - offset) {
+        memcpy(whole_file + offset, data, len);
+        if (offset + len > size) size = offset + len;
+        r = ops->create(sub, whole_file, size);
+    }
+    arch_irq_restore(flags);
+    return r;
 }
 
 int vfs_delete(const char* path) {

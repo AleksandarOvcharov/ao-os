@@ -27,7 +27,7 @@ int main(void) {
 
     CHECK(ramfs_create("big", in, MAX_FILESIZE) == 0);
     CHECK(ramfs_read("big", out, &n, MAX_FILESIZE) == 0 && n == MAX_FILESIZE && same(in, out, n));
-    CHECK(ramfs_create("big", in, MAX_FILESIZE + 1) != 0);
+    CHECK(ramfs_create("big", in, RAMFS_MAX_BYTES + 1) != 0);
     CHECK(ramfs_read("big", out, &n, 100) != 0 && n == MAX_FILESIZE);   /* buffer too small */
 
     CHECK(ramfs_create("big", in + 1, 600) == 0 && live == 1);          /* rewrite frees the old */
@@ -45,6 +45,20 @@ int main(void) {
 
     CHECK(ramfs_create("big", in, 100) == 0);
     CHECK(ramfs_delete("big") == 0 && live == 0);
+
+    /* growing and patching in place */
+    CHECK(ramfs_create("g", in, 100) == 0);
+    CHECK(ramfs_write_at("g", 50, in + 1000, 200) == 0 && ramfs_read("g", out, &n, MAX_FILESIZE) == 0 && n == 250
+          && same(in, out, 50) && same(in + 1000, out + 50, 200));
+    CHECK(ramfs_write_at("g", 251, "x", 1) != 0 && ramfs_write_at("nope", 0, "x", 1) != 0);
+    CHECK(ramfs_read_at("g", 240, out, 100) == 10 && ramfs_read_at("g", 250, out, 10) == 0 && ramfs_read_at("nope", 0, out, 1) == -1);
+    fail_alloc = 1; CHECK(ramfs_write_at("g", 250, "yy", 2) != 0); fail_alloc = 0;
+    CHECK(ramfs_read("g", out, &n, MAX_FILESIZE) == 0 && n == 250);
+    CHECK(ramfs_write_at("g", 0, "ab", 2) == 0 && ramfs_read_at("g", 0, out, 3) == 3 && out[0] == 'a' && out[2] == in[2]);
+    for (uint32_t at = 250; at < RAMFS_MAX_BYTES; at += 4096)
+        CHECK(ramfs_write_at("g", at, in, at + 4096 > RAMFS_MAX_BYTES ? RAMFS_MAX_BYTES - at : 4096) == 0);
+    CHECK(ramfs_write_at("g", RAMFS_MAX_BYTES, "z", 1) != 0 && live == 1);
+    CHECK(ramfs_delete("g") == 0 && live == 0);
 
     /* table full: the refused file must not leak its buffer */
     char name[8] = "f00";
