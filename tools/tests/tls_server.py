@@ -21,6 +21,7 @@ def main():
         body = f.read()
 
     listener = socket.socket()
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)   # the port may still be in TIME_WAIT from the last test
     listener.bind(("127.0.0.1", int(port)))
     listener.listen()
     def serve(conn):
