@@ -31,7 +31,7 @@ jobs:
   kernel:
     runs-on: ubuntu-latest
     env:
-      FLAGS: -fno-stack-protector -fcf-protection=none -fno-asynchronous-unwind-tables
+      FLAGS: -march=x86-64 -fno-stack-protector -fcf-protection=none -fno-asynchronous-unwind-tables
     steps:
       - uses: actions/checkout@v4
       - name: Install tools
