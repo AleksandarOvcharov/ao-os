@@ -35,6 +35,7 @@ uint32_t ata_get_sector_count(void) { return (uint32_t)disk_sectors; }
 void ata_select_drive(int slave) { selected_drive = slave; }
 
 static int image_on_slave;
+static int fail_data;   /* writes of sectors starting with '!' fail */
 
 int ata_read_sector(uint32_t lba, uint8_t* buffer) {
     if (image_on_slave) {
@@ -49,6 +50,7 @@ int ata_read_sector(uint32_t lba, uint8_t* buffer) {
 }
 
 int ata_write_sector(uint32_t lba, uint8_t* buffer) {
+    if (fail_data && buffer[0] == '!') return -1;
     if (selected_drive != image_on_slave || lba >= disk_sectors || host_seek(disk, (int64_t)lba * SECTOR_SIZE, SEEK_SET) != 0) return -1;
     if (fwrite(buffer, 1, SECTOR_SIZE, disk) != SECTOR_SIZE) return -1;
     fflush(disk); return 0;
@@ -209,6 +211,16 @@ static void long_names(void) {
     fat_get_disk_info(&total, &used1, &spare);
     CHECK(used1 >= used0);                           /* the directory may have grown */
     CHECK(fat_chdir("..") == 0); CHECK(fat_rmdir("Long directory name") == 0); CHECK(listed("Long directory name") == 0);
+    /* A failed overwrite leaves the old content alone. */
+    CHECK(fat_create("keep.txt", "precious", 8) == 0);
+    fail_data = 1; CHECK(fat_create("keep.txt", "!new", 4) != 0); fail_data = 0;
+    CHECK(fat_read("keep.txt", out, &got, sizeof(out)) == 0 && got == 8 && memcmp(out, "precious", 8) == 0);
+    got = 0; CHECK(fat_read("keep.txt", out, &got, 4) != 0 && got == 8);   /* "exists but too large" */
+    got = 99; CHECK(fat_read("absent", out, &got, 4) != 0 && got == 99);
+    CHECK(fat_delete("keep.txt") == 0);
+    CHECK(fat_mkdir("empty") == 0); CHECK(fat_chdir("empty") == 0);
+    CHECK(fat_rmdir(".") != 0); CHECK(fat_rmdir("..") != 0);
+    CHECK(fat_chdir("..") == 0); CHECK(listed("EMPTY") == 1); CHECK(fat_rmdir("empty") == 0);
     CHECK(fat_create("Kept long name.txt", "kept", 4) == 0);          /* stays for fsck */
     checks += 30;
 }
