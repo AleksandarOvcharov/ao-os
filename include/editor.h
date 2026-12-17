@@ -1,7 +1,7 @@
 #ifndef EDITOR_H
 #define EDITOR_H
 
-#define EDITOR_BUFFER_SIZE 16385  // FS_MAX_FILESIZE + 1: any file can be opened
+#define EDITOR_BUFFER_SIZE 262145  // 256 KiB of text (the largest ramfs file) and the final NUL
 
 void editor_open(const char* filename);
 

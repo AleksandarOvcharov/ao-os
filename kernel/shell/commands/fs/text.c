@@ -5,28 +5,15 @@
 // hexdump — hex view of a file
 // ═══════════════════════════════════════════════════════════════════
 
-static void print_hex_byte(uint8_t b) {
-    static const char hex[] = "0123456789ABCDEF";
-    terminal_putchar(hex[b >> 4]);
-    terminal_putchar(hex[b & 0x0F]);
-}
-
-static void print_hex32(uint32_t v) {
-    for (int i = 28; i >= 0; i -= 4) {
-        static const char hex[] = "0123456789ABCDEF";
-        terminal_putchar(hex[(v >> i) & 0xF]);
-    }
-}
-
 void cmd_hexdump(const char* args) {
     if (!args || !*args) {
         terminal_writestring("Usage: hexdump <filename>\n");
         return;
     }
 
-    static char buf[FS_MAX_FILESIZE];
-    uint32_t size;
-    if (fs_read(args, buf, &size, sizeof(buf)) != 0) {
+    static char buf[4096];              /* a multiple of 16: every line is whole */
+    int n = fs_read_at(args, 0, buf, sizeof(buf));
+    if (n < 0) {
         terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));
         terminal_writestring("Error: File not found: ");
         terminal_writestring(args);
@@ -40,41 +27,50 @@ void cmd_hexdump(const char* args) {
     uint8_t asc_color  = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
     uint8_t norm_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
 
-    for (uint32_t off = 0; off < size; off += 16) {
-        // Offset
-        terminal_setcolor(off_color);
-        print_hex32(off);
-        terminal_writestring("  ");
+    /* One terminal_write per part of a line: a character at a time redraws the screen each time. */
+    static const char hex[] = "0123456789ABCDEF";
+    uint32_t total = 0;
+    for (; n > 0; n = fs_read_at(args, total, buf, sizeof(buf))) {
+        uint32_t size = (uint32_t)n;
+        for (uint32_t off = 0; off < size; off += 16) {
+            char part[64];
+            size_t k = 0;
+            for (int i = 28; i >= 0; i -= 4) part[k++] = hex[((total + off) >> i) & 0xF];
+            part[k++] = ' '; part[k++] = ' ';
+            terminal_setcolor(off_color);
+            terminal_write(part, k);
 
-        // Hex bytes
-        terminal_setcolor(hex_color);
-        for (int i = 0; i < 16; i++) {
-            if (off + i < size) {
-                print_hex_byte((uint8_t)buf[off + i]);
-            } else {
-                terminal_writestring("  ");
+            k = 0;
+            for (int i = 0; i < 16; i++) {
+                if (off + i < size) {
+                    uint8_t b = (uint8_t)buf[off + i];
+                    part[k++] = hex[b >> 4]; part[k++] = hex[b & 0x0F];
+                } else {
+                    part[k++] = ' '; part[k++] = ' ';
+                }
+                part[k++] = ' ';
+                if (i == 7) part[k++] = ' ';
             }
-            terminal_putchar(' ');
-            if (i == 7) terminal_putchar(' ');
-        }
+            part[k++] = ' ';
+            terminal_setcolor(hex_color);
+            terminal_write(part, k);
 
-        terminal_writestring(" ");
-
-        // ASCII
-        terminal_setcolor(asc_color);
-        terminal_putchar('|');
-        for (int i = 0; i < 16; i++) {
-            if (off + i < size) {
+            k = 0;
+            part[k++] = '|';
+            for (int i = 0; i < 16 && off + i < size; i++) {
                 char c = buf[off + i];
-                terminal_putchar((c >= 32 && c < 127) ? c : '.');
+                part[k++] = (c >= 32 && c < 127) ? c : '.';
             }
+            part[k++] = '|';
+            part[k++] = '\n';
+            terminal_setcolor(asc_color);
+            terminal_write(part, k);
         }
-        terminal_putchar('|');
-        terminal_writestring("\n");
+        total += size;
     }
 
     terminal_setcolor(norm_color);
-    print_uint32(size);
+    print_uint32(total);
     terminal_writestring(" bytes\n");
 }
 
@@ -88,9 +84,9 @@ void cmd_wc(const char* args) {
         return;
     }
 
-    static char buf[FS_MAX_FILESIZE];
-    uint32_t size;
-    if (fs_read(args, buf, &size, sizeof(buf)) != 0) {
+    static char buf[4096];
+    int n = fs_read_at(args, 0, buf, sizeof(buf));
+    if (n < 0) {
         terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));
         terminal_writestring("Error: File not found: ");
         terminal_writestring(args);
@@ -99,18 +95,22 @@ void cmd_wc(const char* args) {
         return;
     }
 
-    uint32_t lines = 0, words = 0, chars = size;
+    uint32_t lines = 0, words = 0, chars = 0;
     int in_word = 0;
-
-    for (uint32_t i = 0; i < size; i++) {
-        if (buf[i] == '\n') lines++;
-        if (buf[i] == ' ' || buf[i] == '\n' || buf[i] == '\t' || buf[i] == '\r') {
-            in_word = 0;
-        } else {
-            if (!in_word) { words++; in_word = 1; }
+    char last = '\n';
+    for (; n > 0; n = fs_read_at(args, chars, buf, sizeof(buf))) {
+        for (int i = 0; i < n; i++) {
+            if (buf[i] == '\n') lines++;
+            if (buf[i] == ' ' || buf[i] == '\n' || buf[i] == '\t' || buf[i] == '\r') {
+                in_word = 0;
+            } else {
+                if (!in_word) { words++; in_word = 1; }
+            }
         }
+        last = buf[n - 1];
+        chars += (uint32_t)n;
     }
-    if (size > 0 && buf[size - 1] != '\n') lines++;  // count last line
+    if (last != '\n') lines++;  // count last line
 
     uint8_t val = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
     uint8_t lbl = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
@@ -158,9 +158,9 @@ void cmd_head(const char* args) {
         if (max_lines == 0) max_lines = 10;
     }
 
-    static char buf[FS_MAX_FILESIZE];
-    uint32_t size;
-    if (fs_read(filename, buf, &size, sizeof(buf)) != 0) {
+    static char buf[4096];
+    int n = fs_read_at(filename, 0, buf, sizeof(buf));
+    if (n < 0) {
         terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));
         terminal_writestring("Error: File not found: ");
         terminal_writestring(filename);
@@ -170,9 +170,17 @@ void cmd_head(const char* args) {
     }
 
     int line_count = 0;
-    for (uint32_t j = 0; j < size && line_count < max_lines; j++) {
-        terminal_putchar(buf[j]);
-        if (buf[j] == '\n') line_count++;
+    uint32_t at = 0;
+    char last = '\n';
+    while (n > 0 && line_count < max_lines) {
+        int j = 0;
+        for (; j < n && line_count < max_lines; j++) {
+            last = buf[j];
+            if (last == '\n') line_count++;
+        }
+        terminal_write(buf, (size_t)j);
+        at += (uint32_t)n;
+        if (line_count < max_lines) n = fs_read_at(filename, at, buf, sizeof(buf));
     }
-    if (size > 0 && buf[size - 1] != '\n') terminal_putchar('\n');
+    if (last != '\n') terminal_putchar('\n');
 }

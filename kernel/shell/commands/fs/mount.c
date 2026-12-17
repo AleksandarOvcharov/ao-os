@@ -162,6 +162,7 @@ void cmd_install(void) {
         }
     }
     
+    fs_lock();                  /* no program may touch the disk while it is formatted */
     int result = installer_run();
     
     // Reinitialize filesystem to reload from freshly formatted disk
@@ -170,4 +171,5 @@ void cmd_install(void) {
         fs_init();
         terminal_writestring("Filesystem reloaded.\n");
     }
+    fs_unlock();
 }

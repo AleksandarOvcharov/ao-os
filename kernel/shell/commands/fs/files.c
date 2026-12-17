@@ -47,11 +47,14 @@ void cmd_cat(const char* args) {
         return;
     }
     
-    static char buffer[FS_MAX_FILESIZE];   /* too big for the 16 KiB stack */
-    uint32_t size;
-    
-    if (fs_read(args, buffer, &size, sizeof(buffer)) == 0) {
-        terminal_write(buffer, size);
+    static char chunk[4096];               /* a file of any size, a piece at a time */
+    int n = fs_read_at(args, 0, chunk, sizeof(chunk));
+    if (n >= 0) {
+        uint32_t offset = 0;
+        for (; n > 0; n = fs_read_at(args, offset, chunk, sizeof(chunk))) {
+            terminal_write(chunk, (size_t)n);
+            offset += (uint32_t)n;
+        }
         terminal_writestring("\n");
     } else {
         uint8_t error_color = vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);

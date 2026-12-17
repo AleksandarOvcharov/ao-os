@@ -13,6 +13,46 @@ static int split_two_args(const char* args, char* a, int alen, char* b, int blen
     return (a[0] && b[0]) ? 0 : -1;
 }
 
+static char buf[FS_MAX_FILESIZE];
+
+/* Copies src to dest. A file that fits in memory is read whole and written in
+ * one step, so a failure leaves an old dest alone; it stays in buf, *size long,
+ * and 1 is returned. A bigger one goes piece by piece and needs a dest that
+ * does not exist yet (0). On failure -1, with *why saying what went wrong. */
+static int copy_file(const char* src, const char* dest, const char** why, const char** subject, uint32_t* size_out) {
+    *subject = dest;
+    uint32_t size = 0;
+    if (fs_read(src, buf, &size, sizeof(buf)) == 0) {
+        *size_out = size;
+        if (fs_create(dest, buf, size) == 0) return 1;
+        *why = "Error: Could not create: ";
+        return -1;
+    }
+    if (size <= sizeof(buf) || fs_read_at(src, 0, buf, 0) != 0) {   /* no such file */
+        *subject = src;
+        *why = "Error: Source not found: ";
+        return -1;
+    }
+    if (fs_read_at(dest, 0, buf, 0) == 0) {
+        *why = "Error: A file this big can only go to a new name: ";
+        return -1;
+    }
+    if (fs_create(dest, "", 0) != 0) {
+        *why = "Error: Could not create: ";
+        return -1;
+    }
+    for (uint32_t at = 0; at < size;) {
+        int n = fs_read_at(src, at, buf, sizeof(buf));
+        if (n <= 0 || fs_write_at(dest, at, buf, (uint32_t)n) != 0) {
+            fs_delete(dest);
+            *why = "Error: Copy failed (disk full?): ";
+            return -1;
+        }
+        at += (uint32_t)n;
+    }
+    return 0;
+}
+
 void cmd_cp(const char* args) {
     if (!args || !*args) {
         terminal_writestring("Usage: cp <src> <dest>\n");
@@ -25,20 +65,14 @@ void cmd_cp(const char* args) {
         return;
     }
 
-    static char buf[FS_MAX_FILESIZE];
-    uint32_t size;
-    if (fs_read(src, buf, &size, sizeof(buf)) != 0) {
+    const char* why;
+    const char* subject;
+    uint32_t size = 0;
+    int small = copy_file(src, dest, &why, &subject, &size);
+    if (small < 0) {
         terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));
-        terminal_writestring("Error: Source not found: ");
-        terminal_writestring(src);
-        terminal_writestring("\n");
-        terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
-        return;
-    }
-    if (fs_create(dest, buf, size) != 0) {
-        terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));
-        terminal_writestring("Error: Could not create: ");
-        terminal_writestring(dest);
+        terminal_writestring(why);
+        terminal_writestring(subject);
         terminal_writestring("\n");
         terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
         return;
@@ -63,28 +97,23 @@ void cmd_mv(const char* args) {
         return;
     }
 
-    static char buf[FS_MAX_FILESIZE];
-    uint32_t size;
-    if (fs_read(src, buf, &size, sizeof(buf)) != 0) {
+    const char* why;
+    const char* subject;
+    uint32_t size = 0;
+    int small = copy_file(src, dest, &why, &subject, &size);
+    if (small < 0) {
         terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));
-        terminal_writestring("Error: Source not found: ");
-        terminal_writestring(src);
-        terminal_writestring("\n");
-        terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
-        return;
-    }
-    if (fs_create(dest, buf, size) != 0) {
-        terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));
-        terminal_writestring("Error: Could not create: ");
-        terminal_writestring(dest);
+        terminal_writestring(why);
+        terminal_writestring(subject);
         terminal_writestring("\n");
         terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
         return;
     }
     fs_delete(src);
     /* dest may have been another spelling of src ("A.TXT" for "a.txt"), and
-     * then it just went away with it: write it again. */
-    if (fs_read(dest, buf, &size, sizeof(buf)) != 0 && fs_create(dest, buf, size) != 0) {
+     * then it just went away with it: write it again. A bigger file never gets
+     * here with an existing dest, so that cannot happen to it. */
+    if (small == 1 && fs_read_at(dest, 0, buf, 0) != 0 && fs_create(dest, buf, size) != 0) {
         terminal_writestring("Error: Could not write the destination\n");
         return;
     }

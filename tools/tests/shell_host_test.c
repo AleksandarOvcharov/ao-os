@@ -20,6 +20,9 @@ int shell_is_builtin(const char* name) { (void)name; return 0; }
 
 int fs_create(const char* n, const char* d, uint32_t s) { return fat_create(n, d, s); }
 int fs_read(const char* n, char* b, uint32_t* s, uint32_t m) { return fat_read(n, b, s, m); }
+int fs_read_at(const char* n, uint32_t o, char* b, uint32_t l) { return fat_read_at(n, o, b, l); }
+int fs_write_at(const char* n, uint32_t o, const char* d, uint32_t l) { return fat_write_at(n, o, d, l); }
+void terminal_write(const char* s, size_t n) { while (n--) terminal_putchar(*s++); }
 int fs_delete(const char* n) { return fat_delete(n); }
 int fs_mkdir(const char* n) { return fat_mkdir(n); }
 int fs_chdir(const char* n) { return fat_chdir(n); }
@@ -52,6 +55,27 @@ int main(int argc, char** argv) {
     CHECK(fat_read("a.txt", out, &got, sizeof(out)) != 0);
     cmd_mv("missing.txt c.txt");
     CHECK(fat_read("c.txt", out, &got, sizeof(out)) != 0);
+
+    /* A file bigger than the shell's buffer: copy and move in pieces. */
+    {
+        uint32_t big = FS_MAX_FILESIZE * 2 + 777;
+        char* data = malloc(big), * back = malloc(big);
+        CHECK(data && back);
+        for (uint32_t i = 0; i < big; i++) data[i] = (char)(i * 31 + (i >> 9));
+        CHECK(fat_create("big.dat", data, big) == 0);
+        cmd_cp("big.dat copy.dat");
+        got = 0; CHECK(fat_read("copy.dat", back, &got, big) == 0 && got == big && memcmp(back, data, big) == 0);
+        cmd_cp("big.dat copy.dat");                         /* refused: it exists, and it stays whole */
+        got = 0; CHECK(fat_read("copy.dat", back, &got, big) == 0 && got == big);
+        cmd_mv("big.dat BIG.DAT");                          /* the same file: untouched */
+        got = 0; CHECK(fat_read("big.dat", back, &got, big) == 0 && got == big && memcmp(back, data, big) == 0);
+        cmd_mv("copy.dat moved.dat");
+        got = 0; CHECK(fat_read("moved.dat", back, &got, big) == 0 && got == big && memcmp(back, data, big) == 0);
+        CHECK(fat_read("copy.dat", back, &got, big) != 0);
+        clear_screen(); cmd_cp("none.dat x.dat"); CHECK(has("Source not found: none.dat"));
+        CHECK(fat_delete("big.dat") == 0 && fat_delete("moved.dat") == 0);
+        free(data); free(back);
+    }
 
     /* tree: shows the subdirectory once and leaves the current directory alone. */
     CHECK(fat_mkdir("sub") == 0); CHECK(fat_chdir("sub") == 0);
