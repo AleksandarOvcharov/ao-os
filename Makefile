@@ -23,6 +23,8 @@ DRIVERS_DIR    = $(KERNEL_DIR)/drivers
 ISO_FILE = ao-os.iso
 # Room for the kernel in the boot area (include/bootlayout.h)
 KERNEL_MAX_SECS := $(shell awk '/define BOOT_KERNEL_MAX_SECTORS/ {print $$3}' include/bootlayout.h)
+KERNEL_LBA      := $(shell awk '/define BOOT_KERNEL_LBA/ {print $$3}' include/bootlayout.h)
+STAGE2_SECS     := $(shell awk '/define BOOT_STAGE2_SECTORS/ {print $$3}' include/bootlayout.h)
 
 BOOT_OBJ = $(BUILD_DIR)/boot.o $(BUILD_DIR)/interrupt.o $(BUILD_DIR)/gdt_asm.o
 
@@ -49,15 +51,15 @@ $(BUILD_DIR):
 
 # ── Bootloader ─────────────────────────────────────────────────────────────
 
-$(STAGE1_BIN): $(BOOTLOADER_DIR)/stage1.asm | $(BUILD_DIR)
-	$(AS) $(ASFLAGS_BIN) -I$(BOOTLOADER_DIR)/ $< -o $@
+$(STAGE1_BIN): $(BOOTLOADER_DIR)/stage1.asm include/bootlayout.h | $(BUILD_DIR)
+	$(AS) $(ASFLAGS_BIN) -I$(BOOTLOADER_DIR)/ -DSTAGE2_SECS=$(STAGE2_SECS) $< -o $@
 
 $(STAGE2_BIN): $(BOOTLOADER_DIR)/stage2.asm $(wildcard $(BOOTLOADER_DIR)/stage2/*.asm) $(KERNEL_BIN) include/bootlayout.h | $(BUILD_DIR)
 	@secs=$$(( ($$(wc -c < $(KERNEL_BIN)) + 511) / 512 )); \
 	 if [ $$secs -gt $(KERNEL_MAX_SECS) ]; then \
 	     echo "error: the kernel is $$secs sectors, the boot area holds $(KERNEL_MAX_SECS)"; exit 1; fi; \
 	 echo "nasm stage2 (KERNEL_SECS=$$secs)"; \
-	 $(AS) $(ASFLAGS_BIN) -I$(BOOTLOADER_DIR)/ -DKERNEL_SECS=$$secs $< -o $@
+	 $(AS) $(ASFLAGS_BIN) -I$(BOOTLOADER_DIR)/ -DKERNEL_SECS=$$secs -DKERNEL_LBA=$(KERNEL_LBA) -DSTAGE2_SECS=$(STAGE2_SECS) $< -o $@
 
 # ── Kernel ELF objects ─────────────────────────────────────────────────────
 
@@ -85,8 +87,8 @@ $(KERNEL_BIN): $(KERNEL_ELF)
 # ── Assemble disk image ────────────────────────────────────────────────────
 # Layout:
 #   sector 0        : stage1 (MBR)
-#   sectors 1-4     : stage2
-#   sectors 5+      : kernel flat binary
+#   sectors 1-6     : stage2
+#   sectors 7+      : kernel flat binary
 
 $(DISK_IMG): $(STAGE1_BIN) $(STAGE2_BIN) $(KERNEL_BIN) | $(BUILD_DIR)
 	@KSECS=$$(( ($$(wc -c < $(KERNEL_BIN)) + 511) / 512 )); \
@@ -94,7 +96,7 @@ $(DISK_IMG): $(STAGE1_BIN) $(STAGE2_BIN) $(KERNEL_BIN) | $(BUILD_DIR)
 	dd if=/dev/zero of=$@ bs=512 count=131072 2>/dev/null
 	dd if=$(STAGE1_BIN) of=$@ bs=512 seek=0 conv=notrunc 2>/dev/null
 	dd if=$(STAGE2_BIN) of=$@ bs=512 seek=1 conv=notrunc 2>/dev/null
-	dd if=$(KERNEL_BIN) of=$@ bs=512 seek=5 conv=notrunc 2>/dev/null
+	dd if=$(KERNEL_BIN) of=$@ bs=512 seek=$(KERNEL_LBA) conv=notrunc 2>/dev/null
 
 # ── Copy disk image to .iso (raw bootable image, .iso extension) ────────────
 $(ISO_FILE): $(DISK_IMG)

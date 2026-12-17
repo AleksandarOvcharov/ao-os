@@ -1,5 +1,5 @@
 ; AO OS Stage 1 Bootloader - MBR (512 bytes)
-; Loads stage2 from sectors 2-5 to 0x7E00 and jumps there.
+; Loads stage2 from sectors 2-7 to 0x7E00 and jumps there.
 ; BIOS loads this at 0x7C00.
 
 [BITS 16]
@@ -28,9 +28,9 @@ boot_code:
     mov si, msg_loading
     call print_str
 
-    ; Load stage2: sectors 2..5 (4 sectors) to 0x0000:0x7E00
+    ; Load stage2: sectors 2..7 (STAGE2_SECS sectors) to 0x0000:0x7E00
     mov ah, 0x02        ; BIOS read sectors
-    mov al, 4           ; number of sectors to read
+    mov al, STAGE2_SECS ; number of sectors to read
     mov ch, 0           ; cylinder 0
     mov cl, 2           ; starting sector 2 (1-based)
     mov dh, 0           ; head 0

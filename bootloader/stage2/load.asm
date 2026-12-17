@@ -20,7 +20,7 @@ load_kernel:
     mov  si, msg_loading
     call vga_puts
 
-    mov  dword [lba_cur],   5
+    mov  dword [lba_cur],   KERNEL_LBA
     mov  dword [dest],      0x100000
     mov  word  [remaining], KERNEL_SECS
 
@@ -70,6 +70,8 @@ load_kernel:
     movzx eax, byte [boot_flag]
     a32   mov [fs:0x7000], al
 
+    call vbe_setup               ; graphics mode if the BIOS has one
+
     ; ── Enter 32-bit protected mode first ───────────────────────────
     cli
     lgdt [gdt_ptr]
@@ -96,7 +98,7 @@ boot_drive:  db 0
 boot_flag:   db 0
 sel:         db 0
 conf_sel:    db 1
-lba_cur:     dd 5
+lba_cur:     dd KERNEL_LBA
 dest:        dd 0x100000
 remaining:   dw KERNEL_SECS
 batch:       dw 0
@@ -111,6 +113,9 @@ dap_lba:     dq 0
 ; The Makefile passes the size of the kernel it is about to put on the disk.
 %ifndef KERNEL_SECS
 %error "KERNEL_SECS is not defined"
+%endif
+%ifndef KERNEL_LBA
+%error "KERNEL_LBA is not defined"
 %endif
 
 str_hdr:      db "AO OS  Bootloader", 0

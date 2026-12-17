@@ -19,6 +19,12 @@
 
 %define VGA_SEG  0xB800
 
+; What the kernel is told about the screen (include/bootinfo.h reads it):
+;   0x7010 dd framebuffer address, +4 dw bytes per line, +6 dw width,
+;   +8 dw height, +10 db bits per pixel, +11 db 1 = graphics mode, 0 = text
+;   0x70000: the BIOS 8x16 font (4 KB), valid when the byte at +11 is 1
+%define BOOT_VIDEO 0x7010
+
 ; ── Macro: compute VGA offset DI = (row*80 + col)*2 ─────────────────
 ; row in BH, col in BL. Uses AX as scratch, trashes nothing else.
 %macro VGA_OFFSET 0
@@ -180,4 +186,5 @@ stage2_main:
 %include "stage2/video.asm"
 %include "stage2/menu.asm"
 %include "stage2/load.asm"
+%include "stage2/vbe.asm"
 %include "stage2/modes.asm"

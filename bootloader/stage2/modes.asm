@@ -44,7 +44,7 @@ pmode32:
     ; Zero out 4 pages (16 KB) for page tables
     mov  edi, 0x1000
     xor  eax, eax
-    mov  ecx, 4096               ; 16384 bytes / 4
+    mov  ecx, 5120               ; 5 pages (20 KB) / 4: the last is for the framebuffer
     rep  stosd
 
     ; PML4[0] → PDPT @ 0x2000 (present + writable)
@@ -78,6 +78,35 @@ pmode32:
     add  edi, 8
     dec  ecx
     jnz  .fill_pd1
+
+    ; The framebuffer of a graphics mode usually sits above 2 GiB: map the
+    ; 1 GiB around it with 2 MB pages that are not cached (or write-combining). PD2 @ 0x5000.
+    cmp  byte [BOOT_VIDEO + 11], 0
+    je   .no_fb
+    mov  eax, 1
+    cpuid
+    mov  esi, 0x9B               ; present, writable, 2 MB, write-through, uncached
+    test edx, 1 << 16            ; PAT: the kernel turns entry 4 into write-combining,
+    jz   .pat_done               ; which is what bit 12 of a 2 MB entry selects
+    mov  esi, 0x1083
+.pat_done:
+    mov  eax, [BOOT_VIDEO]
+    cmp  eax, 0x80000000
+    jb   .no_fb
+    and  eax, 0xC0000000
+    mov  ebx, eax
+    shr  ebx, 30                 ; PDPT index: 2 or 3
+    mov  dword [0x2000 + ebx*8], 0x5003
+    or   eax, esi
+    mov  edi, 0x5000
+    mov  ecx, 512
+.fill_fb:
+    mov  [edi], eax
+    add  eax, 0x00200000
+    add  edi, 8
+    dec  ecx
+    jnz  .fill_fb
+.no_fb:
 
     ; ── Enable PAE (CR4 bit 5) ──────────────────────────────────────
     mov  eax, cr4
@@ -119,4 +148,4 @@ lmode64:
     ; Jump to kernel at 1 MB
     jmp  0x100000
 
-times 2048 - ($ - $$) db 0
+times STAGE2_SECS * 512 - ($ - $$) db 0

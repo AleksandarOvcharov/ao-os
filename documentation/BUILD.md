@@ -84,8 +84,8 @@ This will:
 | Sector(s) | Contents |
 |-----------|----------|
 | 0 | Stage 1 bootloader (MBR, 512 bytes) |
-| 1-4 | Stage 2 bootloader (2 KB) |
-| 5+ | Kernel flat binary followed by zero-filled image space |
+| 1-6 | Stage 2 bootloader (3 KB) |
+| 7+ | Kernel flat binary followed by zero-filled image space |
 
 After installation, sectors 0-2047 form the FAT reserved area. Stage 1 keeps the
 standard BPB/EBPB window free, while stage 2 and the raw kernel remain in their
