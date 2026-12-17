@@ -1,5 +1,6 @@
 /* Creating a process and releasing what it owns. */
 #include "process_internal.h"
+#include "entropy.h"
 
 static uint64_t next_pid = 1;
 
@@ -38,26 +39,33 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     /* Find unused slot */
     process_t* p = 0;
     int slot = -1;
+    /* Claim the slot in the same step as finding it: the shell and a program
+     * can both be creating a process, and the scheduler may switch between. */
+    uint64_t fl = arch_irq_save();
     for (int i = 1; i < MAX_PROCESSES; i++) {
         if (processes[i].state == PROC_UNUSED) {
             p = &processes[i];
             slot = i;
+            p->state = PROC_LOADING;
+            p->pid = next_pid++;
+            p->parent_pid = current_process->pid;
             break;
         }
     }
+    arch_irq_restore(fl);
     if (!p) {
         klog_error("No free process slots");
         return 0;
     }
 
-    p->pid = next_pid++;
-    p->parent_pid = current_process->pid;
     strncpy(p->name, name, 31);
     p->name[31] = '\0';
     p->is_user = is_user;
     p->cr3 = is_user ? vmm_create_address_space() : vmm_get_cr3();
     if (!p->cr3) {
         klog_error("Failed to create process address space");
+        p->state = PROC_UNUSED;
+        p->pid = 0;
         return 0;
     }
     p->exit_code = 0;

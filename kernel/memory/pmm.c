@@ -1,6 +1,7 @@
 #include "pmm.h"
 #include "string.h"
 #include "klog.h"
+#include "entropy.h"
 
 /* Bitmap-based physical page frame allocator.
  * 1 bit per 4KB page. Bit=1 means used, bit=0 means free. */
@@ -128,23 +129,29 @@ void pmm_mark_region_used(uint64_t base, uint64_t length) {
 uint64_t pmm_alloc_page(void) {
     /* Search bitmap for a free page, starting above 1 MB */
     uint64_t start = 0x100000 / PAGE_SIZE;  /* Skip low memory */
+    /* Test and set in one step: two processes must not get the same page. */
+    uint64_t flags = arch_irq_save();
     for (uint64_t i = start; i < MAX_PAGES; i++) {
         if (!bitmap_test(i)) {
             bitmap_set(i);
             free_pages--;
+            arch_irq_restore(flags);
             return i * PAGE_SIZE;
         }
     }
+    arch_irq_restore(flags);
     return 0; /* Out of memory */
 }
 
 void pmm_free_page(uint64_t addr) {
     uint64_t page = addr / PAGE_SIZE;
     if (page >= MAX_PAGES) return;
+    uint64_t flags = arch_irq_save();
     if (bitmap_test(page)) {
         bitmap_clear(page);
         free_pages++;
     }
+    arch_irq_restore(flags);
 }
 
 uint64_t pmm_get_total_pages(void) {
