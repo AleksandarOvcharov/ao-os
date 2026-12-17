@@ -56,6 +56,8 @@ int ata_write_sector(uint32_t lba, uint8_t* buffer) {
     fflush(disk); return 0;
 }
 
+uint64_t arch_irq_save(void) { return 0; }
+void arch_irq_restore(uint64_t flags) { (void)flags; }
 void klog(log_level_t level, const char* message) { (void)level; (void)message; }
 void klog_info(const char* message) { (void)message; }
 void klog_warn(const char* message) { (void)message; }

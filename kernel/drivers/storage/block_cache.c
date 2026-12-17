@@ -1,6 +1,7 @@
 #include "block_cache.h"
 #include "ata.h"
 #include "string.h"
+#include "entropy.h"
 
 #define BLOCK_CACHE_SIZE 32
 #define SECTOR_SIZE 512
@@ -40,7 +41,28 @@ static int choose_victim(void) {
     return victim;
 }
 
+/* The cache is shared by every process, and a disk read lets the scheduler
+ * in before the entry is labelled: with interrupts on, another process could
+ * find the entry under its old number and read the wrong sector. Each call
+ * below therefore runs with interrupts off. */
+static int read_locked(uint32_t lba, uint8_t* buffer);
+static int write_locked(uint32_t lba, const uint8_t* buffer);
+
 int block_cache_read_sector(uint32_t lba, uint8_t* buffer) {
+    uint64_t flags = arch_irq_save();
+    int result = read_locked(lba, buffer);
+    arch_irq_restore(flags);
+    return result;
+}
+
+int block_cache_write_sector(uint32_t lba, const uint8_t* buffer) {
+    uint64_t flags = arch_irq_save();
+    int result = write_locked(lba, buffer);
+    arch_irq_restore(flags);
+    return result;
+}
+
+static int read_locked(uint32_t lba, uint8_t* buffer) {
     if (!buffer) return -1;
     int idx = find_entry(lba);
     if (idx >= 0) {
@@ -58,7 +80,7 @@ int block_cache_read_sector(uint32_t lba, uint8_t* buffer) {
     return 0;
 }
 
-int block_cache_write_sector(uint32_t lba, const uint8_t* buffer) {
+static int write_locked(uint32_t lba, const uint8_t* buffer) {
     if (!buffer) return -1;
     if (ata_write_sector(lba, (uint8_t*)buffer) != 0) return -1;
 
