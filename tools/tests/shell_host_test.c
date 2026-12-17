@@ -1,0 +1,70 @@
+/* The file commands of the shell (mv, tree) on a real FAT image: the commands
+ * call the fs_* interface, which here goes straight to the FAT driver. */
+#define main fat_test_main
+#include "fat_host_test.c"
+#undef main
+
+#include "../../kernel/shell/commands/fs/copy.c"
+#include "../../kernel/shell/commands/fs/dirs.c"
+
+/* The terminal: collect what is written. */
+static char screen[8192];
+static size_t screen_len;
+void terminal_putchar(char c) { if (screen_len < sizeof(screen) - 1) screen[screen_len++] = c; screen[screen_len] = 0; }
+void terminal_writestring(const char* s) { while (*s) terminal_putchar(*s++); }
+void terminal_setcolor(uint8_t color) { (void)color; }
+uint8_t vga_entry_color(enum vga_color fg, enum vga_color bg) { return (uint8_t)(fg | bg << 4); }
+int fs_rmdir(const char* n) { return fat_rmdir(n); }
+void print_uint32(uint32_t v) { char t[16]; snprintf(t, sizeof(t), "%u", v); terminal_writestring(t); }
+int shell_is_builtin(const char* name) { (void)name; return 0; }
+
+int fs_create(const char* n, const char* d, uint32_t s) { return fat_create(n, d, s); }
+int fs_read(const char* n, char* b, uint32_t* s, uint32_t m) { return fat_read(n, b, s, m); }
+int fs_delete(const char* n) { return fat_delete(n); }
+int fs_mkdir(const char* n) { return fat_mkdir(n); }
+int fs_chdir(const char* n) { return fat_chdir(n); }
+const char* fs_getcwd(void) { return fat_getcwd(); }
+int fs_list(fs_file_info_t** f, int* c) { void* e; int r = fat_list(&e, c); *f = e; return r; }
+
+static const char* find(const char* from, const char* text) {
+    size_t n = strlen(text);
+    for (; *from; from++) if (strncmp(from, text, n) == 0) return from;
+    return 0;
+}
+static int has(const char* text) { return find(screen, text) != 0; }
+static void clear_screen(void) { screen_len = 0; screen[0] = 0; }
+
+int main(int argc, char** argv) {
+    if (argc != 2) { fprintf(stderr, "usage: %s IMAGE\n", argv[0]); return 2; }
+    disk = fopen(argv[1], "r+b"); CHECK(disk);
+    CHECK(host_seek(disk, 0, SEEK_END) == 0); disk_sectors = (uint64_t)host_tell(disk) / 512;
+    block_cache_init(); fat_init(); CHECK(fat_available());
+    char out[16]; uint32_t got;
+
+    /* mv: the same file under another spelling must survive. */
+    CHECK(fat_create("a.txt", "DATA", 4) == 0);
+    cmd_mv("a.txt A.TXT");
+    CHECK(fat_read("A.TXT", out, &got, sizeof(out)) == 0 && got == 4 && memcmp(out, "DATA", 4) == 0);
+    cmd_mv("A.TXT A.TXT");
+    CHECK(fat_read("a.txt", out, &got, sizeof(out)) == 0 && got == 4);
+    cmd_mv("a.txt b.txt");                              /* an ordinary move */
+    CHECK(fat_read("b.txt", out, &got, sizeof(out)) == 0 && got == 4);
+    CHECK(fat_read("a.txt", out, &got, sizeof(out)) != 0);
+    cmd_mv("missing.txt c.txt");
+    CHECK(fat_read("c.txt", out, &got, sizeof(out)) != 0);
+
+    /* tree: shows the subdirectory once and leaves the current directory alone. */
+    CHECK(fat_mkdir("sub") == 0); CHECK(fat_chdir("sub") == 0);
+    CHECK(fat_create("in.txt", "x", 1) == 0); CHECK(fat_chdir("..") == 0);
+    CHECK(fat_create("z.txt", "z", 1) == 0);
+    clear_screen();
+    cmd_tree();
+    CHECK(strcmp(fat_getcwd(), "/") == 0);
+    CHECK(has("IN.TXT") && has("Z.TXT") && has("[SUB]"));
+    CHECK(!has("[.]") && !has("[..]"));                 /* no dot entries */
+    CHECK(find(find(screen, "[SUB]") + 1, "[SUB]") == 0);
+
+    printf("PASS shell files\n");
+    fclose(disk);
+    return 0;
+}
