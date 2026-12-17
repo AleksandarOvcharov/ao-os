@@ -1,14 +1,14 @@
-/* Framebuffer text: draws the terminal's cells with the BIOS 8x16 font that the bootloader saved */
+/* The terminal on the framebuffer: a grid of 8x16 cells with a status bar under it */
 #include "vga.h"
-#include "bootinfo.h"
+#include "gfx.h"
+#include "timer.h"
+#include "pmm.h"
 #include "string.h"
 #include "display_internal.h"
 
 int fb_active;
 
-static volatile uint8_t* fb;
-static uint32_t pitch, x0, y0;
-static uint8_t font[256 * 16];
+static uint32_t x0, y0, bar_y;
 static uint16_t shown[TERM_MAX_HEIGHT][TERM_MAX_WIDTH];   /* what is on the screen now */
 
 /* The 16 text-mode colors as 0x00RRGGBB */
@@ -17,55 +17,63 @@ static const uint32_t palette[16] = {
     0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF,
 };
 
-/* The bootloader marked the framebuffer's pages as PAT entry 4 (when the CPU has a PAT).
- * Make that entry write-combining: drawing a glyph then costs a burst, not 128 uncached stores. */
-static void write_combine(void) {
-    uint32_t eax = 1, ebx, ecx, edx;
-    asm volatile("cpuid" : "+a"(eax), "=b"(ebx), "=c"(ecx), "=d"(edx));
-    if (!(edx & (1u << 16))) return;
-
-    uint32_t lo, hi;
-    asm volatile("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0x277));
-    hi = (hi & ~0xFFu) | 0x01;                       /* entry 4 = write-combining */
-    asm volatile("wbinvd; wrmsr" :: "a"(lo), "d"(hi), "c"(0x277) : "memory");
-    asm volatile("mov %%cr3, %%rax; mov %%rax, %%cr3" ::: "rax", "memory");
-}
+#define BAR_FG 0xFFFFFF
+#define BAR_BG 0x1F3A5F
 
 int fb_init(void) {
-    const volatile boot_video_t* v = BOOT_VIDEO;
-    if (!v->graphics || v->bpp != 32) return 0;
+    if (!gfx_init()) return 0;
 
-    memcpy(font, BOOT_FONT, sizeof font);
-    if (v->fb_addr >= 0x80000000u) write_combine();
-    fb = (volatile uint8_t*)(uintptr_t)v->fb_addr;
-    pitch = v->pitch;
-    term_cols = v->width / 8;
-    term_rows = v->height / 16;
-    if (term_cols > TERM_MAX_WIDTH) term_cols = TERM_MAX_WIDTH;
-    if (term_rows > TERM_MAX_HEIGHT) term_rows = TERM_MAX_HEIGHT;
-    x0 = (v->width - term_cols * 8) / 2;
-    y0 = (v->height - term_rows * 16) / 2;
+    int cols = gfx_width() / 8;
+    int rows = gfx_height() / 16;                 /* the last row is the status bar */
+    x0 = (gfx_width() - cols * 8) / 2;
+    y0 = (gfx_height() - rows * 16) / 2;
+    term_cols = cols > TERM_MAX_WIDTH ? TERM_MAX_WIDTH : cols;
+    term_rows = rows - 1 > TERM_MAX_HEIGHT ? TERM_MAX_HEIGHT : rows - 1;
+    bar_y = y0 + term_rows * 16;
+    gfx_fill_rect(0, bar_y, gfx_width(), 16, BAR_BG);
 
-    for (uint32_t y = 0; y < v->height; y++) {
-        volatile uint32_t* line = (volatile uint32_t*)(fb + y * pitch);
-        for (uint32_t x = 0; x < v->width; x++) line[x] = 0;
-    }
     memset(shown, 0, sizeof shown);
     fb_active = 1;
+    terminal_status_update();
     return 1;
 }
 
 void fb_cell(int row, int col, uint16_t entry) {
     if (shown[row][col] == entry) return;
     shown[row][col] = entry;
+    gfx_draw_char(x0 + col * 8, y0 + row * 16, entry & 0xFF, palette[(entry >> 8) & 15], palette[(entry >> 12) & 15]);
+}
 
-    const uint8_t* glyph = font + (entry & 0xFF) * 16;
-    uint32_t fg = palette[(entry >> 8) & 15];
-    uint32_t bg = palette[(entry >> 12) & 15];
-    volatile uint8_t* line = fb + (y0 + row * 16) * pitch + (x0 + col * 8) * 4;
+static char* put_number(char* p, uint32_t n, int digits) {   /* digits 0: as many as needed */
+    char tmp[10];
+    int len = 0;
+    do { tmp[len++] = '0' + n % 10; n /= 10; } while (n || len < digits);
+    while (len) *p++ = tmp[--len];
+    return p;
+}
 
-    for (int y = 0; y < 16; y++, line += pitch) {
-        volatile uint32_t* p = (volatile uint32_t*)line;
-        for (int x = 0; x < 8; x++) p[x] = (glyph[y] & (0x80 >> x)) ? fg : bg;
-    }
+static char* put_text(char* p, const char* s) {
+    while (*s) *p++ = *s++;
+    return p;
+}
+
+/* Called once a second from the timer interrupt: it only touches the bar's own pixels */
+void terminal_status_update(void) {
+    if (!fb_active) return;
+
+    uint32_t secs = timer_get_ticks() / TIMER_HZ;
+    char line[TERM_MAX_WIDTH + 1], *p = line;
+    p = put_text(p, " AO OS  |  up ");
+    p = put_number(p, secs / 3600, 2); *p++ = ':';
+    p = put_number(p, secs / 60 % 60, 2); *p++ = ':';
+    p = put_number(p, secs % 60, 2);
+    p = put_text(p, "  |  RAM free ");
+    p = put_number(p, (uint32_t)(pmm_get_free_pages() * 4096 >> 20), 0);
+    p = put_text(p, " of ");
+    p = put_number(p, (uint32_t)(pmm_get_total_memory() >> 20), 0);
+    p = put_text(p, " MB");
+    while (p - line < term_cols) *p++ = ' ';
+    *p = 0;
+    line[term_cols] = 0;
+    gfx_draw_string(x0, bar_y, line, BAR_FG, BAR_BG);
 }

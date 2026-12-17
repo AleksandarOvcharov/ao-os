@@ -24,9 +24,10 @@ enum vga_color {
 };
 
 /* The screen is 80x25 in text mode and as many 8x16 cells as the graphics
- * mode holds (128x48 at 1024x768). The history keeps the widest line. */
-#define TERM_MAX_WIDTH 160
-#define TERM_MAX_HEIGHT 64
+ * mode holds, less a row for the status bar (128x47 at 1024x768, 240x66 at
+ * 1920x1080). The history keeps the widest line. */
+#define TERM_MAX_WIDTH 240
+#define TERM_MAX_HEIGHT 70
 #define TERM_HISTORY 1000
 
 uint8_t vga_entry_color(enum vga_color fg, enum vga_color bg);
@@ -51,6 +52,7 @@ int terminal_cols(void);
 int terminal_rows(void);
 /* Writes one cell of the screen now, bypassing the history (the next redraw covers it). */
 void terminal_put_cell(int row, int col, char c, uint8_t color);
+void terminal_status_update(void);   /* redraws the status bar of a graphics mode */
 void terminal_disable_rendering(void);
 void terminal_enable_rendering(void);
 
