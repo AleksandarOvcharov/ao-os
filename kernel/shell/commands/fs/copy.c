@@ -107,24 +107,12 @@ void cmd_which(const char* args) {
         return;
     }
 
-    // Built-in commands list
-    static const char* builtins[] = {
-        "help","clear","echo","about","kernel","sysinfo","diskinfo",
-        "sconsole","checkfs","install","ls","cat","edit","write","rm",
-        "touch","mkdir","rmdir","cd","pwd","mem","uptime","color",
-        "reboot","shutdown","cp","mv","rename","which","tree",
-        "date","hexdump","wc","head","sleep","history","neofetch","calc",
-        "ps","kill","divan", 0
-    };
-
-    for (int i = 0; builtins[i]; i++) {
-        if (strcmp(builtins[i], args) == 0) {
-            terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK));
-            terminal_writestring(args);
-            terminal_writestring(": shell built-in\n");
-            terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
-            return;
-        }
+    if (shell_is_builtin(args)) {
+        terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK));
+        terminal_writestring(args);
+        terminal_writestring(": shell built-in\n");
+        terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
+        return;
     }
 
     // Search filesystem for a matching .bin or .aob
