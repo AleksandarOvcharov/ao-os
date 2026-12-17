@@ -1,11 +1,13 @@
 #include "timer.h"
 #include "io.h"
 #include "entropy.h"
+#include "vga.h"
 
 static volatile uint32_t system_ticks = 0;
 
 static void timer_handler(void) {
     system_ticks++;
+    if (system_ticks % TIMER_HZ == 0) terminal_status_update();
     entropy_event(ENTROPY_TIMER);
 }
 
