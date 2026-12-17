@@ -13,6 +13,7 @@ int fat_mkdir(const char* name) {
 
 int fat_rmdir(const char* name) {
     fat_dir_entry_t e; int i; if (find_entry(current_cluster, name, &e, &i) || !(e.attr & ATTR_DIRECTORY)) return -1;
+    if (e.name[0] == '.') return -1;   /* "." and ".." are not ours to remove */
     uint32_t c = entry_cluster(&e);
     for (int j = 2; j < MAX_DIR_ENTRIES; j++) { fat_dir_entry_t x; if (dir_read(c, j, &x) != 0 || x.name[0] == 0) break; if ((uint8_t)x.name[0] != 0xE5) return -1; }
     free_chain(c); return remove_entry(current_cluster, i);
