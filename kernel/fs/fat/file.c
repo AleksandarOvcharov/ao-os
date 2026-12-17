@@ -3,7 +3,8 @@
 
 int fat_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size) {
     fat_dir_entry_t e; if (!fat_available() || find_entry(current_cluster, name, &e, 0) || (e.attr & ATTR_DIRECTORY)) return -1;
-    if (e.size > max_size) { *size = e.size; return -1; }
+    *size = e.size;                    /* tells the caller the file exists, even if reading fails */
+    if (e.size > max_size) return -1;
     uint32_t c = entry_cluster(&e), done = 0;
     uint32_t cycle_anchor = c, cycle_power = 1, cycle_length = 0;
     while (done < e.size) {

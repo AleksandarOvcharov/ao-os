@@ -201,13 +201,17 @@ void editor_open(const char* filename) {
     memset(buffer, 0, EDITOR_BUFFER_SIZE);
     memset(status_message, 0, sizeof(status_message));
     
-    uint32_t size;
+    uint32_t size = UINT32_MAX;        /* left alone when there is no such file */
     if (fs_read(filename, buffer, &size, EDITOR_BUFFER_SIZE - 1) == 0) {
         cursor = size;
         const char* msg = "Loaded";
         for (int i = 0; msg[i]; i++) {
             status_message[i] = msg[i];
         }
+    } else if (size != UINT32_MAX) {
+        /* Editing it as an empty file would save over it. */
+        terminal_writestring("Cannot open: file is too large or unreadable\n");
+        return;
     } else {
         const char* msg = "New file";
         for (int i = 0; msg[i]; i++) {
@@ -230,6 +234,7 @@ void editor_open(const char* filename) {
     
     int editing = 1;
     int saved_indicator = 0;
+    int save_failed = 0;               /* Esc was refused once */
     int last_line = current_line;
     int last_col = current_col;
     int last_cursor = cursor;
@@ -252,10 +257,11 @@ void editor_open(const char* filename) {
             continue;
         }
         
+        if (key != KEY_ESC) save_failed = 0;
+
         if (key == KEY_CTRL_S) {
-            fs_create(filename, buffer, cursor);
-            saved_indicator = 1;
-            const char* msg = "Saved";
+            saved_indicator = fs_create(filename, buffer, cursor) == 0;
+            const char* msg = saved_indicator ? "Saved" : "SAVE FAILED";
             memset(status_message, 0, sizeof(status_message));
             for (int i = 0; msg[i]; i++) {
                 status_message[i] = msg[i];
@@ -265,12 +271,20 @@ void editor_open(const char* filename) {
         }
         
         if (key == KEY_ESC) {
-            fs_create(filename, buffer, cursor);
+            int ok = fs_create(filename, buffer, cursor) == 0;
+            if (!ok && !save_failed) {     /* stay, so the text is not lost unnoticed */
+                save_failed = 1;
+                memset(status_message, 0, sizeof(status_message));
+                const char* msg = "SAVE FAILED, Esc again";
+                for (int i = 0; msg[i]; i++) status_message[i] = msg[i];
+                draw_status_bar(filename, 0);
+                continue;
+            }
             
             terminal_writestring("\n\n");
-            uint8_t success_color = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
-            terminal_setcolor(success_color);
-            terminal_writestring("File saved: ");
+            uint8_t color = vga_entry_color(ok ? VGA_COLOR_LIGHT_GREEN : VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);
+            terminal_setcolor(color);
+            terminal_writestring(ok ? "File saved: " : "NOT saved: ");
             terminal_writestring(filename);
             terminal_writestring("\n");
             
