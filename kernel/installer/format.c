@@ -17,25 +17,33 @@ void put_short_ebpb(uint8_t* boot, uint32_t serial, const char* type_name) {
     memcpy(&boot[54], type_name, 8);
 }
 
+static int refuse(const fat_format_t* f, const char* why) {
+    terminal_writestring("ERROR: Disk is too "); terminal_writestring(why);
+    terminal_writestring(" for "); terminal_writestring(f->name);
+    terminal_writestring(*why == 'l' ? " - choose FAT32\n" : "\n");
+    return INSTALLER_UNSUPPORTED;
+}
+
 static int calculate_layout(const fat_format_t* f) {
     uint32_t volume = ata_get_sector_count();
     uint32_t root = ((uint32_t)f->root_entries * 32 + 511) / 512;
-    if (volume <= BOOT_RESERVED_SECTORS + root + 100) return INSTALLER_UNSUPPORTED;
+    if (volume <= BOOT_RESERVED_SECTORS + root + 100) return refuse(f, "small");
 
     uint32_t fat = 1;
     for (int i = 0; i < 16; i++) {
         /* As the FAT grows the volume may stop having room for data: bail out
          * instead of letting the subtraction underflow. */
-        if (BOOT_RESERVED_SECTORS + root + 2 * fat >= volume) return INSTALLER_UNSUPPORTED;
+        if (BOOT_RESERVED_SECTORS + root + 2 * fat >= volume) return refuse(f, "small");
         uint32_t clusters = (volume - BOOT_RESERVED_SECTORS - root - 2 * fat) / f->sectors_per_cluster;
         uint32_t next = (f->fat_bytes(clusters) + 511) / 512;
         if (next == fat) break;
         fat = next;
     }
     uint32_t first_data = BOOT_RESERVED_SECTORS + 2 * fat + root;
-    if (first_data >= volume) return INSTALLER_UNSUPPORTED;
+    if (first_data >= volume) return refuse(f, "small");
     uint32_t clusters = (volume - first_data) / f->sectors_per_cluster;
-    if (clusters < f->min_clusters || clusters > f->max_clusters) return INSTALLER_UNSUPPORTED;
+    if (clusters < f->min_clusters) return refuse(f, "small");
+    if (clusters > f->max_clusters) return refuse(f, "large");
 
     layout.volume_sectors = volume;
     layout.fat_sectors = fat;
@@ -86,10 +94,7 @@ static uint32_t root_area(void) { return BOOT_RESERVED_SECTORS + 2 * layout.fat_
 
 int format_volume(const fat_format_t* f) {
     int result = calculate_layout(f);
-    if (result != INSTALLER_OK) {
-        terminal_writestring("ERROR: Disk is too small for selected FAT type\n");
-        return result;
-    }
+    if (result != INSTALLER_OK) return result;
     format = f;
     terminal_writestring("Writing "); terminal_writestring(f->name); terminal_writestring(" filesystem...\n");
     if ((result = write_boot_sector(f)) != INSTALLER_OK) return result;
