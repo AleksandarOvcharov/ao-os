@@ -82,6 +82,12 @@ void cmd_mv(const char* args) {
         return;
     }
     fs_delete(src);
+    /* dest may have been another spelling of src ("A.TXT" for "a.txt"), and
+     * then it just went away with it: write it again. */
+    if (fs_read(dest, buf, &size, sizeof(buf)) != 0 && fs_create(dest, buf, size) != 0) {
+        terminal_writestring("Error: Could not write the destination\n");
+        return;
+    }
     terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK));
     terminal_writestring(src);
     terminal_writestring(" => ");
