@@ -31,28 +31,28 @@ static void update_line_col(void) {
 static char status_message[40] = "";
 
 static void draw_status_bar(const char* filename, int saved) {
-    uint16_t* vga_memory = (uint16_t*)0xB8000;
+    int row = terminal_rows() - 1, cols = terminal_cols();
     uint8_t status_color = vga_entry_color(VGA_COLOR_BLACK, VGA_COLOR_LIGHT_GREY);
     
-    // Clear status bar line (row 24)
-    for (int i = 0; i < 80; i++) {
-        vga_memory[24 * 80 + i] = ((uint16_t)status_color << 8) | ' ';
+    // Clear the status bar line (the last row)
+    for (int i = 0; i < cols; i++) {
+        terminal_put_cell(row, i, ' ', status_color);
     }
     
     // Write filename
     int pos = 1;
     for (int i = 0; filename[i] && pos < 30; i++) {
-        vga_memory[24 * 80 + pos] = ((uint16_t)status_color << 8) | filename[i];
+        terminal_put_cell(row, pos, filename[i], status_color);
         pos++;
     }
     
     // Write status message if present
     if (status_message[0] != '\0') {
-        vga_memory[24 * 80 + pos++] = ((uint16_t)status_color << 8) | ' ';
-        vga_memory[24 * 80 + pos++] = ((uint16_t)status_color << 8) | '-';
-        vga_memory[24 * 80 + pos++] = ((uint16_t)status_color << 8) | ' ';
+        terminal_put_cell(row, pos++, ' ', status_color);
+        terminal_put_cell(row, pos++, '-', status_color);
+        terminal_put_cell(row, pos++, ' ', status_color);
         for (int i = 0; status_message[i] && pos < 50; i++) {
-            vga_memory[24 * 80 + pos] = ((uint16_t)status_color << 8) | status_message[i];
+            terminal_put_cell(row, pos, status_message[i], status_color);
             pos++;
         }
     }
@@ -190,9 +190,9 @@ static void draw_status_bar(const char* filename, int saved) {
     
     // Write info string at right side of status bar
     int info_len = ptr - info;
-    int start_pos = 80 - info_len;
+    int start_pos = cols - info_len;
     for (int i = 0; i < info_len; i++) {
-        vga_memory[24 * 80 + start_pos + i] = ((uint16_t)status_color << 8) | info[i];
+        terminal_put_cell(row, start_pos + i, info[i], status_color);
     }
 }
 

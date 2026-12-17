@@ -5,9 +5,11 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* Shared terminal state — used by both vga.c and terminal.c */
-extern char term_buffer[TERM_HISTORY][TERM_WIDTH];
-extern uint8_t term_color_buffer[TERM_HISTORY][TERM_WIDTH];
+/* Shared terminal state — used by vga.c, fb.c and terminal.c */
+extern char term_buffer[TERM_HISTORY][TERM_MAX_WIDTH];
+extern uint8_t term_color_buffer[TERM_HISTORY][TERM_MAX_WIDTH];
+extern int term_cols;
+extern int term_rows;
 extern int scroll_offset;
 extern int current_line;
 extern size_t terminal_column;
@@ -16,7 +18,12 @@ extern uint16_t* vga_memory;
 extern int cursor_visible;
 extern int rendering_enabled;
 
-/* VGA hardware functions (vga.c) */
+/* VGA text mode (vga.c) */
 uint16_t vga_entry(unsigned char uc, uint8_t color);
+
+/* Framebuffer of a graphics mode (fb.c) */
+extern int fb_active;
+int fb_init(void);                                   /* 1 if the bootloader set a graphics mode */
+void fb_cell(int row, int col, uint16_t entry);      /* draws a cell if it changed */
 
 #endif

@@ -5,8 +5,10 @@
 #include "entropy.h"
 
 /* Shared terminal state (defined here, declared extern in display_internal.h) */
-char term_buffer[TERM_HISTORY][TERM_WIDTH];
-uint8_t term_color_buffer[TERM_HISTORY][TERM_WIDTH];
+char term_buffer[TERM_HISTORY][TERM_MAX_WIDTH];
+uint8_t term_color_buffer[TERM_HISTORY][TERM_MAX_WIDTH];
+int term_cols = 80;
+int term_rows = 25;
 int scroll_offset = 0;
 int current_line = 0;
 size_t terminal_column;
@@ -28,9 +30,10 @@ void terminal_initialize(void) {
     scroll_offset = 0;
     terminal_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
     vga_memory = (uint16_t*) 0xB8000;
+    fb_init();
 
     for (int i = 0; i < TERM_HISTORY; i++) {
-        for (int j = 0; j < TERM_WIDTH; j++) {
+        for (int j = 0; j < TERM_MAX_WIDTH; j++) {
             term_buffer[i][j] = ' ';
             term_color_buffer[i][j] = terminal_color;
         }
@@ -50,13 +53,11 @@ void terminal_newline(void) {
 
     if (current_line >= TERM_HISTORY) {
         for (int i = 0; i < TERM_HISTORY - 1; i++) {
-            for (int j = 0; j < TERM_WIDTH; j++) {
-                term_buffer[i][j] = term_buffer[i + 1][j];
-                term_color_buffer[i][j] = term_color_buffer[i + 1][j];
-            }
+            memcpy(term_buffer[i], term_buffer[i + 1], TERM_MAX_WIDTH);
+            memcpy(term_color_buffer[i], term_color_buffer[i + 1], TERM_MAX_WIDTH);
         }
         current_line = TERM_HISTORY - 1;
-        for (int j = 0; j < TERM_WIDTH; j++) {
+        for (int j = 0; j < TERM_MAX_WIDTH; j++) {
             term_buffer[current_line][j] = ' ';
             term_color_buffer[current_line][j] = terminal_color;
         }
@@ -74,7 +75,7 @@ void terminal_putchar(char c) {
     }
     if (c == '\t') {
         terminal_column = (terminal_column + 4) & ~(4 - 1);
-        if (terminal_column >= VGA_WIDTH) {
+        if (terminal_column >= (size_t)term_cols) {
             terminal_newline();
         }
         move_cursor();
@@ -84,7 +85,7 @@ void terminal_putchar(char c) {
     term_buffer[current_line][terminal_column] = c;
     term_color_buffer[current_line][terminal_column] = terminal_color;
 
-    if (++terminal_column == VGA_WIDTH) {
+    if (++terminal_column == (size_t)term_cols) {
         terminal_newline();
     } else {
         scroll_offset = 0;
@@ -115,7 +116,7 @@ void terminal_clear(void) {
     scroll_offset = 0;
 
     for (int i = 0; i < TERM_HISTORY; i++) {
-        for (int j = 0; j < TERM_WIDTH; j++) {
+        for (int j = 0; j < TERM_MAX_WIDTH; j++) {
             term_buffer[i][j] = ' ';
             term_color_buffer[i][j] = terminal_color;
         }
@@ -166,11 +167,14 @@ void terminal_set_cursor(int row, int col) {
     if (row >= 0 && row < TERM_HISTORY) {
         current_line = row;
     }
-    if (col >= 0 && col < TERM_WIDTH) {
+    if (col >= 0 && col < term_cols) {
         terminal_column = col;
     }
     terminal_update_cursor();
 }
+
+int terminal_cols(void) { return term_cols; }
+int terminal_rows(void) { return term_rows; }
 
 void terminal_disable_rendering(void) {
     rendering_enabled = 0;
