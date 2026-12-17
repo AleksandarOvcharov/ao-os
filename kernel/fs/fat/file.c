@@ -32,10 +32,10 @@ int fat_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size) 
 
 int fat_create(const char* name, const char* data, uint32_t size) {
     if (!fat_available() || !name || !*name) return -1;
-    fat_dir_entry_t e; int index;
+    fat_dir_entry_t e; int index; uint32_t old = 0;
     if (find_entry(current_cluster, name, &e, &index) == 0) {
         if (e.attr & ATTR_DIRECTORY) return -1;
-        free_chain(entry_cluster(&e));
+        old = entry_cluster(&e);       /* freed only once the new data is in place */
     } else {
         index = -1;
         memset(&e, 0, sizeof(e)); e.attr = 0x20;
@@ -54,7 +54,10 @@ int fat_create(const char* name, const char* data, uint32_t size) {
         prev = c;
     }
     set_entry_cluster(&e, first); e.size = size;
-    if (index >= 0) return dir_write(current_cluster, index, &e);
+    if (index >= 0) {
+        if (dir_write(current_cluster, index, &e) != 0) { free_chain(first); return -1; }
+        free_chain(old); return 0;
+    }
     if (add_entry(current_cluster, name, &e) != 0) { free_chain(first); return -1; }
     return 0;
 }
