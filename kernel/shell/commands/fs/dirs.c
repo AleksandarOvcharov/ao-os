@@ -72,14 +72,10 @@ void cmd_pwd(void) {
     terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
 }
 
-static void tree_print_dir(const char* path, int depth) {
+/* Lists the current directory. */
+static void tree_print_dir(int depth) {
     fs_file_info_t* files;
     int count;
-
-    // Enter directory
-    if (depth > 0) {
-        if (fs_chdir(path) != 0) return;
-    }
 
     if (fs_list(&files, &count) != 0) return;
 
@@ -89,6 +85,7 @@ static void tree_print_dir(const char* path, int depth) {
 
     for (int i = 0; i < count; i++) {
         if (!files[i].used) continue;
+        if (strcmp(files[i].name, ".") == 0 || strcmp(files[i].name, "..") == 0) continue;
 
         // Indent
         for (int d = 0; d < depth; d++) terminal_writestring("  ");
@@ -101,10 +98,11 @@ static void tree_print_dir(const char* path, int depth) {
             terminal_writestring("]\n");
             terminal_setcolor(file_color);
             // Recurse (max depth 4 to avoid infinite loops)
-            if (depth < 4) {
-                tree_print_dir(files[i].name, depth + 1);
-                // Go back up
+            if (depth < 4 && fs_chdir(files[i].name) == 0) {
+                tree_print_dir(depth + 1);
                 fs_chdir("..");
+                /* The list is shared and now holds the subdirectory's. */
+                if (fs_list(&files, &count) != 0) return;
             }
         } else {
             terminal_setcolor(file_color);
@@ -123,6 +121,6 @@ void cmd_tree(void) {
     terminal_setcolor(title_color);
     terminal_writestring(fs_getcwd());
     terminal_writestring("\n");
-    tree_print_dir(".", 0);
+    tree_print_dir(0);
     terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
 }
