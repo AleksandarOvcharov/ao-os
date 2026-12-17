@@ -6,9 +6,11 @@
 /* Bitmap-based physical page frame allocator.
  * 1 bit per 4KB page. Bit=1 means used, bit=0 means free. */
 
-#define MAX_MEMORY      (4ULL * 1024 * 1024 * 1024)  /* Support up to 4 GB */
-#define MAX_PAGES       (MAX_MEMORY / PAGE_SIZE)       /* 1,048,576 pages */
-#define BITMAP_SIZE     (MAX_PAGES / 8)                /* 128 KB bitmap */
+/* Only the first 2 GiB: the bootloader identity-maps nothing above, so a page
+ * from there could not be touched by the kernel. */
+#define MAX_MEMORY      (2ULL * 1024 * 1024 * 1024)
+#define MAX_PAGES       (MAX_MEMORY / PAGE_SIZE)       /* 524,288 pages */
+#define BITMAP_SIZE     (MAX_PAGES / 8)                /* 64 KB bitmap */
 
 /* Bitmap stored in BSS (zeroed at startup = all free) */
 static uint8_t page_bitmap[BITMAP_SIZE];
