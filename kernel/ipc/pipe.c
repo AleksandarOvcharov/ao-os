@@ -56,7 +56,8 @@ int pipe_write(int idx, const void* data, uint32_t len) {
             pipe_unlock(flags);
             return written > 0 ? (int)written : -1;
         }
-        if (pipes[idx].count < PIPE_BUF_SIZE) {  /* else full, busy-wait */
+        int full = pipes[idx].count >= PIPE_BUF_SIZE;
+        if (!full) {
             pipes[idx].buf[pipes[idx].head] = src[written];
             pipes[idx].head = (pipes[idx].head + 1) % PIPE_BUF_SIZE;
             pipes[idx].count++;
@@ -64,6 +65,7 @@ int pipe_write(int idx, const void* data, uint32_t len) {
         }
         pipe_unlock(flags);
         signal_interrupted();
+        if (full) asm volatile("hlt");      /* wait for the reader; a tick wakes us */
     }
     return (int)written;
 }
@@ -80,6 +82,7 @@ int pipe_read(int idx, void* data, uint32_t maxlen) {
         }
         pipe_unlock(flags);
         signal_interrupted();
+        asm volatile("hlt");                /* wait for the writer; a tick wakes us */
         flags = pipe_lock();
     }
 

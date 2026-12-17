@@ -157,6 +157,8 @@ void cmd_install(void) {
             terminal_writestring("n\n");
             terminal_writestring("Installation cancelled.\n");
             return;
+        } else if (key == 0) {
+            asm volatile("hlt");
         }
     }
     

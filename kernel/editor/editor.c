@@ -240,6 +240,7 @@ void editor_open(const char* filename) {
     int last_cursor = cursor;
     while (editing) {
         unsigned char key = keyboard_getchar();
+            asm volatile("hlt");
         
         if (key == 0) {
             continue;

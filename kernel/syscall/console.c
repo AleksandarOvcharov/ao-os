@@ -33,6 +33,7 @@ int read_stdin_byte(process_t* self) {
     while (c == 0) {
         if (process_is_foreground(pid)) c = keyboard_getchar();
         signal_interrupted();           /* a fatal signal ends the wait */
+        if (!c) asm volatile("hlt");    /* the next key or timer tick wakes us */
     }
     return (int)c;
 }
