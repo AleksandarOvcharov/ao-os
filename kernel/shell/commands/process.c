@@ -1,5 +1,6 @@
 /* Process commands. */
 #include "commands_internal.h"
+#include "ksignal.h"
 
 void cmd_waitpid(const char* args) {
     if (!args || !*args) {
@@ -72,6 +73,13 @@ void cmd_kill(const char* args) {
         terminal_writestring("Cannot kill kernel process\n");
         return;
     }
-    process_terminate((uint64_t)pid);
-    terminal_writestring("Process terminated\n");
+    process_t* target = process_get((uint64_t)pid);
+    if (!target || target->state == PROC_TERMINATED) {
+        terminal_writestring("No such process\n");
+        return;
+    }
+    /* The process dies when it next returns to user mode or leaves a wait, not
+     * in the middle of a file or network operation. */
+    signal_post(target, SIGKILL);
+    terminal_writestring("Process killed\n");
 }
