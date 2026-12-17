@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs tools/tests/user/files.c inside AO OS under QEMU and checks that it reports no failures.
 
-Needs: x86_64-elf-gcc, qemu-system-x86_64, build/mkfs-ao (make host-tools) and ao-os.iso (make iso).
+Needs: x86_64-elf-gcc (or AO_CC="gcc <flags>"), qemu-system-x86_64, build/mkfs-ao (make host-tools) and ao-os.iso (make iso).
 Usage: python tools/tests/qemu_files.py
 """
 import os, re, socket, struct, subprocess, sys, time
@@ -15,7 +15,7 @@ KEYS = {' ': 'spc', '.': 'dot', '-': 'minus', '/': 'slash', '\n': 'ret'}
 def build_disk():
     os.makedirs(OUT, exist_ok=True)
     elf = os.path.join(OUT, "files.elf")
-    subprocess.check_call(["x86_64-elf-gcc", "-std=gnu99", "-ffreestanding", "-O2", "-nostdlib", "-mno-red-zone",
+    subprocess.check_call(os.environ.get("AO_CC", "x86_64-elf-gcc").split() + ["-std=gnu99", "-ffreestanding", "-O2", "-nostdlib", "-mno-red-zone",
                            "-mno-sse", "-I" + os.path.join(ROOT, "include"), "-e", "_start", "-s",
                            "-Wl,-z,max-page-size=4096", os.path.join(ROOT, "tools/tests/user/files.c"), "-o", elf])
     img = os.path.join(OUT, "user.img")
