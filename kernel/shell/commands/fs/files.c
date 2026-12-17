@@ -51,9 +51,7 @@ void cmd_cat(const char* args) {
     uint32_t size;
     
     if (fs_read(args, buffer, &size, sizeof(buffer)) == 0) {
-        for (uint32_t i = 0; i < size; i++) {
-            terminal_putchar(buffer[i]);
-        }
+        terminal_write(buffer, size);
         terminal_writestring("\n");
     } else {
         uint8_t error_color = vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);

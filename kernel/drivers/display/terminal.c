@@ -2,6 +2,7 @@
 #include "vga.h"
 #include "string.h"
 #include "display_internal.h"
+#include "entropy.h"
 
 /* Shared terminal state (defined here, declared extern in display_internal.h) */
 char term_buffer[TERM_HISTORY][TERM_WIDTH];
@@ -13,6 +14,13 @@ uint8_t terminal_color;
 uint16_t* vga_memory;
 int cursor_visible = 1;
 int rendering_enabled = 1;
+
+/* While terminal_write() puts a whole string in, the screen is drawn once at
+ * the end. Interrupts are off for that time, so nothing else sees the flag. */
+static int batching;
+
+static void redraw(void) { if (!batching) terminal_render(); }
+static void move_cursor(void) { if (cursor_visible && !batching) terminal_update_cursor(); }
 
 void terminal_initialize(void) {
     current_line = 0;
@@ -55,13 +63,13 @@ void terminal_newline(void) {
     }
 
     scroll_offset = 0;
-    terminal_render();
+    redraw();
 }
 
 void terminal_putchar(char c) {
     if (c == '\n') {
         terminal_newline();
-        if (cursor_visible) terminal_update_cursor();
+        move_cursor();
         return;
     }
     if (c == '\t') {
@@ -69,7 +77,7 @@ void terminal_putchar(char c) {
         if (terminal_column >= VGA_WIDTH) {
             terminal_newline();
         }
-        if (cursor_visible) terminal_update_cursor();
+        move_cursor();
         return;
     }
 
@@ -80,15 +88,21 @@ void terminal_putchar(char c) {
         terminal_newline();
     } else {
         scroll_offset = 0;
-        terminal_render();
+        redraw();
     }
 
-    if (cursor_visible) terminal_update_cursor();
+    move_cursor();
 }
 
 void terminal_write(const char* data, size_t size) {
+    uint64_t flags = arch_irq_save();
+    batching = 1;
     for (size_t i = 0; i < size; i++)
         terminal_putchar(data[i]);
+    batching = 0;
+    terminal_render();
+    if (cursor_visible) terminal_update_cursor();
+    arch_irq_restore(flags);
 }
 
 void terminal_writestring(const char* data) {

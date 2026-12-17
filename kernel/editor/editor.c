@@ -226,9 +226,7 @@ void editor_open(const char* filename) {
     
     update_line_col();
     
-    for (int i = 0; i < cursor; i++) {
-        terminal_putchar(buffer[i]);
-    }
+    terminal_write(buffer, (size_t)cursor);
     
     draw_status_bar(filename, 0);
     
