@@ -45,4 +45,5 @@ jobs:
       - name: Run a program inside AO OS
         env:
           AO_CC: gcc ${{ env.FLAGS }} -fno-pie -no-pie
+          AO_NM: nm
         run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy test-qemu

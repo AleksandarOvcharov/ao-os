@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs tools/tests/user/files.c inside AO OS under QEMU and checks that it reports no failures.
 
-Needs: x86_64-elf-gcc (or AO_CC="gcc <flags>"), qemu-system-x86_64, build/mkfs-ao (make host-tools) and ao-os.iso (make iso).
+Needs: x86_64-elf-gcc and x86_64-elf-nm (or AO_CC="gcc <flags>" and AO_NM=nm), qemu-system-x86_64, build/mkfs-ao (make host-tools) and ao-os.iso (make iso).
 Usage: python tools/tests/qemu_files.py
 """
 import os, re, socket, struct, subprocess, sys, time
@@ -43,6 +43,13 @@ def build_disk():
     open(img, "wb").write(d)
     return img
 
+def kernel_symbols():
+    nm = os.environ.get("AO_NM", "x86_64-elf-nm").split()
+    out = subprocess.check_output(nm + [os.path.join(ROOT, "build", "ao-os.elf")]).decode()
+    return {name: int(addr, 16) for addr, _, name in (l.split() for l in out.splitlines() if len(l.split()) == 3)}
+
+SYMS = {}
+
 class Qemu:
     def __init__(self, img):
         args = ["qemu-system-x86_64", "-drive", "file=%s,format=raw,index=0,media=disk" % os.path.join(ROOT, "ao-os.iso"),
@@ -71,12 +78,16 @@ class Qemu:
         for ch in text:
             self.cmd("sendkey " + KEYS.get(ch, ch), 0.12)
     def screen(self):
-        words = []
-        for line in self.cmd("xp /2000xh 0xb8000", 0.6).splitlines():
+        """The last 30 lines of the terminal. The screen is a framebuffer, so this reads the terminal's own
+        history out of the kernel's memory (addresses from the symbol table; the kernel is identity-mapped)."""
+        cur = int(re.search(r"[0-9a-f]{8,}:\s+0x([0-9a-f]+)", self.cmd("xp /1xw 0x%x" % SYMS["current_line"], 0.3)).group(1), 16)
+        first = max(0, cur - 29)
+        data = []
+        for line in self.cmd("xp /%dxb 0x%x" % (30 * 160, SYMS["term_buffer"] + first * 160), 1.2).splitlines():
             m = re.match(r"[0-9a-f]+:\s+(.*)", line.strip())
-            if m: words += [int(x, 16) for x in re.findall(r"0x([0-9a-f]{4})", m.group(1))]
-        return "\n".join("".join(chr(w & 0xFF) if 32 <= (w & 0xFF) < 127 else " " for w in words[r * 80:(r + 1) * 80]).rstrip()
-                         for r in range(25))
+            if m: data += [int(x, 16) for x in re.findall(r"0x([0-9a-f]{2})", m.group(1))]
+        return "\n".join("".join(chr(b) if 32 <= b < 127 else " " for b in data[r * 160:(r + 1) * 160]).rstrip()
+                         for r in range(cur - first + 1))
     def wait_for(self, text, seconds):
         end = time.time() + seconds
         while time.time() < end:
@@ -89,6 +100,7 @@ class Qemu:
         self.p.kill()
 
 def main():
+    SYMS.update(kernel_symbols())
     q = Qemu(build_disk())
     ok = True
     try:
