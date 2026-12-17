@@ -12,7 +12,7 @@
 #define MAX_PROCESSES 16
 #define PROCESS_KERNEL_STACK_SIZE 16384
 #define PROCESS_USER_STACK_PAGES 4
-#define PROCESS_MAX_USER_PAGES 256
+#define PROCESS_MAX_USER_PAGES 1024   /* 4 MiB of code, stack and heap */
 
 /* GDT segment selectors */
 #define SEL_KERNEL_CS  0x08
@@ -27,6 +27,10 @@
 #define USER_STACK_TOP  (USER_STACK_BASE + USER_STACK_SIZE)
 #define USER_API_BASE   0x00090000
 #define USER_ARGV_BASE  0x00091000
+/* The heap (SYS_SBRK) grows from here: 2 GiB, above everything the kernel maps
+ * (the bootloader identity-maps 0-2 GiB), so no page it maps hides one the
+ * kernel itself uses. */
+#define USER_HEAP_BASE  0x80000000
 
 typedef enum {
     PROC_UNUSED = 0,
@@ -82,6 +86,9 @@ typedef struct {
     uint64_t sig_restorer;      /* user code that calls SYS_SIGRETURN */
     int in_signal;              /* a handler is running: others wait */
 
+    char cwd[256];              /* current directory (absolute path), starts as the parent's */
+    uint64_t heap_end;          /* current break, starts at USER_HEAP_BASE */
+
     uint64_t user_pages[PROCESS_MAX_USER_PAGES];
     int user_page_count;
 } process_t;
@@ -107,6 +114,7 @@ void process_activate(uint64_t pid);
 void process_sleep_ticks(uint64_t ticks);
 int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags);
 int process_write_user(process_t* p, uint64_t virt, const void* data, uint64_t size);
+int process_unmap_user_page(process_t* p, uint64_t virt);   /* gives the page back */
 int process_zero_user(process_t* p, uint64_t virt, uint64_t size);
 int process_setup_user_args(process_t* p, const char* full_cmd);
 

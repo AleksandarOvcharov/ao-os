@@ -1,6 +1,7 @@
 /* Creating a process and releasing what it owns. */
 #include "process_internal.h"
 #include "entropy.h"
+#include "fs.h"
 
 static uint64_t next_pid = 1;
 
@@ -78,6 +79,9 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     p->stdin_pipe = -1;
     p->stdout_pipe = -1;
     p->user_page_count = 0;
+    p->heap_end = USER_HEAP_BASE;
+    strncpy(p->cwd, current_process && current_process->is_user ? current_process->cwd : fs_getcwd(), sizeof(p->cwd) - 1);
+    p->cwd[sizeof(p->cwd) - 1] = '\0';
 
     /* Set up kernel stack */
     p->kernel_stack = kernel_stacks[slot];

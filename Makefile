@@ -40,7 +40,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso test-fat test-net test-ramfs test-shell test-tls host-tools
+.PHONY: all clean run run-disk iso test-fat test-net test-ramfs test-shell test-tls test-qemu host-tools
 
 all: iso
 
@@ -141,6 +141,10 @@ test-shell:
 	sh tools/tests/test-shell.sh
 
 # Host-side unit tests for checksums, DNS and HTTP parsing (set HOST_CC if `cc` is missing)
+# Runs a program inside AO OS under QEMU: files, directories, heap (needs QEMU and the cross compiler)
+test-qemu: iso host-tools
+	sh tools/tests/test-qemu.sh
+
 test-net:
 	sh tools/tests/test-net.sh
 

@@ -45,7 +45,7 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
             return sys_sysinfo(arg1, (uint32_t)arg2);
 
         case SYS_OPEN:
-            return sys_open(arg1);
+            return sys_open(arg1, (uint32_t)arg2);
 
         case SYS_READ:
             return sys_read((int)arg1, arg2, (uint32_t)arg3);
@@ -116,6 +116,30 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
 
         case SYS_KILL:
             return sys_kill((int)arg1, (int)arg2);
+
+        case SYS_FWRITE:
+            return sys_fwrite((int)arg1, arg2, (uint32_t)arg3);
+
+        case SYS_SEEK:
+            return sys_seek((int)arg1, (int64_t)arg2, (int)arg3);
+
+        case SYS_READDIR:
+            return sys_readdir((uint32_t)arg1, arg2, (uint32_t)arg3);
+
+        case SYS_MKDIR:
+            return sys_mkdir(arg1);
+
+        case SYS_UNLINK:
+            return sys_unlink(arg1);
+
+        case SYS_SBRK:
+            return sys_sbrk((int64_t)arg1);
+
+        case SYS_CHDIR:
+            return sys_chdir(arg1);
+
+        case SYS_GETCWD:
+            return sys_getcwd(arg1, (uint32_t)arg2);
 
         case SYS_GETPID:
             return (int)process_get_current()->pid;

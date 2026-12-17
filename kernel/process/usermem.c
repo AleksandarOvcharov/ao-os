@@ -31,6 +31,20 @@ int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags) {
     return 0;
 }
 
+int process_unmap_user_page(process_t* p, uint64_t virt) {
+    if (!p || !p->is_user || !p->cr3) return -1;
+    uint64_t phys = vmm_unmap_page_in(p->cr3, virt);
+    if (!phys) return -1;
+    for (int i = 0; i < p->user_page_count; i++) {
+        if (p->user_pages[i] == phys) {
+            p->user_pages[i] = p->user_pages[--p->user_page_count];
+            break;
+        }
+    }
+    pmm_free_page(phys);
+    return 0;
+}
+
 int process_write_user(process_t* p, uint64_t virt, const void* data, uint64_t size) {
     if (!p || !p->cr3 || (!data && size)) return -1;
     const uint8_t* src = (const uint8_t*)data;

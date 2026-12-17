@@ -1,0 +1,169 @@
+/* File and heap syscalls, run inside AO OS: prints one line per check. */
+#include "ao.h"
+
+static int failures;
+
+static void check(const char* name, int ok) {
+    if (!ok) failures++;
+    ao_print(name);
+    ao_println(ok ? " ok" : " FAIL");
+}
+
+static char big[40000], back[40000];
+
+/* "files.elf writer N": appends 100 lines of 10 bytes to shared.log, as does its twin. */
+static void writer(char tag) {
+    int fd = ao_open_mode("shared.log", AO_O_APPEND);
+    char line[10];
+    for (int i = 0; i < 9; i++) line[i] = tag;
+    line[9] = '\n';
+    for (int i = 0; fd >= 0 && i < 100; i++) {
+        if (ao_fwrite(fd, line, 10) != 10) ao_exit(1);
+        if (i % 10 == 0) ao_sleep_ticks(1);
+    }
+    ao_exit(fd < 0);
+}
+
+/* "files.elf ram": the same on a ramfs mounted at /ram (mount ramfs /ram), past 16 KiB. */
+static void ram(void) {
+    static char data[40000];
+    for (int i = 0; i < (int)sizeof(data); i++) data[i] = (char)('a' + i % 23);
+    int fd = ao_open_mode("/ram/big.dat", AO_O_WRITE), ok = fd >= 0;
+    for (int at = 0; ok && at < (int)sizeof(data); at += 1000) ok = ao_fwrite(fd, data + at, 1000) == 1000;
+    check("ram-write", ok && ao_seek(fd, 20000, 0) == 20000 && ao_fwrite(fd, "PATCH", 5) == 5 && ao_close(fd) == 0);
+    for (int i = 0; i < 5; i++) data[20000 + i] = "PATCH"[i];
+    fd = ao_open("/ram/big.dat");
+    int total = 0, n, same = 1;
+    while ((n = ao_read(fd, back + total, 4096)) > 0) total += n;
+    for (int i = 0; i < total; i++) same = same && back[i] == data[i];
+    check("ram-read", total == (int)sizeof(data) && same);
+    check("ram-seek-end", ao_seek(fd, -5, 2) == (int)sizeof(data) - 5 && ao_read(fd, back, 9) == 5);
+    ao_close(fd);
+    fd = ao_open_mode("/ram/big.dat", AO_O_APPEND);
+    check("ram-append", ao_fwrite(fd, "END", 3) == 3 && ao_close(fd) == 0);
+    fd = ao_open("/ram/big.dat");
+    check("ram-append-data", ao_seek(fd, 0, 2) == (int)sizeof(data) + 3 && ao_seek(fd, -3, 2) > 0 && ao_read(fd, back, 8) == 3 && back[0] == 'E');
+    ao_close(fd);
+    ao_print("ram done, failures: "); ao_putchar((char)('0' + failures)); ao_putchar('\n');
+    ao_exit(failures);
+}
+
+void _start(void) {
+    if (ao_argc() > 1 && ao_strcmp(ao_argv(1), "writer") == 0) writer(ao_argv(2)[0]);
+    if (ao_argc() > 1 && ao_strcmp(ao_argv(1), "ram") == 0) ram();
+    for (int i = 0; i < (int)sizeof(big); i++) big[i] = (char)('a' + i % 23);
+
+    /* write in pieces, read back whole */
+    int fd = ao_open_mode("big.dat", AO_O_WRITE);
+    int ok = fd >= 0;
+    for (int at = 0; ok && at < (int)sizeof(big); at += 1000) ok = ao_fwrite(fd, big + at, 1000) == 1000;
+    check("write", ok && ao_close(fd) == 0);
+
+    fd = ao_open("big.dat");
+    int total = 0, n;
+    while ((n = ao_read(fd, back + total, 4096)) > 0) total += n;
+    int same = total == (int)sizeof(big);
+    for (int i = 0; same && i < total; i++) same = back[i] == big[i];
+    check("read-all", same);
+
+    /* seek, then read from the middle; seeking while a write handle is open fails */
+    check("seek", ao_seek(fd, 30000, 0) == 30000 && ao_read(fd, back, 100) == 100 && back[0] == big[30000]);
+    check("seek-cur", ao_seek(fd, -50, 1) == 30050 && ao_read(fd, back, 1) == 1 && back[0] == big[30050]);
+    check("seek-bad", ao_seek(fd, -1, 0) == -1);
+    check("seek-end", ao_seek(fd, -10, 2) == (int)sizeof(big) - 10 && ao_read(fd, back, 100) == 10 && back[0] == big[sizeof(big) - 10]);
+    check("read-past-end", ao_seek(fd, 100000, 0) == 100000 && ao_read(fd, back, 10) == 0);
+    ao_close(fd);
+
+    /* write in the middle, and past the end */
+    fd = ao_open_mode("mid.dat", AO_O_WRITE);
+    ao_fwrite(fd, "0123456789", 10);
+    check("write-at", ao_seek(fd, 3, 0) == 3 && ao_fwrite(fd, "abc", 3) == 3 && ao_seek(fd, 8, 0) == 8 && ao_fwrite(fd, "WXYZ", 4) == 4);
+    check("write-gap", ao_seek(fd, 100, 0) == 100 && ao_fwrite(fd, "q", 1) == -1);
+    ao_close(fd);
+    fd = ao_open("mid.dat");
+    check("write-at-data", ao_read(fd, back, 20) == 12 && (back[12] = 0) == 0 && ao_strcmp("012abc67WXYZ", back) == 0);
+    ao_close(fd);
+    ao_unlink("mid.dat");
+
+    /* append keeps the old data; write empties it */
+    fd = ao_open_mode("big.dat", AO_O_APPEND);
+    check("append", fd >= 0 && ao_fwrite(fd, "TAIL", 4) == 4 && ao_close(fd) == 0);
+    fd = ao_open("big.dat");
+    check("append-data", ao_seek(fd, (long)sizeof(big), 0) > 0 && ao_read(fd, back, 8) == 4 && back[0] == 'T' && back[3] == 'L');
+    check("read-handle-cannot-write", ao_fwrite(fd, "x", 1) == -1);
+    ao_close(fd);
+    fd = ao_open_mode("big.dat", AO_O_WRITE);
+    ao_close(fd);
+    fd = ao_open("big.dat");
+    check("truncate", ao_read(fd, back, 10) == 0);
+    ao_close(fd);
+    check("open-missing", ao_open("nothing.dat") == -1);
+    check("append-creates", (fd = ao_open_mode("made.dat", AO_O_APPEND)) >= 0 && ao_close(fd) == 0 && ao_open("made.dat") >= 0);
+
+    /* directories */
+    check("mkdir", ao_mkdir("subdir") == 0);
+    int seen_dir = 0, seen_file = 0, count = 0;
+    ao_dirent_t e;
+    while (ao_readdir(count, &e) == 1) {
+        if (ao_strcmp(e.name, "SUBDIR") == 0 && e.is_dir) seen_dir = 1;
+        if (ao_strcmp(e.name, "BIG.DAT") == 0 && !e.is_dir && e.size == 0) seen_file = 1;
+        count++;
+    }
+    check("readdir", seen_dir && seen_file && ao_readdir(count, &e) == 0);
+    ao_dirent_t batch[8];
+    check("readdir-batch", count <= 8 && ao_readdir_n(0, batch, 8) == count && ao_readdir_n(count, batch, 8) == 0
+          && ao_readdir_n(count - 1, batch, 8) == 1);
+    check("unlink", ao_unlink("big.dat") == 0 && ao_open("big.dat") == -1 && ao_unlink("big.dat") == -1);
+    ao_unlink("made.dat");
+
+    /* our own directory: the shell's stays where it was */
+    char cwd[64];
+    check("getcwd", ao_getcwd(cwd, sizeof(cwd)) == 1 && cwd[0] == '/');
+    fd = ao_open_mode("in.txt", AO_O_WRITE); ao_fwrite(fd, "hi", 2); ao_close(fd);
+    check("chdir", ao_chdir("subdir") == 0 && ao_getcwd(cwd, sizeof(cwd)) > 1);
+    ao_open_mode("inner.txt", AO_O_WRITE);
+    int in_sub = 0, in_root = 0;
+    for (count = 0; ao_readdir(count, &e) == 1; count++) {
+        if (ao_strcmp(e.name, "INNER.TXT") == 0) in_sub = 1;
+        if (ao_strcmp(e.name, "IN.TXT") == 0) in_root = 1;
+    }
+    check("cwd-readdir", in_sub && !in_root);
+    check("chdir-back", ao_chdir("..") == 0 && ao_getcwd(cwd, sizeof(cwd)) == 1 && ao_chdir("nothere") == -1);
+    fd = ao_open("in.txt"); check("cwd-open", fd >= 0 && ao_read(fd, back, 8) == 2); ao_close(fd);
+
+    /* two writers appending to one file at once */
+    ao_unlink("shared.log");
+    int a = ao_spawn("files.elf writer A"), b = ao_spawn("files.elf writer B"), st = 0;
+    ao_waitpid(a, &st, 0); ao_waitpid(b, &st, 0);
+    fd = ao_open("shared.log");
+    int got = fd >= 0 ? ao_read(fd, back, 4000) : -1, na = 0, nb = 0, clean = got == 2000;
+    for (int i = 0; clean && i + 10 <= got; i += 10) {
+        char t = back[i];
+        for (int j = 1; j < 9; j++) clean = clean && back[i + j] == t;
+        clean = clean && back[i + 9] == '\n';
+        na += t == 'A'; nb += t == 'B';
+    }
+    check("two-writers", clean && na == 100 && nb == 100);
+    ao_close(fd); ao_unlink("shared.log"); ao_unlink("in.txt");
+
+    /* heap */
+    char* base = ao_sbrk(0);
+    char* old = ao_sbrk(10000);
+    check("sbrk-grow", base != (char*)-1 && old == base);
+    base[0] = 1; base[9999] = 2;
+    check("sbrk-use", ao_sbrk(0) == base + 10000 && base[0] == 1 && base[9999] == 2);
+    ao_sbrk(-10000);
+    ao_sbrk(10000);
+    check("sbrk-cleared", base[0] == 0 && base[9999] == 0);
+    check("sbrk-limit", ao_sbrk(0x500000) == (void*)-1 && ao_sbrk(-0x20000) == (void*)-1);
+    for (int round = 0; round < 3; round++) {
+        check("sbrk-1mb", ao_sbrk(1000000) != (void*)-1);
+        base[999999 + 10000] = 5;
+        ao_sbrk(-1000000);
+    }
+    check("sbrk-shrunk", ao_sbrk(0) == base + 10000);
+    ao_print("files done, failures: ");
+    ao_putchar((char)('0' + failures));
+    ao_putchar('\n');
+    ao_exit(0);
+}

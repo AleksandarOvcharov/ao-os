@@ -195,6 +195,25 @@ int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) 
     return 0;
 }
 
+/* Removes the 4 KiB mapping of virt and returns the page it pointed to (0 if none). */
+uint64_t vmm_unmap_page_in(uint64_t cr3, uint64_t virt) {
+    virt &= PTE_ADDR_MASK;
+    cr3 &= PTE_ADDR_MASK;
+    if (!cr3) return 0;
+    uint64_t* pml4 = phys_to_virt(cr3);
+    if (!(pml4[PML4_INDEX(virt)] & PTE_PRESENT)) return 0;
+    uint64_t* pdpt = phys_to_virt(pml4[PML4_INDEX(virt)] & PTE_ADDR_MASK);
+    if (!(pdpt[PDPT_INDEX(virt)] & PTE_PRESENT)) return 0;
+    uint64_t* pd = phys_to_virt(pdpt[PDPT_INDEX(virt)] & PTE_ADDR_MASK);
+    if (!(pd[PD_INDEX(virt)] & PTE_PRESENT) || (pd[PD_INDEX(virt)] & PTE_HUGE)) return 0;
+    uint64_t* pt = phys_to_virt(pd[PD_INDEX(virt)] & PTE_ADDR_MASK);
+    uint64_t old = pt[PT_INDEX(virt)];
+    if (!(old & PTE_PRESENT)) return 0;
+    pt[PT_INDEX(virt)] = 0;
+    if (cr3 == (vmm_get_cr3() & PTE_ADDR_MASK)) vmm_invlpg(virt);
+    return old & PTE_ADDR_MASK;
+}
+
 uint64_t vmm_get_physical_in(uint64_t cr3, uint64_t virt) {
     cr3 &= PTE_ADDR_MASK;
     if (!cr3) return 0;

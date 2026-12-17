@@ -2,6 +2,17 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Files and heap for programs
+
+- Files of any size: `ao_open` no longer copies the whole file (it was capped at 16 KiB with 8 handles); reads go to the disk on demand. 16 handles.
+- System calls 34-41: `ao_fwrite` (with `ao_open_mode`, `AO_O_WRITE`, `AO_O_APPEND`), `ao_seek` (from the start, here or the end), `ao_readdir`, `ao_mkdir`, `ao_unlink`, `ao_sbrk`, `ao_chdir`, `ao_getcwd`. A write replaces or adds bytes at the position; it cannot start past the end of the file.
+- `ao_readdir_n` lists up to 64 entries per call. A call in a directory that has been removed fails instead of landing in a parent. `hexdump` draws a part of a line at a time (100 KB in 12 s, was over 40 s). `install`, `mount` and `umount` wait for programs using the filesystem.
+- Each program has its own current directory (it starts as its parent's); the shell's does not move. `chdir` takes one name, `..` or `/` at a time, like `cd`.
+- The filesystem lets one caller in at a time (`fs_lock`), so two programs writing at once no longer corrupt each other or the shell. `tools/tests/user/files.c` runs two appenders; `make test-qemu` runs it under QEMU.
+- Heap: `ao_sbrk` grows a heap of almost 4 MiB (a process has 1024 pages for code, stack and heap together) from 0x80000000, above everything the kernel maps, so it works with any RAM size (checked with 1200 and 3000 MB). The page allocator only hands out the first 2 GiB, which is all the bootloader maps. Lowering the break gives the pages back (a process can hold 4 MiB in all).
+- FAT and ramfs have positional read and write (a ramfs file may be up to 256 KiB). `cat` reads a file of any size a piece at a time, and `edit` opens files up to 256 KiB (was 16 KiB). `wc`, `head` and `hexdump` read a piece at a time, so any size. `cp` and `mv` do too for a file over 16 KiB, but only to a new name (a smaller file still goes in one atomic step). `wget` and `write` still stop at 16 KiB. The pseudo filesystems are read-only and go through whole-file reads. The shell's prompt reads the directory under the same lock. Tests: `make test-fat`, `tools/tests/user/files.c`.
+- ELF files with a bss-only segment load (the offset check ignored that it has no bytes in the file).
+
 ## Unreleased - Long file names
 
 - FAT: long file names (VFAT) are read, listed, created and deleted; they used to be skipped, and longer names were silently cut to 8.3. ASCII only.

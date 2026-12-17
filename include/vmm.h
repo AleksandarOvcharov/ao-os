@@ -38,6 +38,7 @@ int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags);
 /* Walk page tables to get the physical address for a virtual address.
  * Returns 0 if not mapped. */
 uint64_t vmm_get_physical(uint64_t virt);
+uint64_t vmm_unmap_page_in(uint64_t cr3, uint64_t virt);
 uint64_t vmm_get_physical_in(uint64_t cr3, uint64_t virt);
 
 /* User-pointer validation. Both assume `cr3` is the address space currently

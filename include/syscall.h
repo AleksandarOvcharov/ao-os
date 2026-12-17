@@ -37,6 +37,26 @@
 #define SYS_KILL        31
 #define SYS_GETPID      32
 #define SYS_GETPPID     33
+#define SYS_FWRITE      34
+#define SYS_SEEK        35
+#define SYS_READDIR     36
+#define SYS_MKDIR       37
+#define SYS_UNLINK      38
+#define SYS_SBRK        39
+#define SYS_CHDIR       40
+#define SYS_GETCWD      41
+
+/* SYS_OPEN flags (rcx) */
+#define AO_O_READ       0
+#define AO_O_WRITE      1       /* create or empty the file */
+#define AO_O_APPEND     2       /* create if missing, write at the end */
+
+/* SYS_READDIR fills this in */
+typedef struct {
+    char name[64];              /* cut off at 63 characters */
+    uint32_t size;
+    uint32_t is_dir;
+} ao_dirent_t;
 
 void syscall_init(void);
 int  syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3);

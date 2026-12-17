@@ -45,6 +45,26 @@ typedef unsigned long uintptr_t;
 #define SYS_KILL        31
 #define SYS_GETPID      32
 #define SYS_GETPPID     33
+#define SYS_FWRITE      34
+#define SYS_SEEK        35
+#define SYS_READDIR     36
+#define SYS_MKDIR       37
+#define SYS_UNLINK      38
+#define SYS_SBRK        39
+#define SYS_CHDIR       40
+#define SYS_GETCWD      41
+
+/* SYS_OPEN flags (rcx) */
+#define AO_O_READ       0
+#define AO_O_WRITE      1       /* create or empty the file */
+#define AO_O_APPEND     2       /* create if missing, write at the end */
+
+/* SYS_READDIR fills this in */
+typedef struct {
+    char name[64];              /* cut off at 63 characters */
+    uint32_t size;
+    uint32_t is_dir;
+} ao_dirent_t;
 
 // Colors
 enum vga_color {
@@ -141,6 +161,58 @@ static inline int ao_open(const char* name) {
 
 static inline int ao_read(int fd, char* buf, uint32_t len) {
     return syscall(SYS_READ, (uint64_t)fd, (uintptr_t)buf, len);
+}
+
+/* ao_open() reads; this one takes AO_O_READ, AO_O_WRITE or AO_O_APPEND. */
+static inline int ao_open_mode(const char* name, uint32_t flags) {
+    return syscall(SYS_OPEN, (uintptr_t)name, flags, 0);
+}
+
+/* Writes at the file's position (AO_O_APPEND: at the end), replacing or adding bytes; len, or -1. */
+static inline int ao_fwrite(int fd, const char* buf, uint32_t len) {
+    return syscall(SYS_FWRITE, (uint64_t)fd, (uintptr_t)buf, len);
+}
+
+/* Moves the read or write position: whence 0 = from the start, 1 = from here,
+ * 2 = from the end. Returns the new position. A write cannot start past the end. */
+static inline int ao_seek(int fd, long offset, int whence) {
+    return syscall(SYS_SEEK, (uint64_t)fd, (uint64_t)offset, (uint64_t)whence);
+}
+
+/* Entries index... of the current directory, up to count (at most 64) at once:
+ * how many were filled in, 0 past the end. One call per batch is much faster
+ * than one per entry on a big directory. */
+static inline int ao_readdir_n(uint32_t index, ao_dirent_t* out, uint32_t count) {
+    return syscall(SYS_READDIR, index, (uintptr_t)out, count);
+}
+
+static inline int ao_readdir(uint32_t index, ao_dirent_t* out) {
+    return ao_readdir_n(index, out, 1);
+}
+
+static inline int ao_mkdir(const char* name) {
+    return syscall(SYS_MKDIR, (uintptr_t)name, 0, 0);
+}
+
+static inline int ao_unlink(const char* name) {
+    return syscall(SYS_UNLINK, (uintptr_t)name, 0, 0);
+}
+
+/* Moves the end of the heap by delta bytes (heap: a little under 4 MiB, from
+ * 0x80000000) and returns where it was before, or (void*)-1. Memory above a
+ * lowered end is given back. */
+static inline void* ao_sbrk(long delta) {
+    int old = syscall(SYS_SBRK, (uint64_t)delta, 0, 0);
+    return old == -1 ? (void*)-1 : (void*)(0x80000000UL + (unsigned)old);
+}
+
+/* This program's own current directory (it starts as the parent's). */
+static inline int ao_chdir(const char* name) {
+    return syscall(SYS_CHDIR, (uintptr_t)name, 0, 0);
+}
+
+static inline int ao_getcwd(char* buf, uint32_t len) {
+    return syscall(SYS_GETCWD, (uintptr_t)buf, len, 0);
 }
 
 static inline int ao_write(const char* buf, uint32_t len) {
