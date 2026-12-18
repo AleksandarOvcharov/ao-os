@@ -7,7 +7,8 @@ All notable changes to AO OS will be documented in this file.
 - AOB is the only executable format. The ELF loader, `.elf` in the shell and in pipes, and `elf.h` are gone; `ao_spawn` starts `.aob` files. `tools/aobcompile` (now built by `make host-tools`) turns what the C compiler links for 0x200000 into an `.aob` (version 2: a read-only executable part and a non-executable writable part, plus bss). A program may be up to 6 MiB (was 16 KiB); the loader reads it in pieces. Version 1 files still load.
 - `examples/Makefile` builds every example (`httpd`, `fetch`, `udpecho` too) into `.aob`; the tests in `tools/tests/user` are `.aob` as well.
 - PS/2 mouse (IRQ12, `kernel/drivers/input/mouse.c`) with an arrow pointer drawn over everything by `gfx.c`.
-- System calls 42-47: `ao_getkey` (a key without waiting), `ao_screen`, `ao_fill_rect`/`ao_draw_pixel`, `ao_draw_text`, `ao_blit`, `ao_mouse`. The terminal is redrawn when a program that drew ends. `examples/paint.c` paints with the mouse.
+- Mouse events: the driver queues what the mouse does (moved, pressed, released, with the pixel and the text cell under the pointer) and `ao_mouse_event` hands them out one at a time, so a program no longer has to poll the position. Moves still waiting are folded into one; only the program that has the keyboard receives them. `examples/paint.c` uses them; `tools/tests/user/mouse.c` prints them.
+- System calls 42-48 (48 is `ao_mouse_event`): `ao_getkey` (a key without waiting), `ao_screen`, `ao_fill_rect`/`ao_draw_pixel`, `ao_draw_text`, `ao_blit`, `ao_mouse`. The terminal is redrawn when a program that drew ends. `examples/paint.c` paints with the mouse.
 
 ## Graphics layer, status bar and resolutions
 
