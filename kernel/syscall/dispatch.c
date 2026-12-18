@@ -141,6 +141,24 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
         case SYS_GETCWD:
             return sys_getcwd(arg1, (uint32_t)arg2);
 
+        case SYS_GETKEY:
+            return sys_getkey();
+
+        case SYS_GFX_INFO:
+            return sys_gfx_info(arg1);
+
+        case SYS_GFX_FILL:
+            return sys_gfx_fill(arg1, arg2, (uint32_t)arg3);
+
+        case SYS_GFX_TEXT:
+            return sys_gfx_text(arg1, arg2, arg3);
+
+        case SYS_GFX_BLIT:
+            return sys_gfx_blit(arg1, arg2, arg3);
+
+        case SYS_MOUSE:
+            return sys_mouse(arg1);
+
         case SYS_GETPID:
             return (int)process_get_current()->pid;
 

@@ -45,6 +45,12 @@
 #define SYS_SBRK        39
 #define SYS_CHDIR       40
 #define SYS_GETCWD      41
+#define SYS_GETKEY      42
+#define SYS_GFX_INFO    43
+#define SYS_GFX_FILL    44
+#define SYS_GFX_TEXT    45
+#define SYS_GFX_BLIT    46
+#define SYS_MOUSE       47
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -57,6 +63,22 @@ typedef struct {
     uint32_t size;
     uint32_t is_dir;
 } ao_dirent_t;
+
+/* SYS_GFX_INFO and SYS_MOUSE fill these in */
+typedef struct {
+    int32_t width;
+    int32_t height;
+} ao_screen_t;
+
+typedef struct {
+    int32_t x;
+    int32_t y;
+    int32_t buttons;            /* AO_MOUSE_LEFT | AO_MOUSE_RIGHT | AO_MOUSE_MIDDLE */
+} ao_mouse_t;
+
+#define AO_MOUSE_LEFT   1
+#define AO_MOUSE_RIGHT  2
+#define AO_MOUSE_MIDDLE 4
 
 void syscall_init(void);
 int  syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3);

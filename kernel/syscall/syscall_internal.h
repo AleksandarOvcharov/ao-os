@@ -30,6 +30,14 @@ int sys_chdir(uint64_t name_addr);
 int sys_getcwd(uint64_t addr, uint32_t len);
 int sys_unlink(uint64_t name_addr);
 
+/* gfx.c */
+int sys_getkey(void);
+int sys_gfx_info(uint64_t out);
+int sys_gfx_fill(uint64_t xy, uint64_t wh, uint32_t rgb);
+int sys_gfx_text(uint64_t xy, uint64_t text, uint64_t colors);
+int sys_gfx_blit(uint64_t xy, uint64_t wh, uint64_t pixels);
+int sys_mouse(uint64_t out);
+
 /* memory.c */
 int sys_sbrk(int64_t delta);
 

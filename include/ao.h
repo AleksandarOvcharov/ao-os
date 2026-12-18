@@ -8,6 +8,7 @@ typedef unsigned char uint8_t;
 typedef unsigned short uint16_t;
 typedef unsigned int uint32_t;
 typedef unsigned long uint64_t;
+typedef int int32_t;
 typedef unsigned long size_t;
 typedef unsigned long uintptr_t;
 
@@ -53,6 +54,12 @@ typedef unsigned long uintptr_t;
 #define SYS_SBRK        39
 #define SYS_CHDIR       40
 #define SYS_GETCWD      41
+#define SYS_GETKEY      42
+#define SYS_GFX_INFO    43
+#define SYS_GFX_FILL    44
+#define SYS_GFX_TEXT    45
+#define SYS_GFX_BLIT    46
+#define SYS_MOUSE       47
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -65,6 +72,22 @@ typedef struct {
     uint32_t size;
     uint32_t is_dir;
 } ao_dirent_t;
+
+/* SYS_GFX_INFO and SYS_MOUSE fill these in */
+typedef struct {
+    int32_t width;
+    int32_t height;
+} ao_screen_t;
+
+typedef struct {
+    int32_t x;
+    int32_t y;
+    int32_t buttons;            /* AO_MOUSE_LEFT | AO_MOUSE_RIGHT | AO_MOUSE_MIDDLE */
+} ao_mouse_t;
+
+#define AO_MOUSE_LEFT   1
+#define AO_MOUSE_RIGHT  2
+#define AO_MOUSE_MIDDLE 4
 
 // Colors
 enum vga_color {
@@ -215,6 +238,46 @@ static inline int ao_getcwd(char* buf, uint32_t len) {
     return syscall(SYS_GETCWD, (uintptr_t)buf, len, 0);
 }
 
+// Keyboard without waiting: the next key, or 0 if none has been pressed.
+static inline int ao_getkey(void) {
+    return syscall(SYS_GETKEY, 0, 0, 0);
+}
+
+// Graphics: pixels on the screen, colors 0x00RRGGBB (AO_RGB(r, g, b)).
+// The terminal is redrawn when the program ends.
+#define AO_RGB(r, g, b) ((uint32_t)(((r) & 0xFF) << 16 | ((g) & 0xFF) << 8 | ((b) & 0xFF)))
+
+/* The screen size in pixels. -1 in text mode, where there is nothing to draw on. */
+static inline int ao_screen(ao_screen_t* out) {
+    return syscall(SYS_GFX_INFO, (uintptr_t)out, 0, 0);
+}
+
+static inline uint64_t ao_xy(int a, int b) {
+    return (uint64_t)(uint32_t)a | (uint64_t)(uint32_t)b << 32;
+}
+
+static inline int ao_fill_rect(int x, int y, int w, int h, uint32_t rgb) {
+    return syscall(SYS_GFX_FILL, ao_xy(x, y), ao_xy(w, h), rgb);
+}
+
+static inline int ao_draw_pixel(int x, int y, uint32_t rgb) {
+    return ao_fill_rect(x, y, 1, 1, rgb);
+}
+
+/* Text in the 8x16 font; each character is 8 pixels wide. */
+static inline int ao_draw_text(int x, int y, const char* s, uint32_t fg, uint32_t bg) {
+    return syscall(SYS_GFX_TEXT, ao_xy(x, y), (uintptr_t)s, ao_xy((int)fg, (int)bg));
+}
+
+/* w*h pixels, row after row. */
+static inline int ao_blit(int x, int y, int w, int h, const uint32_t* pixels) {
+    return syscall(SYS_GFX_BLIT, ao_xy(x, y), ao_xy(w, h), (uintptr_t)pixels);
+}
+
+static inline int ao_mouse(ao_mouse_t* out) {
+    return syscall(SYS_MOUSE, (uintptr_t)out, 0, 0);
+}
+
 static inline int ao_write(const char* buf, uint32_t len) {
     return syscall(SYS_WRITE, (uintptr_t)buf, len, 0);
 }
@@ -310,7 +373,7 @@ typedef void (*ao_handler_t)(int sig);
 #define SIG_DFL ((ao_handler_t)0)
 #define SIG_IGN ((ao_handler_t)1)
 
-/* Starts an ELF program, "file.elf args", as a child. Its pid or -1. */
+/* Starts a program, "file.aob args", as a child. Its pid or -1. */
 static inline int ao_spawn(const char* cmdline) {
     return syscall(SYS_SPAWN, (uintptr_t)cmdline, 0, 0);
 }
