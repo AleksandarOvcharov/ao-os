@@ -5,6 +5,7 @@
 #include "gfx.h"
 #include "vga.h"
 #include "entropy.h"
+#include "display_internal.h"
 
 #define PS2_TIMEOUT 100000
 
@@ -12,6 +13,40 @@ static volatile int mx, my, mbuttons;
 static int max_x = 639, max_y = 399;
 static uint8_t packet[3];
 static int cycle;
+
+#define QUEUE_SIZE 64
+static mouse_event_t queue[QUEUE_SIZE];
+static volatile int q_head, q_tail;          /* the interrupt fills, a system call empties */
+
+static void push(int type, int button) {
+    int col, row;
+    terminal_cell_at(mx, my, &col, &row);
+    mouse_event_t e = { type, mx, my, col, row, mbuttons, button };
+    /* Moves pile up: fold them into the move still waiting at the end. */
+    int last = (q_head + QUEUE_SIZE - 1) % QUEUE_SIZE;
+    if (type == 1 && q_head != q_tail && queue[last].type == 1) { queue[last] = e; return; }
+    int next = (q_head + 1) % QUEUE_SIZE;
+    if (next == q_tail) return;              /* full: the newest is dropped */
+    queue[q_head] = e;
+    q_head = next;
+}
+
+int mouse_next_event(mouse_event_t* out) {
+    uint64_t flags = arch_irq_save();
+    int have = q_tail != q_head;
+    if (have) {
+        *out = queue[q_tail];
+        q_tail = (q_tail + 1) % QUEUE_SIZE;
+    }
+    arch_irq_restore(flags);
+    return have;
+}
+
+void mouse_flush(void) {
+    uint64_t flags = arch_irq_save();
+    q_tail = q_head;
+    arch_irq_restore(flags);
+}
 
 static int wait_input(void) {               /* until the controller takes a byte */
     for (int i = 0; i < PS2_TIMEOUT; i++) if (!(inb(0x64) & 0x02)) return 0;
@@ -74,10 +109,17 @@ void mouse_irq_handler(void) {
     int dx = packet[1] - ((packet[0] & 0x10) ? 256 : 0);
     int dy = packet[2] - ((packet[0] & 0x20) ? 256 : 0);
     int x = mx + dx, y = my - dy;           /* the mouse counts up as it moves away */
+    int old_x = mx, old_y = my, old_buttons = mbuttons;
     mx = x < 0 ? 0 : (x > max_x ? max_x : x);
     my = y < 0 ? 0 : (y > max_y ? max_y : y);
     mbuttons = packet[0] & 0x07;
     gfx_cursor_move(mx, my);
+
+    if (mx != old_x || my != old_y) push(1, 0);
+    for (int b = 1; b <= 4; b <<= 1) {
+        if ((mbuttons & b) && !(old_buttons & b)) push(2, b);
+        if (!(mbuttons & b) && (old_buttons & b)) push(3, b);
+    }
 }
 
 void mouse_get(int* x, int* y, int* buttons) {

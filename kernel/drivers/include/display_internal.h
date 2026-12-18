@@ -25,5 +25,6 @@ uint16_t vga_entry(unsigned char uc, uint8_t color);
 extern int fb_active;
 int fb_init(void);                                   /* 1 if the bootloader set a graphics mode */
 void fb_cell(int row, int col, uint16_t entry);      /* draws a cell if it changed */
+void fb_cell_at(int x, int y, int* col, int* row);   /* the cell under a pixel; text mode: 8x16 pixels each */
 
 #endif

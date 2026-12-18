@@ -1,11 +1,25 @@
 #ifndef MOUSE_H
 #define MOUSE_H
 
+#include <stdint.h>
+
 /* PS/2 mouse on the second port of the controller (IRQ12). */
 void mouse_init(void);
 void mouse_irq_handler(void);
 /* Pointer position in pixels (in text mode: on a 640x400 area) and buttons:
  * bit 0 left, bit 1 right, bit 2 middle. */
 void mouse_get(int* x, int* y, int* buttons);
+
+/* What happened, in order. The driver queues these from the interrupt. */
+typedef struct {
+    int32_t type;       /* 1 moved, 2 button pressed, 3 button released */
+    int32_t x, y;       /* pixels */
+    int32_t col, row;   /* the text cell under the pointer */
+    int32_t buttons;    /* held after this event */
+    int32_t button;     /* press/release: which one (1 left, 2 right, 4 middle) */
+} mouse_event_t;
+
+int  mouse_next_event(mouse_event_t* out);   /* 1 if there was one */
+void mouse_flush(void);
 
 #endif

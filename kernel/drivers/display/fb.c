@@ -44,6 +44,12 @@ void fb_cell(int row, int col, uint16_t entry) {
     gfx_draw_char(x0 + col * 8, y0 + row * 16, entry & 0xFF, palette[(entry >> 8) & 15], palette[(entry >> 12) & 15]);
 }
 
+void fb_cell_at(int x, int y, int* col, int* row) {
+    if (!fb_active) { *col = x / 8; *row = y / 16; return; }
+    *col = (x - (int)x0) / 8;
+    *row = (y - (int)y0) / 16;
+}
+
 /* Draws the whole terminal and the status bar again, after a program drew over them */
 void terminal_repaint(void) {
     if (!fb_active) return;

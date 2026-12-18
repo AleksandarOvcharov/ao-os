@@ -46,6 +46,14 @@ void terminal_render(void) {
     }
 }
 
+void terminal_cell_at(int x, int y, int* col, int* row) {
+    fb_cell_at(x, y, col, row);
+    if (*col < 0) *col = 0;
+    if (*row < 0) *row = 0;
+    if (*col >= term_cols) *col = term_cols - 1;
+    if (*row >= term_rows) *row = term_rows - 1;
+}
+
 void terminal_put_cell(int row, int col, char c, uint8_t color) {
     if (row < 0 || row >= term_rows || col < 0 || col >= term_cols) return;
     uint16_t entry = vga_entry((unsigned char)c, color);
