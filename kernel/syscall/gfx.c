@@ -53,6 +53,13 @@ int sys_gfx_blit(uint64_t xy, uint64_t wh, uint64_t pixels) {
     return 0;
 }
 
+int sys_mouse_event(uint64_t out) {
+    if (!user_out_ok(out, sizeof(mouse_event_t))) return -1;
+    process_t* self = process_get_current();
+    if (!self || !process_is_foreground(self->pid)) return 0;
+    return mouse_next_event((mouse_event_t*)(uintptr_t)out);
+}
+
 int sys_mouse(uint64_t out) {
     if (!user_out_ok(out, sizeof(ao_mouse_t))) return -1;
     ao_mouse_t* m = (ao_mouse_t*)(uintptr_t)out;

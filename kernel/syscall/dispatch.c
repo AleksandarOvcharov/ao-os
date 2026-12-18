@@ -159,6 +159,9 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
         case SYS_MOUSE:
             return sys_mouse(arg1);
 
+        case SYS_MOUSE_EVENT:
+            return sys_mouse_event(arg1);
+
         case SYS_GETPID:
             return (int)process_get_current()->pid;
 

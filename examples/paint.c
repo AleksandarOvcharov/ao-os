@@ -34,22 +34,24 @@ void _start(void) {
     draw_bar(chosen);
     clear();
 
+    int held = 0;                           /* the left button is down */
     for (;;) {
         int key = ao_getkey();
         if (key == 'q' || key == 'Q' || key == 27) break;
         if (key == 'c' || key == 'C') clear();
 
-        ao_mouse_t m;
-        ao_mouse(&m);
-        if (m.buttons & AO_MOUSE_LEFT) {
-            if (m.y < BAR) {
-                int i = (m.x - 8) / 40;
-                if (m.x >= 8 && i < NCOLORS && i != chosen) draw_bar(chosen = i);
-            } else {
-                ao_fill_rect(m.x - 2, m.y - 2, 5, 5, colors[chosen]);
-            }
+        ao_mouse_event_t e;
+        if (ao_mouse_event(&e) != 1) { ao_sleep_ticks(1); continue; }
+        if (e.type == AO_MOUSE_PRESSED && e.button == AO_MOUSE_LEFT) held = 1;
+        if (e.type == AO_MOUSE_RELEASED && e.button == AO_MOUSE_LEFT) held = 0;
+        if (!held) continue;
+
+        if (e.y < BAR) {
+            int i = (e.x - 8) / 40;
+            if (e.x >= 8 && i < NCOLORS && i != chosen) draw_bar(chosen = i);
+        } else {
+            ao_fill_rect(e.x - 2, e.y - 2, 5, 5, colors[chosen]);
         }
-        ao_sleep_ticks(1);
     }
     ao_exit(0);
 }

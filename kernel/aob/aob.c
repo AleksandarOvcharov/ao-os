@@ -6,6 +6,7 @@
 #include "process.h"
 #include "vmm.h"
 #include "gfx.h"
+#include "mouse.h"
 #include "vga.h"
 
 #define AO_API_MAGIC 0x414F4150   /* the info page at USER_API_BASE, as ao.h expects */
@@ -91,7 +92,7 @@ int aob_spawn(const char* filename, const char* cmdline, int background, int std
 
     /* Only the foreground process reads the keyboard (process_set_foreground()).
      * One reading a pipe has no need to claim it. */
-    if (stdin_pipe < 0) process_set_foreground((uint64_t)pid);
+    if (stdin_pipe < 0) { mouse_flush(); process_set_foreground((uint64_t)pid); }
     process_wait((uint64_t)pid);
     if (stdin_pipe < 0) process_set_foreground(0);
     if (gfx_take_dirty()) terminal_repaint();     /* it drew over the terminal */

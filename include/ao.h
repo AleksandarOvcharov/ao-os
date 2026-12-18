@@ -60,6 +60,7 @@ typedef unsigned long uintptr_t;
 #define SYS_GFX_TEXT    45
 #define SYS_GFX_BLIT    46
 #define SYS_MOUSE       47
+#define SYS_MOUSE_EVENT 48
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -84,6 +85,19 @@ typedef struct {
     int32_t y;
     int32_t buttons;            /* AO_MOUSE_LEFT | AO_MOUSE_RIGHT | AO_MOUSE_MIDDLE */
 } ao_mouse_t;
+
+/* SYS_MOUSE_EVENT fills this in */
+typedef struct {
+    int32_t type;               /* AO_MOUSE_MOVED, AO_MOUSE_PRESSED or AO_MOUSE_RELEASED */
+    int32_t x, y;               /* pixels */
+    int32_t col, row;           /* the text cell under the pointer */
+    int32_t buttons;            /* held after this event */
+    int32_t button;             /* pressed/released: which one */
+} ao_mouse_event_t;
+
+#define AO_MOUSE_MOVED    1
+#define AO_MOUSE_PRESSED  2
+#define AO_MOUSE_RELEASED 3
 
 #define AO_MOUSE_LEFT   1
 #define AO_MOUSE_RIGHT  2
@@ -272,6 +286,12 @@ static inline int ao_draw_text(int x, int y, const char* s, uint32_t fg, uint32_
 /* w*h pixels, row after row. */
 static inline int ao_blit(int x, int y, int w, int h, const uint32_t* pixels) {
     return syscall(SYS_GFX_BLIT, ao_xy(x, y), ao_xy(w, h), (uintptr_t)pixels);
+}
+
+/* The next thing the mouse did (moves are folded together). 1 and the event, or 0 if
+ * nothing happened since the last call. Only the program that has the keyboard gets them. */
+static inline int ao_mouse_event(ao_mouse_event_t* out) {
+    return syscall(SYS_MOUSE_EVENT, (uintptr_t)out, 0, 0);
 }
 
 static inline int ao_mouse(ao_mouse_t* out) {
