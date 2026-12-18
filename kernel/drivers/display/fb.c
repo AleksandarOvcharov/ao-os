@@ -44,6 +44,16 @@ void fb_cell(int row, int col, uint16_t entry) {
     gfx_draw_char(x0 + col * 8, y0 + row * 16, entry & 0xFF, palette[(entry >> 8) & 15], palette[(entry >> 12) & 15]);
 }
 
+/* Draws the whole terminal and the status bar again, after a program drew over them */
+void terminal_repaint(void) {
+    if (!fb_active) return;
+    gfx_fill_rect(0, 0, gfx_width(), gfx_height(), 0);
+    gfx_fill_rect(0, bar_y, gfx_width(), 16, BAR_BG);
+    memset(shown, 0xFF, sizeof shown);            /* matches no cell: all are drawn */
+    terminal_render();
+    terminal_status_update();
+}
+
 static char* put_number(char* p, uint32_t n, int digits) {   /* digits 0: as many as needed */
     char tmp[10];
     int len = 0;

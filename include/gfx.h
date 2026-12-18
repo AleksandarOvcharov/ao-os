@@ -12,5 +12,14 @@ int  gfx_height(void);
 void gfx_fill_rect(int x, int y, int w, int h, uint32_t rgb);   /* clipped to the screen */
 void gfx_draw_char(int x, int y, unsigned char c, uint32_t fg, uint32_t bg);
 void gfx_draw_string(int x, int y, const char* s, uint32_t fg, uint32_t bg);
+/* Copies w*h pixels (0x00RRGGBB, row after row) to (x, y), clipped. */
+void gfx_blit(int x, int y, int w, int h, const uint32_t* pixels);
+
+/* The mouse pointer: drawn over everything, moved by the mouse driver. */
+void gfx_cursor_move(int x, int y);
+
+/* Programs draw over the terminal; the shell repaints it after they end. */
+void gfx_mark_dirty(void);
+int  gfx_take_dirty(void);              /* 1 once after something drew */
 
 #endif

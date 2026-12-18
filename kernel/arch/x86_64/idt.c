@@ -52,6 +52,7 @@ extern void irq0_handler(void);
 extern void irq1_handler(void);
 extern void irq10_handler(void);
 extern void irq11_handler(void);
+extern void irq12_handler(void);
 extern void irq7_handler(void);
 extern void irq15_handler(void);
 extern void syscall_handler(void);
@@ -123,6 +124,7 @@ void idt_init(void) {
     idt_set_gate(33,   (uint64_t)(uintptr_t)irq1_handler,   0x08, 0x8E); /* Keyboard */
     idt_set_gate(42,   (uint64_t)(uintptr_t)irq10_handler,  0x08, 0x8E); /* PCI */
     idt_set_gate(43,   (uint64_t)(uintptr_t)irq11_handler,  0x08, 0x8E); /* PCI */
+    idt_set_gate(44,   (uint64_t)(uintptr_t)irq12_handler,  0x08, 0x8E); /* Mouse */
     idt_set_gate(39,   (uint64_t)(uintptr_t)irq7_handler,   0x08, 0x8E); /* spurious master */
     idt_set_gate(47,   (uint64_t)(uintptr_t)irq15_handler,  0x08, 0x8E); /* spurious slave */
 

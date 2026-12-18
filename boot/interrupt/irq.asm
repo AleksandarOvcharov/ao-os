@@ -90,6 +90,42 @@ irq1_handler:
     pop rax
     iretq
 
+; Mouse interrupt handler (IRQ12 - mapped to INT 44)
+extern mouse_irq_handler
+global irq12_handler
+irq12_handler:
+    cld
+    push rax
+    push rbx
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push rbp
+    push r8
+    push r9
+    push r10
+    push r11
+
+    call mouse_irq_handler
+
+    mov al, 0x20
+    out 0xA0, al
+    out 0x20, al
+
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rbp
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rbx
+    pop rax
+    iretq
+
 ; PCI/network IRQ handlers (IRQ10/IRQ11 mapped to INT 42/43)
 extern net_irq_handler
 

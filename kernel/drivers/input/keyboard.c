@@ -65,6 +65,7 @@ void keyboard_init(void) {
 
 /* Called from IRQ1 handler in interrupt.asm */
 void keyboard_irq_handler(void) {
+    if ((inb(0x64) & 0x21) == 0x21) return;    /* a mouse byte: IRQ12 takes it */
     unsigned char scancode = inb(0x60);
     entropy_event(ENTROPY_KEYBOARD);
     unsigned char ch = translate_scancode(scancode);

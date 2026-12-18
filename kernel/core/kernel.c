@@ -1,5 +1,6 @@
 #include "vga.h"
 #include "keyboard.h"
+#include "mouse.h"
 #include "shell.h"
 #include "memory.h"
 #include "pmm.h"
@@ -85,6 +86,9 @@ void kernel_main(void) {
     klog_info("Initializing keyboard driver...");
     keyboard_init();
     timer_wait(30);
+
+    klog_info("Initializing mouse driver...");
+    mouse_init();
 
     klog_info("Kernel initialization complete!");
     timer_wait(50);
