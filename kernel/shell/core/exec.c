@@ -1,7 +1,6 @@
-/* Running programs named on the command line: .aob and .elf. */
+/* Running programs named on the command line: .aob files. */
 #include "shell_internal.h"
 #include "aob.h"
-#include "elf.h"
 #include "fs.h"
 
 static void report_started(int pid) {
@@ -28,23 +27,10 @@ static int has_suffix(const char* s, size_t len, const char* suffix) {
 /* 1 if the first word of cmdline names a program (which was then run). */
 int shell_run_program(const char* cmdline, size_t name_len, int background) {
     char name[256];
-    int aob = has_suffix(cmdline, name_len, ".aob");
-    int elf = has_suffix(cmdline, name_len, ".elf");
-    if (!aob && !elf) return 0;
+    if (!has_suffix(cmdline, name_len, ".aob")) return 0;
     if (name_len >= sizeof(name)) return 0;
     memcpy(name, cmdline, name_len);
     name[name_len] = '\0';
-
-    if (aob) {
-        aob_context_t ctx;
-        if (aob_load(name, &ctx) != 0) {
-            shell_error("Error: Failed to load or execute ", name);
-            return 1;
-        }
-        report_spawn(name, aob_spawn(&ctx, cmdline, background, -1, -1), background);
-        aob_unload(&ctx);
-    } else if (elf) {
-        report_spawn(name, elf_spawn(name, cmdline, background, -1, -1), background);
-    }
+    report_spawn(name, aob_spawn(name, cmdline, background, -1, -1), background);
     return 1;
 }

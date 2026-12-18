@@ -22,7 +22,7 @@
   - Full register save/restore (15 GPRs + iretq frame) in assembly
   - Up to 8 concurrent processes with per-process 8KB kernel stacks
   - Process states: UNUSED, READY, RUNNING, BLOCKED, SLEEPING, TERMINATED
-  - Detached background `.aob`/`.elf` jobs using shell `&`
+  - Detached background `.aob` jobs using shell `&`
   - `waitpid` exit-status collection and scheduler-backed sleep/wakeup ticks
   - Private user page and private page-table hierarchy cleanup on process reap
 - **User Mode (Ring 3)**:
@@ -34,7 +34,7 @@
 - **Process Management**:
   - Create, terminate, wait, and list processes
   - Kernel process (PID 0) runs the shell
-  - User processes (PID 1+) run AOB or ELF64 executables
+  - User processes (PID 1+) run AOB executables
   - `ps`, `kill`, `waitpid`, and `reap` shell commands
 - **Syscall Interface (int 0x80)**:
   - System call dispatcher with SYS_WRITE, SYS_EXIT, SYS_OPEN, SYS_READ, SYS_CLOSE
@@ -97,33 +97,6 @@
   - Program metadata: name, version, entry point, code size
   - Direct execution from shell by typing filename
   - Example: `hello.aob` runs the program
-- **ELF64 Executable Support**:
-  - Loads static ELF64 `ET_EXEC` binaries
-  - Supports `PT_LOAD` program segments with file-backed and zeroed BSS ranges
-  - Maps segments into private process address spaces
-  - Example: `hello.elf` runs the ELF program
-- **Raw Binary (.bin) Support**:
-  - Execute raw x86 machine code directly
-  - No header required - pure binary execution
-  - Example: `hello.bin` runs the raw binary
-- **AOB Loader**:
-  - Validates magic number and version
-  - Copies code into private process memory
-  - Executes at specified entry point
-  - Returns control to kernel after execution
-- **aobcompile Tool**:
-  - Converts raw binary to AOB format
-  - Adds proper header with metadata
-  - Command-line interface: `aobcompile input.bin output.aob [name]`
-  - Validates code size limits
-  - Maximum executable size: 16KB
-- **ao.h - User Program API**:
-  - Kernel API for C programs
-  - Terminal I/O functions: `ao_print()`, `ao_println()`, `ao_putchar()`
-  - Color control: `ao_setcolor()`
-  - String utilities: `ao_strlen()`, `ao_strcmp()`, `ao_strcpy()`
-  - Memory utilities: `ao_memset()`, `ao_memcpy()`
-  - Integer printing: `ao_printint()`
 
 ### Storage
 - FAT long file names (ASCII), read and written
@@ -288,13 +261,11 @@
 - [ ] Tab completion
 - [ ] Shell piping and redirection (`|`, `>`, `<`)
 - [ ] Shell scripting / batch files
-- [ ] ELF userland examples and build recipe
 - [ ] Better packet timeout tuning and interrupt diagnostics
 
 ### Medium Term
 - [ ] Multiple virtual terminals
 - [ ] DMA for disk I/O
-- [ ] ELF relocation, PIE, and dynamic linking support
 - [ ] Persistent multi-disk mount configuration
 - [ ] More complete UDP sockets and multi-listener dispatch
 

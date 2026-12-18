@@ -69,8 +69,7 @@ void cmd_help(void) {
     terminal_writestring("\n");
     terminal_writestring("Executables:\n");
     terminal_writestring("  *.aob    - Run AOB executable (e.g., hello.aob)\n");
-    terminal_writestring("  *.elf    - Run ELF64 executable (ET_EXEC)\n");
-    terminal_writestring("  &        - Append to *.aob/*.elf to run in background\n");
+    terminal_writestring("  &        - Append to *.aob to run in background\n");
     
     terminal_writestring("\nAvailable colors:\n");
     terminal_writestring("  black, blue, green, cyan, red, magenta, brown,\n");

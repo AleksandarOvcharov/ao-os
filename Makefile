@@ -119,7 +119,10 @@ $(BUILD_DIR)/mkfs-ao: tools/mkfs-ao.c tools/hostio.h | $(BUILD_DIR)
 $(BUILD_DIR)/fsck-ao: tools/fsck-ao.c tools/hostio.h | $(BUILD_DIR)
 	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
 
-host-tools: $(BUILD_DIR)/mkfs-ao $(BUILD_DIR)/fsck-ao
+$(BUILD_DIR)/aobcompile: tools/aobcompile.c | $(BUILD_DIR)
+	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
+
+host-tools: $(BUILD_DIR)/mkfs-ao $(BUILD_DIR)/fsck-ao $(BUILD_DIR)/aobcompile
 
 floppy.img: $(BUILD_DIR)/mkfs-ao
 	@echo "Creating floppy.img..."

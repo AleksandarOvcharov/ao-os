@@ -80,8 +80,8 @@ void ata_select_drive(int slave) {
  * in interrupt.asm), so a timer tick landing mid-transaction could switch
  * to a different process that starts its own disk I/O before this one
  * finishes. Disabling interrupts makes each call atomic with respect to the
- * scheduler. The previous state is restored, never forced on: a caller such
- * as elf_load() holds interrupts off across many sectors.
+ * scheduler. The previous state is restored, never forced on, so a caller
+ * that already holds interrupts off keeps them off.
  * This never risks a GETCHAR-style deadlock: unlike waiting on a keypress,
  * ata_wait_bsy()/ata_wait_drq() poll a hardware status port that updates
  * on its own regardless of whether interrupts are enabled. */

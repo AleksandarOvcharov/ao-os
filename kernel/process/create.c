@@ -129,8 +129,8 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     }
 
     p->kernel_rsp = (uint64_t)(uintptr_t)ctx;
-    /* User processes aren't schedulable yet - the caller (aob_spawn/
-     * elf_spawn) still has to map and write the code/API/argv pages after
+    /* User processes aren't schedulable yet - the caller (aob_start)
+     * still has to map and write the code/API/argv pages after
      * this returns. Marking PROC_READY here would let the preemptible
      * scheduler switch to this process (entering ring 3 at its entry
      * point) before any of that setup has run, faulting on an

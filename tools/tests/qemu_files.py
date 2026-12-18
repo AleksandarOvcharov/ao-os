@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Runs tools/tests/user/files.c inside AO OS under QEMU and checks that it reports no failures.
+"""Builds tools/tests/user/files.c into files.aob, runs it inside AO OS under QEMU and checks that it reports no failures.
 
-Needs: x86_64-elf-gcc and x86_64-elf-nm (or AO_CC="gcc <flags>" and AO_NM=nm), qemu-system-x86_64, build/mkfs-ao (make host-tools) and ao-os.iso (make iso).
+Needs: x86_64-elf-gcc and x86_64-elf-nm (or AO_CC="gcc <flags>" and AO_NM=nm), qemu-system-x86_64, build/mkfs-ao and build/aobcompile (make host-tools) and ao-os.iso (make iso).
 Usage: python tools/tests/qemu_files.py
 """
 import os, re, socket, struct, subprocess, sys, time
@@ -14,10 +14,12 @@ KEYS = {' ': 'spc', '.': 'dot', '-': 'minus', '/': 'slash', '\n': 'ret'}
 
 def build_disk():
     os.makedirs(OUT, exist_ok=True)
-    elf = os.path.join(OUT, "files.elf")
+    linked = os.path.join(OUT, "files.out")
+    aob = os.path.join(OUT, "files.aob")
     subprocess.check_call(os.environ.get("AO_CC", "x86_64-elf-gcc").split() + ["-std=gnu99", "-ffreestanding", "-O2", "-nostdlib", "-mno-red-zone",
-                           "-mno-sse", "-I" + os.path.join(ROOT, "include"), "-e", "_start", "-s",
-                           "-Wl,-z,max-page-size=4096", os.path.join(ROOT, "tools/tests/user/files.c"), "-o", elf])
+                           "-mno-sse", "-I" + os.path.join(ROOT, "include"), "-e", "_start", "-Wl,-Ttext-segment=0x200000",
+                           "-Wl,-z,max-page-size=4096", os.path.join(ROOT, "tools/tests/user/files.c"), "-o", linked])
+    subprocess.check_call([os.path.join(ROOT, "build", "aobcompile" + EXE), linked, aob, "files"])
     img = os.path.join(OUT, "user.img")
     open(img, "wb").write(bytes(1440 * 1024))
     subprocess.check_call([os.path.join(ROOT, "build", "mkfs-ao" + EXE), "-F", "12", "-q", img])
@@ -26,7 +28,7 @@ def build_disk():
     spf, spc = struct.unpack_from("<H", d, 22)[0], d[13]
     root = (rsv + nfat * spf) * 512
     data = root + rootn * 32
-    blob = open(elf, "rb").read()
+    blob = open(aob, "rb").read()
     count = (len(blob) + 512 * spc - 1) // (512 * spc)
     for k in range(count):                      # one FAT12 chain starting at cluster 2
         c = 2 + k
@@ -37,7 +39,7 @@ def build_disk():
             w = (w & 0x000F) | (val << 4) if c & 1 else (w & 0xF000) | val
             struct.pack_into("<H", d, o, w)
     d[data:data + len(blob)] = blob
-    d[root:root + 11] = b"FILES   ELF"
+    d[root:root + 11] = b"FILES   AOB"
     d[root + 11] = 0x20
     struct.pack_into("<HI", d, root + 26, 2, len(blob))
     open(img, "wb").write(d)
@@ -107,9 +109,9 @@ def main():
     try:
         time.sleep(18)                          # boot
         q.type("echo warmup\n"); time.sleep(3); q.type("\n"); time.sleep(2)   # the first keys after boot are unreliable
-        for command, done in (("files.elf", "files done, failures: 0"),
+        for command, done in (("files.aob", "files done, failures: 0"),
                               ("mount ramfs /ram", "Mounted ramfs"),
-                              ("files.elf ram", "ram done, failures: 0")):
+                              ("files.aob ram", "ram done, failures: 0")):
             q.type("clear\n"); q.type(command + "\n")
             found = q.wait_for(done, 60)
             print(("ok   " if found else "FAIL ") + command)

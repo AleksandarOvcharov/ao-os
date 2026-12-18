@@ -14,7 +14,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **VESA graphics**: 1024x768 framebuffer text (128x48 cells, 16 colors, BIOS font), 80x25 VGA text mode when the BIOS has no such mode; 1000-line scrollback (PageUp/PageDown)
 - **Interrupt-Driven Keyboard**: PS/2 keyboard via IRQ1 with ring buffer (no polling)
 - **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectory support
-- **AOB + ELF Executables**: Custom AOB binaries and ELF64 `ET_EXEC` user programs with syscall API
+- **AOB executables**: the only program format, written in C against `include/ao.h` (files, heap, network, graphics and mouse system calls)
 - **Per-Process Page Tables**: User processes run with private CR3 address spaces and isolated user pages
 - **VFS + Block Cache**: FAT/RAMFS are mounted through a VFS mount table with cached sector I/O for FAT
 - **PCI + Networking**: PCI scan, IRQ-driven NE2000 and virtio-net drivers, DHCP with lease renewal, ARP, IPv4 routing via gateway, ICMP ping, UDP, DNS resolver, TCP with a sliding window, congestion control and fast retransmit, and an HTTP/1.1 client (`wget`) that reaches the real internet through QEMU user-mode networking
@@ -107,7 +107,7 @@ ao-os/
 │   │                    # http/, tls/
 │   ├── crypto/          # Hashes, HKDF, AEAD ciphers, X25519, RSA, ECDSA
 │   ├── shell/           # core/ (line editing, dispatch, pipes) and commands/
-│   ├── aob/ exec/       # AOB and ELF64 loaders
+│   ├── aob/             # AOB loader
 │   ├── editor/          # Text editor
 │   ├── installer/       # OS installer
 │   └── lib/             # String and memory functions
@@ -150,19 +150,20 @@ User programs reach the network through the socket calls in `include/ao.h`:
 TCP (`ao_resolve`, `ao_connect`, `ao_listen`, `ao_accept`, `ao_send`,
 `ao_recv`, `ao_sockclose`), UDP (`ao_udp_open`, `ao_sendto`, `ao_recvfrom`) and
 TLS (`ao_tls_connect`, whose socket works with `ao_send` and `ao_recv`).
-Three examples are built as ELF files:
+Programs are C files built into `.aob` files (`make host-tools` once, then):
 
 ```bash
-make -C examples elf
+make -C examples
 ```
 
-Copy them (`examples/*.elf`) to a disk that AO OS can read:
+Copy them (`examples/*.aob`) to a disk that AO OS can read. `paint.aob` draws with
+the mouse (graphics mode); the network programs:
 
-- `httpd.elf &` serves a built-in page and the files of the current drive on
+- `httpd.aob &` serves a built-in page and the files of the current drive on
   port 80; stop it with `kill <pid>`.
-- `fetch.elf example.com` prints what an HTTP server answers; `fetch.elf
+- `fetch.aob example.com` prints what an HTTP server answers; `fetch.aob
   example.com 443` does the same over HTTPS.
-- `udpecho.elf &` returns every UDP datagram sent to port 7.
+- `udpecho.aob &` returns every UDP datagram sent to port 7.
 
 To reach the server from the host in QEMU, forward a port by adding
 `hostfwd=tcp:127.0.0.1:8080-:80` to `-netdev user,id=n0`, then open
@@ -195,7 +196,7 @@ connections exist at once, shared with the kernel.
 - `mount <type> <path>` / `umount <path>` / `mounts` - Manage and list VFS mounts
 - `cat /proc/processes`, `cat /dev/null`, `cat /dev/zero` - Use pseudo-filesystems and devices
 - `install` - Reinstall AO OS using FAT12, FAT16, or FAT32
-- `*.aob` / `*.elf` - Run AOB or ELF64 user executables; append `&` for background execution
+- `*.aob` - Run an AOB program; append `&` for background execution
 - `mem` - Display memory usage statistics
 - `uptime` - Display system uptime
 - `color <fg>` - Change text color (e.g., `color light_green`)
@@ -222,9 +223,9 @@ bootloader --> kernel --> drivers --> fs --> memory --> process --> user program
 AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 
 - **Kernel process (PID 0)** runs the shell in ring 0
-- **User processes (PID 1+)** execute AOB or ELF64 binaries in ring 3 (user mode)
+- **User processes (PID 1+)** execute AOB programs in ring 3 (user mode)
 - **Round-robin scheduler** with 50ms time quantum, driven by PIT timer at 100Hz
-- **Background jobs**: `.aob` and `.elf` programs can run detached with `&`, allowing multiple isolated user processes to share CPU time
+- **Background jobs**: `.aob` programs can run detached with `&`, allowing multiple isolated user processes to share CPU time
 - **waitpid/sleep**: user programs can wait for child process exit and sleep on scheduler wakeup ticks
 - **Context switching** saves/restores all 15 GPRs + CPU interrupt frame (RIP, CS, RFLAGS, RSP, SS)
 - **TSS** provides RSP0 for automatic ring 3 -> ring 0 stack switching on interrupts
@@ -232,13 +233,13 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 
 ## Limitations
 
-- Programs start children (`ao_spawn`, ELF only) and wait for them; there are no
+- Programs start children (`ao_spawn`) and wait for them; there are no
   process groups, and Ctrl+C does not reach a shell pipeline. A child of a piped
   program writes to the terminal, not into the pipe
 - FAT long names are ASCII; a name that fits 8.3 is stored upper case. No permissions
 - VFS has mount/umount commands, `/proc`, and `/dev`, but lacks per-mount CWD tracking and persistent multi-disk mount configuration
 - Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)
-- ELF support is limited to static ELF64 `ET_EXEC` load segments; no dynamic linker yet
+- Programs are position-dependent flat images linked at 0x200000 (no relocation or dynamic linking); there is no ELF support, by design
 - Inter-process communication is limited to pipes
 - Signals: SIGINT (Ctrl+C), SIGKILL, SIGTERM, SIGUSR1/2 and SIGCHLD. Handlers run
   one at a time; `ao_sleep_ticks`, `ao_waitpid` and `ao_accept` return early for
@@ -249,7 +250,6 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - [ ] More complete UDP sockets and multi-listener dispatch
 - [ ] Better packet timeout tuning and interrupt diagnostics
 - [ ] Multiple physical block-device mounting under `/mnt`
-- [ ] ELF relocation, PIE, and dynamic linking support
 - [ ] FAT write optimizations
 - [ ] Graphics mode (VESA framebuffer)
 - [ ] Shared memory

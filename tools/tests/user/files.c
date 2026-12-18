@@ -11,7 +11,7 @@ static void check(const char* name, int ok) {
 
 static char big[40000], back[40000];
 
-/* "files.elf writer N": appends 100 lines of 10 bytes to shared.log, as does its twin. */
+/* "files.aob writer N": appends 100 lines of 10 bytes to shared.log, as does its twin. */
 static void writer(char tag) {
     int fd = ao_open_mode("shared.log", AO_O_APPEND);
     char line[10];
@@ -24,7 +24,7 @@ static void writer(char tag) {
     ao_exit(fd < 0);
 }
 
-/* "files.elf ram": the same on a ramfs mounted at /ram (mount ramfs /ram), past 16 KiB. */
+/* "files.aob ram": the same on a ramfs mounted at /ram (mount ramfs /ram), past 16 KiB. */
 static void ram(void) {
     static char data[40000];
     for (int i = 0; i < (int)sizeof(data); i++) data[i] = (char)('a' + i % 23);
@@ -133,7 +133,7 @@ void _start(void) {
 
     /* two writers appending to one file at once */
     ao_unlink("shared.log");
-    int a = ao_spawn("files.elf writer A"), b = ao_spawn("files.elf writer B"), st = 0;
+    int a = ao_spawn("files.aob writer A"), b = ao_spawn("files.aob writer B"), st = 0;
     ao_waitpid(a, &st, 0); ao_waitpid(b, &st, 0);
     fd = ao_open("shared.log");
     int got = fd >= 0 ? ao_read(fd, back, 4000) : -1, na = 0, nb = 0, clean = got == 2000;

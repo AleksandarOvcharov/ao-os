@@ -1,12 +1,12 @@
 /* SYS_SPAWN, SYS_WAITPID and SYS_KILL: a program and its children. */
 #include "syscall_internal.h"
 #include "ksignal.h"
-#include "elf.h"
+#include "aob.h"
 #include "string.h"
 
 #define CMDLINE_MAX 256
 
-/* Starts an ELF program from "file [args]" as a child of the caller. */
+/* Starts an .aob program from "file [args]" as a child of the caller. */
 int sys_spawn(uint64_t cmd_addr) {
     if (!cmd_addr) return -1;
     long len = user_str_len(cmd_addr);
@@ -16,7 +16,7 @@ int sys_spawn(uint64_t cmd_addr) {
     int n = 0;
     while (cmd[n] && cmd[n] != ' ') { name[n] = cmd[n]; n++; }
     name[n] = '\0';
-    return elf_load(name, cmd, -1, -1);
+    return aob_start(name, cmd, -1, -1);
 }
 
 int sys_waitpid(int pid, uint64_t status_addr, int options) {

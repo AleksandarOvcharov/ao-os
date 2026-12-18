@@ -1,141 +1,99 @@
+/* Loading and starting .aob programs */
 #include "aob.h"
 #include "fs.h"
 #include "klog.h"
 #include "string.h"
-#include "vga.h"
 #include "process.h"
 #include "vmm.h"
+#include "gfx.h"
+#include "vga.h"
 
-// Kernel API magic - must match ao.h
-#define AO_API_MAGIC 0x414F4150
+#define AO_API_MAGIC 0x414F4150   /* the info page at USER_API_BASE, as ao.h expects */
+#define CHUNK 2048                /* read a piece at a time: the image may be megabytes */
 
-static char aob_buffer[16384];
-
-int aob_load(const char* filename, aob_context_t* ctx) {
-    if (!filename || !ctx) {
-        klog_error("Invalid parameters for aob_load");
-        return -1;
-    }
-    
-    uint32_t file_size;
-    if (fs_read(filename, aob_buffer, &file_size, sizeof(aob_buffer)) != 0) {
-        klog_error("Failed to read AOB file");
-        return -1;
-    }
-    
-    if (file_size < sizeof(aob_header_t)) {
-        klog_error("File too small to be valid AOB");
-        return -1;
-    }
-    
-    aob_header_t* header = (aob_header_t*)aob_buffer;
-    
-    if (header->magic != AOB_MAGIC) {
-        klog_error("Invalid AOB magic number");
-        return -1;
-    }
-    
-    if (header->version != AOB_VERSION) {
-        klog_error("Unsupported AOB version");
-        return -1;
-    }
-    
-    if (header->code_size == 0) {
-        klog_error("AOB has no code");
-        return -1;
-    }
-    
-    if (file_size < sizeof(aob_header_t) + header->code_size) {
-        klog_error("File size mismatch");
-        return -1;
-    }
-    
-    ctx->code_ptr = (void*)(aob_buffer + sizeof(aob_header_t));
-    ctx->code_size = header->code_size;
-    ctx->entry_point = header->entry_point;
-    memcpy(ctx->name, header->name, 32);
-
-    return 0;
+static void discard(uint64_t pid) {
+    process_terminate(pid);
+    process_waitpid(pid, 0, 1);
 }
 
-int aob_spawn(aob_context_t* ctx, const char* cmdline, int background, int stdin_pipe, int stdout_pipe) {
-    if (!ctx || !ctx->code_ptr) {
-        klog_error("Invalid AOB context");
-        return -1;
-    }
+static int fail(const char* why) {
+    klog_error(why);
+    return -1;
+}
 
-    if (ctx->entry_point >= ctx->code_size) {
-        klog_error("Invalid entry point");
-        return -1;
-    }
+int aob_start(const char* filename, const char* cmdline, int stdin_pipe, int stdout_pipe) {
+    if (!filename) return -1;
 
-    /* Create user process in ring 3 */
-    uint64_t entry = USER_CODE_BASE + ctx->entry_point;
-    const char* pname = ctx->name[0] ? ctx->name : "aob";
-    process_t* proc = process_create(pname, entry, 1);
-    if (!proc) {
-        klog_error("Failed to create process for AOB");
-        return -1;
-    }
+    aob_header_t h;
+    if (fs_read_at(filename, 0, (char*)&h, sizeof h) != (int)sizeof h) return fail("Cannot read AOB file");
+    if (h.magic != AOB_MAGIC) return fail("Not an AOB file");
+    if (h.version != 1 && h.version != 2) return fail("Unsupported AOB version");
+    if (h.version == 1) h.text_size = 0;
+
+    /* The image must fit between the code base and the stack, and the entry
+     * point must lie in its code. */
+    uint64_t room = USER_STACK_BASE - USER_CODE_BASE;
+    if (h.code_size == 0 || h.code_size > room || h.bss_size > room - h.code_size)
+        return fail("AOB image too big");
+    if (h.entry_point >= h.code_size || (h.text_size & 4095) ||
+        h.text_size > ((uint64_t)h.code_size + h.bss_size + 4095) / 4096 * 4096)
+        return fail("Invalid AOB header");
+
+    char pname[32];
+    memcpy(pname, h.name[0] ? h.name : filename, sizeof pname - 1);
+    pname[sizeof pname - 1] = '\0';
+
+    process_t* proc = process_create(pname, USER_CODE_BASE + h.entry_point, 1);
+    if (!proc) return -1;
     proc->stdin_pipe = stdin_pipe;
     proc->stdout_pipe = stdout_pipe;
 
-    /* AOB is a single flat code+data blob with no segment metadata (unlike
-     * ELF's PT_LOAD/p_flags), so there's no way to tell which bytes are
-     * instructions vs. mutable globals - the whole region has to stay
-     * writable and executable. ELF programs get real W^X (see elf.c);
-     * AOB can't without a format change. */
-    uint32_t pages = (ctx->code_size + 4095) / 4096;
-    if (pages == 0) pages = 1;
-    for (uint32_t i = 0; i < pages; i++) {
-        if (process_map_user_page(proc, USER_CODE_BASE + (uint64_t)i * 4096, PTE_WRITABLE) != 0) {
-            process_terminate(proc->pid);
-            return -1;
+    /* Text: user, read-only. The rest: writable and, where the CPU can, not executable. */
+    uint64_t end = USER_CODE_BASE + (uint64_t)h.code_size + h.bss_size;
+    uint64_t data_flags = PTE_WRITABLE | ((h.text_size && vmm_nx_supported()) ? PTE_NX : 0);
+    for (uint64_t va = USER_CODE_BASE; va < end; va += 4096) {
+        uint64_t flags = va < USER_CODE_BASE + h.text_size ? 0 : data_flags;
+        if (process_map_user_page(proc, va, flags) != 0) { discard(proc->pid); return fail("Out of memory for AOB"); }
+    }
+
+    char buf[CHUNK];
+    for (uint32_t done = 0; done < h.code_size; ) {
+        uint32_t want = h.code_size - done < CHUNK ? h.code_size - done : CHUNK;
+        if (fs_read_at(filename, sizeof h + done, buf, want) != (int)want ||
+            process_write_user(proc, USER_CODE_BASE + done, buf, want) != 0) {
+            discard(proc->pid);
+            return fail("AOB file is shorter than its header says");
         }
+        done += want;
+    }
+    if (process_zero_user(proc, USER_CODE_BASE + h.code_size, h.bss_size) != 0) {
+        discard(proc->pid);
+        return fail("Cannot clear AOB bss");
     }
 
-    if (process_write_user(proc, USER_CODE_BASE, ctx->code_ptr, ctx->code_size) != 0) {
-        process_terminate(proc->pid);
-        return -1;
-    }
+    uint64_t api[8] = { AO_API_MAGIC };
+    process_write_user(proc, USER_API_BASE, api, sizeof api);
+    process_setup_user_args(proc, cmdline ? cmdline : filename);
 
-    /* Write kernel API pointers at USER_API_BASE (0x90000).
-     * In ring 3, programs should use int 0x80 syscalls; this page is retained
-     * as a discovery/info page for existing AOB examples. */
-    uintptr_t api[8];
-    memset(api, 0, sizeof(api));
-    api[0] = AO_API_MAGIC;
-    api[1] = (uintptr_t)terminal_putchar;
-    api[2] = (uintptr_t)terminal_writestring;
-    api[3] = (uintptr_t)terminal_setcolor;
-    api[4] = (uintptr_t)terminal_clear;
-    process_write_user(proc, USER_API_BASE, api, sizeof(api));
-    process_setup_user_args(proc, cmdline ? cmdline : pname);
-
-    /* Everything the process needs is mapped and written now - safe to
-     * let the scheduler actually run it. */
+    /* Everything the process needs is mapped and written: let it run. */
     process_activate(proc->pid);
-
-    if (background) {
-        process_detach(proc->pid);
-        return (int)proc->pid;
-    }
-
-    /* Only the foreground process may consume keyboard input (see
-     * process_set_foreground()) - this program is the one the user is
-     * actually interacting with until it exits. A process reading from a
-     * pipe instead of the real keyboard has no need to claim it. */
-    if (stdin_pipe < 0) process_set_foreground(proc->pid);
-    process_wait(proc->pid);
-    if (stdin_pipe < 0) process_set_foreground(0);
-
-    return 0;
+    return (int)proc->pid;
 }
 
-void aob_unload(aob_context_t* ctx) {
-    if (ctx) {
-        ctx->code_ptr = 0;
-        ctx->code_size = 0;
-        ctx->entry_point = 0;
+int aob_spawn(const char* filename, const char* cmdline, int background, int stdin_pipe, int stdout_pipe) {
+    int pid = aob_start(filename, cmdline, stdin_pipe, stdout_pipe);
+    if (pid < 0) return -1;
+
+    if (background) {
+        process_detach((uint64_t)pid);
+        return pid;
     }
+
+    /* Only the foreground process reads the keyboard (process_set_foreground()).
+     * One reading a pipe has no need to claim it. */
+    if (stdin_pipe < 0) process_set_foreground((uint64_t)pid);
+    process_wait((uint64_t)pid);
+    if (stdin_pipe < 0) process_set_foreground(0);
+    if (gfx_take_dirty()) terminal_repaint();     /* it drew over the terminal */
+    return 0;
 }

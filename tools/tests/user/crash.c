@@ -1,10 +1,11 @@
 /* Misbehaving user program: faults on purpose. The kernel must kill only this
  * process and give the shell back.
- *   x86_64-elf-gcc -ffreestanding -nostdlib -O2 -mno-red-zone -mno-sse \
- *       -Iinclude -e _start -Wl,-z,max-page-size=4096 tools/tests/user/crash.c -o crash.elf
- * Usage: crash.elf null|kernel|code|exec|noncanon|div|ud|hlt|io|int3|stack|trap
- * Pipeline cases: "crash.elf flood | crash.elf eat" (reader dies) and
- * "crash.elf die | consumer.aob" (writer dies). */
+ *   x86_64-elf-gcc -ffreestanding -nostdlib -O2 -mno-red-zone -mno-sse -Iinclude -e _start \
+ *       -Wl,-Ttext-segment=0x200000 -Wl,-z,max-page-size=4096 tools/tests/user/crash.c -o crash.out
+ *   build/aobcompile crash.out crash.aob
+ * Usage: crash.aob null|kernel|code|exec|noncanon|div|ud|hlt|io|int3|stack|trap
+ * Pipeline cases: "crash.aob flood | crash.aob eat" (reader dies) and
+ * "crash.aob die | consumer.aob" (writer dies). */
 #include "ao.h"
 
 static volatile int zero;

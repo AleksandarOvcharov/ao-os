@@ -1,5 +1,5 @@
-/* Parent/child and signals, run inside AO OS: "family.elf" prints one line per
- * check; "family.elf wait" just waits for Ctrl+C. */
+/* Parent/child and signals, run inside AO OS: "family.aob" prints one line per
+ * check; "family.aob wait" just waits for Ctrl+C. */
 #include "ao.h"
 
 static volatile int got_child, got_usr1;
@@ -24,31 +24,31 @@ void _start(void) {
     if (ao_strcmp(mode, "bogus") == 0) { syscall(SYS_SIGRETURN, 0, 0, 0); ao_exit(0); }
     if (ao_strcmp(mode, "spin") == 0) for (;;) { }          /* only user code */
     if (ao_strcmp(mode, "sleep") == 0) for (;;) ao_sleep_ticks(100);
-    if (ao_strcmp(mode, "orphan") == 0) { ao_spawn("family.elf sleep"); ao_exit(0); }
+    if (ao_strcmp(mode, "orphan") == 0) { ao_spawn("family.aob sleep"); ao_exit(0); }
     if (ao_strcmp(mode, "wait") == 0) {
         ao_println("waiting for Ctrl+C");
-        run("family.elf sleep", &status);                    /* Ctrl+C hits the child */
+        run("family.aob sleep", &status);                    /* Ctrl+C hits the child */
         check("ctrl-c-child", status == 128 + SIGINT);
         for (;;) ao_sleep_ticks(100);                        /* and then us */
     }
 
-    check("spawn-wait", run("family.elf child", &status) > 0 && status == ao_getpid());
-    check("no-such-file", ao_spawn("nothing.elf") == -1);
+    check("spawn-wait", run("family.aob child", &status) > 0 && status == ao_getpid());
+    check("no-such-file", ao_spawn("nothing.aob") == -1);
     check("no-child", ao_waitpid(-1, 0, 0) == -1 && ao_waitpid(ao_getpid(), 0, 1) == -1);
     check("kill-foreign", ao_kill(12345, SIGKILL) == -1);
 
     ao_signal(SIGCHLD, on_child);
-    int a = ao_spawn("family.elf child"), b = ao_spawn("family.elf child");
+    int a = ao_spawn("family.aob child"), b = ao_spawn("family.aob child");
     int first = ao_waitpid(-1, &status, 0), second = ao_waitpid(-1, &status, 0);
     check("wait-any", a > 0 && b > 0 && first + second == a + b && first != second);
     check("sigchld", got_child > 0);
     ao_signal(SIGCHLD, SIG_DFL);
 
-    int spin = ao_spawn("family.elf spin");
+    int spin = ao_spawn("family.aob spin");
     check("running", ao_waitpid(spin, 0, 1) == 0);
     check("kill-spinning", ao_kill(spin, SIGTERM) == 0 && ao_waitpid(spin, &status, 0) == spin &&
                            status == 128 + SIGTERM);
-    int nap = ao_spawn("family.elf sleep");
+    int nap = ao_spawn("family.aob sleep");
     ao_sleep_ticks(20);
     check("kill-sleeping", ao_kill(nap, SIGKILL) == 0 && ao_waitpid(nap, &status, 0) == nap &&
                            status == 128 + SIGKILL);
@@ -69,8 +69,8 @@ void _start(void) {
     check("ignore", 1);
 
     check("kernel-handler", syscall(SYS_SIGNAL, SIGUSR2, 0x100000, 0x100000) == -1);
-    check("stray-sigreturn", run("family.elf bogus", &status) > 0 && status == 128 + SIGKILL);
-    check("orphan", run("family.elf orphan", &status) > 0);
+    check("stray-sigreturn", run("family.aob bogus", &status) > 0 && status == 128 + SIGKILL);
+    check("orphan", run("family.aob orphan", &status) > 0);
     ao_println("family done");
     ao_exit(0);
 }

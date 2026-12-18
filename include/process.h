@@ -76,7 +76,7 @@ typedef struct {
     /* -1 = normal terminal/keyboard; else an index into pipe.c's pipe
      * table - SYS_PRINT/PUTCHAR/WRITE and SYS_GETCHAR/READLINE transparently
      * redirect through it instead (see syscall.c). Set only by
-     * aob_spawn()/elf_spawn() at spawn time, before process_activate(). */
+     * aob_start() at spawn time, before process_activate(). */
     int stdin_pipe;
     int stdout_pipe;
 
@@ -107,7 +107,7 @@ int process_waitpid(uint64_t pid, int* status, int options);
 int process_list(process_t** list);
 int process_reap_terminated(void);
 void process_detach(uint64_t pid);
-/* Marks a PROC_LOADING process schedulable. Callers (aob_spawn/elf_spawn)
+/* Marks a PROC_LOADING process schedulable. Callers (aob_start)
  * must call this only after they've finished mapping and writing all of
  * the process's code/API/argv pages - see PROC_LOADING. */
 void process_activate(uint64_t pid);
@@ -127,7 +127,7 @@ int process_setup_user_args(process_t* p, const char* full_cmd);
  * from the buffer (see syscall.c); everyone else just never reads from it.
  * Defaults to 0 (no user process - i.e. only the kernel/shell's own direct
  * keyboard_getchar() calls go through). Set/restored around a *foreground*
- * aob_spawn/elf_spawn wait; a background ('&') job is never made
+ * aob_spawn waits; a background ('&') job is never made
  * foreground, so it can never consume input meant for the shell. */
 void process_set_foreground(uint64_t pid);
 int process_is_foreground(uint64_t pid);

@@ -2,7 +2,14 @@
 
 All notable changes to AO OS will be documented in this file.
 
-## Unreleased - Graphics layer, status bar and resolutions
+## Unreleased - AOB only, mouse and drawing for programs
+
+- AOB is the only executable format. The ELF loader, `.elf` in the shell and in pipes, and `elf.h` are gone; `ao_spawn` starts `.aob` files. `tools/aobcompile` (now built by `make host-tools`) turns what the C compiler links for 0x200000 into an `.aob` (version 2: a read-only executable part and a non-executable writable part, plus bss). A program may be up to 6 MiB (was 16 KiB); the loader reads it in pieces. Version 1 files still load.
+- `examples/Makefile` builds every example (`httpd`, `fetch`, `udpecho` too) into `.aob`; the tests in `tools/tests/user` are `.aob` as well.
+- PS/2 mouse (IRQ12, `kernel/drivers/input/mouse.c`) with an arrow pointer drawn over everything by `gfx.c`.
+- System calls 42-47: `ao_getkey` (a key without waiting), `ao_screen`, `ao_fill_rect`/`ao_draw_pixel`, `ao_draw_text`, `ao_blit`, `ao_mouse`. The terminal is redrawn when a program that drew ends. `examples/paint.c` paints with the mouse.
+
+## Graphics layer, status bar and resolutions
 
 - `include/gfx.h` (`kernel/drivers/display/gfx.c`) draws on the framebuffer: `gfx_fill_rect`, `gfx_draw_char`, `gfx_draw_string` in pixels with the BIOS 8x16 font. The terminal (`fb.c`) is built on it, so a window system can be too.
 - The last row of the screen is a status bar (uptime and free RAM, redrawn once a second from the timer); the terminal and `edit` use the rows above it.

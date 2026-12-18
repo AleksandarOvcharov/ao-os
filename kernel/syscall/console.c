@@ -7,7 +7,7 @@
 #include "version.h"
 
 /* Writes len bytes to this process's stdout - the real terminal, or a pipe
- * if redirected via process_t.stdout_pipe (see aob_spawn()/elf_spawn()).
+ * if redirected via process_t.stdout_pipe (see aob_start()).
  * Returns the byte count written (always len, unless a redirected pipe's
  * reader has gone away, in which case it stops early - see pipe_write()). */
 int write_stdout(process_t* self, const char* data, uint32_t len) {
