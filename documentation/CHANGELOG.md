@@ -2,7 +2,13 @@
 
 All notable changes to AO OS will be documented in this file.
 
-## Unreleased - AOB only, mouse and drawing for programs
+## Unreleased - Programs that come with AO OS
+
+- `apps/` holds the programs every system gets: `grep.aob` (lines containing a text, from a file or standard input), `sort.aob` (`-r` for backwards), `more.aob` (a file a page at a time), `snake.aob` (graphics mode, W A S D) and `paint.aob` (moved here from `examples/`). The Makefile builds them into `.aob` files and `tools/mkapps` turns those into `build/apps_data.c`, so they travel inside the kernel.
+- The installer copies them to the new volume with the kernel's FAT driver (FAT12, FAT16 and FAT32 checked: they are on the disk after the reboot and `fsck-ao` finds it clean). A live system (no FAT disk) has them in its ramfs.
+- `grep.aob` and `sort.aob` read standard input too, but a pipe only connects two `.aob` programs, so `cat file | grep.aob x` is not possible (cat is a shell command).
+
+## AOB only, mouse and drawing for programs
 
 - AOB is the only executable format. The ELF loader, `.elf` in the shell and in pipes, and `elf.h` are gone; `ao_spawn` starts `.aob` files. `tools/aobcompile` (now built by `make host-tools`) turns what the C compiler links for 0x200000 into an `.aob` (version 2: a read-only executable part and a non-executable writable part, plus bss). A program may be up to 6 MiB (was 16 KiB); the loader reads it in pieces. Version 1 files still load.
 - `examples/Makefile` builds every example (`httpd`, `fetch`, `udpecho` too) into `.aob`; the tests in `tools/tests/user` are `.aob` as well.

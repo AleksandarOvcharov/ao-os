@@ -156,8 +156,9 @@ Programs are C files built into `.aob` files (`make host-tools` once, then):
 make -C examples
 ```
 
-Copy them (`examples/*.aob`) to a disk that AO OS can read. `paint.aob` draws with
-the mouse (graphics mode); the network programs:
+Programs that every installation gets are in `apps/` (`grep.aob`, `sort.aob`, `more.aob`, `snake.aob`, `paint.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file there.
+
+The network examples in `examples/` (copy their `.aob` files to a disk AO OS can read):
 
 - `httpd.aob &` serves a built-in page and the files of the current drive on
   port 80; stop it with `kill <pid>`.
