@@ -31,7 +31,12 @@ BOOT_OBJ = $(BUILD_DIR)/boot.o $(BUILD_DIR)/interrupt.o $(BUILD_DIR)/gdt_asm.o
 # Every .c file under kernel/ is part of the kernel; its object mirrors the
 # path under build/.
 C_SRCS = $(wildcard $(KERNEL_DIR)/*/*.c $(KERNEL_DIR)/*/*/*.c $(KERNEL_DIR)/*/*/*/*.c)
-KERNEL_OBJS = $(C_SRCS:%.c=$(BUILD_DIR)/%.o)
+KERNEL_OBJS = $(C_SRCS:%.c=$(BUILD_DIR)/%.o) $(BUILD_DIR)/apps_data.o
+
+# The programs every installation gets: apps/*.c, built into .aob files and carried inside the kernel
+APP_CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -O2 -nostdlib -mno-red-zone -mno-sse -fno-pie -no-pie \
+             -Iinclude -e _start -Wl,-Ttext-segment=0x200000 -Wl,-z,max-page-size=4096
+APP_AOBS = $(patsubst apps/%.c,$(BUILD_DIR)/apps/%.aob,$(wildcard apps/*.c))
 
 KERNEL_ELF  = $(BUILD_DIR)/ao-os.elf
 KERNEL_BIN  = $(BUILD_DIR)/ao-os.bin
@@ -121,6 +126,20 @@ $(BUILD_DIR)/fsck-ao: tools/fsck-ao.c tools/hostio.h | $(BUILD_DIR)
 
 $(BUILD_DIR)/aobcompile: tools/aobcompile.c | $(BUILD_DIR)
 	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
+
+$(BUILD_DIR)/mkapps: tools/mkapps.c | $(BUILD_DIR)
+	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
+
+$(BUILD_DIR)/apps/%.aob: apps/%.c apps/lines.h include/ao.h $(BUILD_DIR)/aobcompile
+	@mkdir -p $(@D)
+	$(CC) $(APP_CFLAGS) -o $(BUILD_DIR)/apps/$*.out $<
+	$(BUILD_DIR)/aobcompile $(BUILD_DIR)/apps/$*.out $@ $* > /dev/null
+
+$(BUILD_DIR)/apps_data.c: $(APP_AOBS) $(BUILD_DIR)/mkapps
+	$(BUILD_DIR)/mkapps $@ $(APP_AOBS)
+
+$(BUILD_DIR)/apps_data.o: $(BUILD_DIR)/apps_data.c
+	$(CC) $(CFLAGS) -c $< -o $@
 
 host-tools: $(BUILD_DIR)/mkfs-ao $(BUILD_DIR)/fsck-ao $(BUILD_DIR)/aobcompile
 
