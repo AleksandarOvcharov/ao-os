@@ -1,6 +1,7 @@
 /* The fs_* interface: chooses the root filesystem and forwards to the VFS. */
 #include "fs_internal.h"
 #include "entropy.h"
+#include "apps.h"
 
 /* One caller in the filesystem at a time: programs are preempted in the middle
  * of a call, and the drivers below keep global state (the current directory,
@@ -45,6 +46,7 @@ void fs_init(void) {
         klog_info("VFS mounted FAT root filesystem");
     } else {
         ramfs_init();
+        apps_install(ramfs_create);          /* a live system has nothing else to run */
         vfs_mount_root(&ramfs_ops);
         vfs_mount("/dev", &dev_ops);
         vfs_mount("/proc", &proc_ops);

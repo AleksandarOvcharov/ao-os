@@ -3,6 +3,8 @@
 #include "block_cache.h"
 #include "keyboard.h"
 #include "klog.h"
+#include "apps.h"
+#include "fat.h"
 
 static installer_fs_t selected_fs = INSTALLER_FS_FAT16;
 
@@ -45,6 +47,14 @@ static installer_fs_t choose_filesystem(void) {
     for (;;) { unsigned char c=keyboard_getchar(); if (c>='1'&&c<='3') { terminal_putchar(c); terminal_writestring("\n"); return c=='1'?INSTALLER_FS_FAT12:(c=='2'?INSTALLER_FS_FAT16:INSTALLER_FS_FAT32); } asm volatile("hlt"); }
 }
 
+/* The new volume is mounted with the kernel's own FAT driver, which copies the programs in. */
+static int install_apps(void) {
+    fat_init();
+    if (!fat_available()) return INSTALLER_WRITE_ERROR;
+    terminal_writestring("Copying programs...\n");
+    return apps_install(fat_create) == app_count ? INSTALLER_OK : INSTALLER_WRITE_ERROR;
+}
+
 static int run_install(void) {
     terminal_writestring("\n================ AO OS Installer ================\n");
     if (installer_detect_disk()!=INSTALLER_OK) return INSTALLER_NO_DISK;
@@ -52,6 +62,7 @@ static int run_install(void) {
     if (installer_prepare_disk()!=INSTALLER_OK) { klog_error("Installer disk preparation failed"); return INSTALLER_WRITE_ERROR; }
     if (installer_format_filesystem()!=INSTALLER_OK) { klog_error("Installer filesystem format failed"); return INSTALLER_WRITE_ERROR; }
     if (write_welcome_files()!=INSTALLER_OK) { klog_error("Installer welcome file creation failed"); return INSTALLER_WRITE_ERROR; }
+    if (install_apps()!=INSTALLER_OK) { klog_error("Installer could not copy the programs"); fat_init(); return INSTALLER_WRITE_ERROR; }
     installer_install_kernel(); installer_install_bootloader();
     terminal_writestring("Installation complete. Rebooting in 3 seconds...\n"); klog_info("Installation completed successfully");
     extern void timer_wait(uint32_t); extern void system_reboot(void); timer_wait(300); system_reboot(); return INSTALLER_OK;
