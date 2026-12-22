@@ -48,7 +48,9 @@ def build_disk():
 def kernel_symbols():
     nm = os.environ.get("AO_NM", "x86_64-elf-nm").split()
     out = subprocess.check_output(nm + [os.path.join(ROOT, "build", "ao-os.elf")]).decode()
-    return {name: int(addr, 16) for addr, _, name in (l.split() for l in out.splitlines() if len(l.split()) == 3)}
+    rows = [l.split() for l in out.splitlines() if len(l.split()) == 3]
+    rows.sort(key=lambda r: r[1].isupper())     # globals last: they win over a file's own symbol of the same name
+    return {name: int(addr, 16) for addr, _, name in rows}
 
 SYMS = {}
 STRIDE = 240                                   # TERM_MAX_WIDTH in include/vga.h
@@ -79,7 +81,7 @@ class Qemu:
         return out.decode(errors="ignore")
     def type(self, text):
         for ch in text:
-            self.cmd("sendkey " + KEYS.get(ch, ch), 0.12)
+            self.s.sendall(("sendkey %s 20\n" % KEYS.get(ch, ch)).encode()); time.sleep(0.08)
     def screen(self):
         """The last 30 lines of the terminal. The screen is a framebuffer, so this reads the terminal's own
         history out of the kernel's memory (addresses from the symbol table; the kernel is identity-mapped)."""
