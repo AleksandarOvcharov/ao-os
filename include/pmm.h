@@ -28,6 +28,8 @@ typedef struct {
 void pmm_init(void);
 uint64_t pmm_alloc_page(void);
 void pmm_free_page(uint64_t addr);
+uint64_t pmm_alloc_pages(uint64_t count);      /* contiguous, or 0 */
+void pmm_free_pages(uint64_t addr, uint64_t count);
 void pmm_mark_region_used(uint64_t base, uint64_t length);
 uint64_t pmm_get_total_pages(void);
 uint64_t pmm_get_free_pages(void);

@@ -128,6 +128,29 @@ void pmm_mark_region_used(uint64_t base, uint64_t length) {
     mark_region_used(base, length);
 }
 
+/* count pages in one piece, or 0. Physical memory is identity mapped, so the
+ * kernel can use it as one buffer. */
+uint64_t pmm_alloc_pages(uint64_t count) {
+    if (count == 0) return 0;
+    uint64_t flags = arch_irq_save();
+    uint64_t run = 0;
+    for (uint64_t i = 0x100000 / PAGE_SIZE; i < MAX_PAGES; i++) {
+        run = bitmap_test(i) ? 0 : run + 1;
+        if (run < count) continue;
+        uint64_t first = i + 1 - count;
+        for (uint64_t p = first; p <= i; p++) bitmap_set(p);
+        free_pages -= count;
+        arch_irq_restore(flags);
+        return first * PAGE_SIZE;
+    }
+    arch_irq_restore(flags);
+    return 0;
+}
+
+void pmm_free_pages(uint64_t addr, uint64_t count) {
+    for (uint64_t i = 0; i < count; i++) pmm_free_page(addr + i * PAGE_SIZE);
+}
+
 uint64_t pmm_alloc_page(void) {
     /* Search bitmap for a free page, starting above 1 MB */
     uint64_t start = 0x100000 / PAGE_SIZE;  /* Skip low memory */
