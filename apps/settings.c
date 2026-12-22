@@ -57,10 +57,7 @@ static void save(void) {
     if (boot) text[5] = '1';
     hex_text(text + 13);
     text[19] = '\n';
-    int fd = ao_open_mode(CONFIG, AO_O_WRITE);
-    int ok = fd >= 0 && ao_fwrite(fd, text, sizeof text - 1) == (int)sizeof text - 1;
-    ao_close(fd);
-    if (!ok) ui_message("The settings could not be saved.", "OK");
+    if (ao_write_file(CONFIG, text, sizeof text - 1) != 0) ui_message("The settings could not be saved.", "OK");
 }
 
 static ui_button_t other = { 16, 140, 0, "Other color..." };

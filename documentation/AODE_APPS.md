@@ -38,8 +38,8 @@ All three also work without the desktop, on the whole screen. Ctrl+Q closes them
 | `settings.aob` | wallpaper color, start at boot; saved at once | Space: start at boot |
 
 Limits: `files` deletes only empty folders and does not start programs that work in the terminal. `notepad` does not wrap long lines, has no selection or
-clipboard, and shows a tab as one space. It writes straight into the file, so a full disk can
-leave the file cut short; the text stays in the window.
+clipboard, and shows a tab as one space. If the disk is too full to save, the file keeps
+its old text and the new text stays in the window: a save needs room for both at once.
 
 ## Writing a program with a window
 

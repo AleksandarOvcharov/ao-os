@@ -115,10 +115,7 @@ static int save(int ask_name) {
             if (ui_message("This file exists. Replace it?", "Yes|No") != 0) return 0;
         }
     }
-    int fd = ao_open_mode(file, AO_O_WRITE);
-    int ok = fd >= 0 && (!size || ao_fwrite(fd, text, (uint32_t)size) == size);
-    ao_close(fd);
-    if (!ok) { ui_message("The file could not be saved.\nThe text is still here.", "OK"); return 0; }
+    if (ao_write_file(file, text, (uint32_t)size) != 0) { ui_message("The file could not be saved.\nThe text is still here.", "OK"); return 0; }
     ao_strcpy(name, file);
     dirty = 0;
     return 1;
