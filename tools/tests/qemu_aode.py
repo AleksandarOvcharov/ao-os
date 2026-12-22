@@ -72,9 +72,6 @@ class Desktop(Qemu):
         self.failed += not good
     def windows(self):
         return self.word("nwins")
-
-    def windows(self):
-        return self.word("nwins")
     def say(self, command, expect, seconds=15):
         """Types a command in the terminal and waits for its answer."""
         self.type("clear\n"); self.type(command + "\n")
@@ -157,6 +154,8 @@ def notepad(q):
     q.click(*close_box(2, 560)); q.shot("question")
     q.key("esc"); time.sleep(0.5); q.shot("cancelled")
     q.check("closing with changes asks, and Esc keeps the window", q.windows() == 2 and q.at(x + 280, y + 200) == WHITE)
+    q.click(*close_box(2, 560)); q.key("esc"); time.sleep(0.5)
+    q.check("so does closing it again after that", q.windows() == 2)
     q.drag(x + 560, y + 400, x + 400, y + 250); time.sleep(0.5); q.shot("smaller")
     q.check("it draws again in a new size", q.at(x + 200, y + 200) == WHITE and q.at(x + 450, y + 300) != WHITE)
     q.key("ctrl-q"); time.sleep(0.5); q.key("y"); time.sleep(1)
@@ -168,6 +167,14 @@ def notepad(q):
     q.key("ret"); q.key("ctrl-o"); q.type("nothing\n"); time.sleep(0.5); q.shot("missing"); q.key("ret")
     q.type("x"); q.key("ctrl-q"); q.key("n"); time.sleep(1)
     q.check("No closes without saving", q.windows() == 1)
+
+    q.click(*icon(1), 2); time.sleep(1); q.type("x")
+    q.click(20, BAR + 12); q.click(60, BAR - 12); time.sleep(2); q.shot("exit_asks")
+    q.check("Exit to shell waits for unsaved text", q.windows() == 2 and q.at(900, 600) == TEAL)
+    q.key("esc"); time.sleep(1.5); q.type("y")
+    q.check("and Esc keeps the desktop and the text", q.windows() == 2)
+    q.click(20, BAR + 12); q.click(60, BAR - 12); q.key("n"); time.sleep(1.5); q.shot("exit")
+    q.check("No lets it exit", q.at(900, 600) == (0, 0, 0))
 
 def files(q):
     q.wait_boot()
@@ -195,8 +202,10 @@ def files(q):
     q.click(x + 60, y + 58 + 10 + row * 18, 2); time.sleep(1)
     q.check("a program with a window is", q.windows() == 3)
     q.type("q"); time.sleep(0.5)
+    q.key("pgup"); q.key("pgup"); q.key("d"); q.key("y"); time.sleep(0.5); q.shot("folder_deleted")
     q.key("ctrl-q"); time.sleep(0.5)
     q.check("Ctrl+Q closes files", q.windows() == 1)
+    q.say("ls", "paint.aob"); q.check("Delete deletes an empty folder", "docs" not in q.screen())
 
 def install(q):
     q.wait_boot()
