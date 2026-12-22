@@ -22,7 +22,8 @@ static void wget_sink(void* vctx, const uint8_t* d, uint32_t n) {
     }
 }
 
-static char save_buf[FS_MAX_FILESIZE];
+/* shortcut: a download is kept in memory until it is whole, up to 1 MiB; write it in pieces for more. */
+static char save_buf[0x100000];
 
 void cmd_wget(const char* args) {
     if (!args || !*args) { terminal_writestring("Usage: wget <url> [file]\n"); return; }
@@ -91,7 +92,7 @@ void cmd_wget(const char* args) {
         }
     }
     if (ctx.truncated) {
-        terminal_writestring(ctx.save ? "[file truncated to the filesystem's max file size]\n"
+        terminal_writestring(ctx.save ? "[file truncated at 1 MiB]\n"
                                       : "[output truncated - use: wget <url> <file>]\n");
     }
 }
