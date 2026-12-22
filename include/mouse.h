@@ -12,11 +12,11 @@ void mouse_get(int* x, int* y, int* buttons);
 
 /* What happened, in order. The driver queues these from the interrupt. */
 typedef struct {
-    int32_t type;       /* 1 moved, 2 button pressed, 3 button released */
+    int32_t type;       /* 1 moved, 2 button pressed, 3 button released, 4 wheel */
     int32_t x, y;       /* pixels */
     int32_t col, row;   /* the text cell under the pointer */
     int32_t buttons;    /* held after this event */
-    int32_t button;     /* press/release: which one (1 left, 2 right, 4 middle) */
+    int32_t button;     /* press/release: which one (1 left, 2 right, 4 middle); wheel: 1 down, -1 up */
 } mouse_event_t;
 
 int  mouse_next_event(mouse_event_t* out);   /* 1 if there was one */

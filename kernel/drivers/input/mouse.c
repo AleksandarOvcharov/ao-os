@@ -1,4 +1,4 @@
-/* PS/2 mouse: three-byte packets on IRQ12 move the pointer */
+/* PS/2 mouse: packets (four bytes with a wheel) on IRQ12 move the pointer */
 #include "mouse.h"
 #include "io.h"
 #include "idt.h"
@@ -11,8 +11,8 @@
 
 static volatile int mx, my, mbuttons;
 static int max_x = 639, max_y = 399;
-static uint8_t packet[3];
-static int cycle;
+static uint8_t packet[4];
+static int cycle, packet_size = 3;
 
 #define QUEUE_SIZE 64
 static mouse_event_t queue[QUEUE_SIZE];
@@ -68,6 +68,11 @@ static void send_mouse(uint8_t b) {
     if (wait_output() == 0) inb(0x60);      /* its acknowledgement */
 }
 
+static void set_rate(uint8_t rate) {
+    send_mouse(0xF3);
+    send_mouse(rate);
+}
+
 void mouse_init(void) {
     /* The keyboard interrupt would take the controller's answers off port 0x60. */
     uint64_t flags = arch_irq_save();
@@ -81,6 +86,12 @@ void mouse_init(void) {
     if (wait_input() == 0) outb(0x60, config);
 
     send_mouse(0xF6);                       /* defaults */
+    set_rate(200);                          /* this sequence turns the wheel on (IntelliMouse) */
+    set_rate(100);
+    set_rate(80);
+    send_mouse(0xF2);                       /* which mouse now? 3: with a wheel */
+    if (wait_output() == 0 && inb(0x60) == 3) packet_size = 4;
+    set_rate(200);                          /* 200 reports a second instead of 100 */
     send_mouse(0xF4);                       /* send packets */
     arch_irq_restore(flags);
 
@@ -102,7 +113,7 @@ void mouse_irq_handler(void) {
 
     if (cycle == 0 && !(b & 0x08)) return;  /* out of step: wait for a first byte */
     packet[cycle++] = b;
-    if (cycle < 3) return;
+    if (cycle < packet_size) return;
     cycle = 0;
     if (packet[0] & 0xC0) return;           /* overflow: the motion is garbage */
 
@@ -120,6 +131,7 @@ void mouse_irq_handler(void) {
         if ((mbuttons & b) && !(old_buttons & b)) push(2, b);
         if (!(mbuttons & b) && (old_buttons & b)) push(3, b);
     }
+    if (packet_size == 4 && packet[3]) push(4, (int8_t)packet[3] > 0 ? 1 : -1);
 }
 
 void mouse_get(int* x, int* y, int* buttons) {
