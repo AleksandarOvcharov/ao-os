@@ -4,7 +4,8 @@
  * it never reaches AO OS) or a raw flat binary that starts at 0x200000:
  *   x86_64-elf-gcc -std=gnu99 -ffreestanding -nostdlib -O2 -mno-red-zone -mno-sse -Iinclude \
  *       -e _start -Wl,-Ttext-segment=0x200000 -Wl,-z,max-page-size=4096 prog.c -o prog.out
- *   aobcompile prog.out prog.aob [name]
+ *   aobcompile [-w] prog.out prog.aob [name]
+ * -w: the program opens a window, so the desktop does not run it in the terminal.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +14,7 @@
 
 #define AOB_MAGIC   0x00424F41
 #define AOB_VERSION 2
+#define AOB_FLAG_WINDOW 1
 #define BASE        0x200000ULL
 #define MAX_IMAGE   (0x800000ULL - BASE)    /* up to the user stack */
 
@@ -90,8 +92,10 @@ static int from_elf(const uint8_t* in, size_t len, aob_header_t* h, uint8_t** im
 }
 
 int main(int argc, char** argv) {
+    int window = argc > 1 && strcmp(argv[1], "-w") == 0;
+    if (window) { argv++; argc--; }
     if (argc < 3) {
-        fprintf(stderr, "Usage: %s <program linked at 0x200000> <output.aob> [name]\n", argv[0]);
+        fprintf(stderr, "Usage: aobcompile [-w] <program linked at 0x200000> <output.aob> [name]\n");
         return 1;
     }
 
@@ -108,6 +112,7 @@ int main(int argc, char** argv) {
     memset(&h, 0, sizeof h);
     h.magic = AOB_MAGIC;
     h.version = AOB_VERSION;
+    h.flags = window ? AOB_FLAG_WINDOW : 0;
     uint8_t* image = in;
     if (len >= 4 && memcmp(in, "\x7f" "ELF", 4) == 0) {
         if (from_elf(in, len, &h, &image)) return 1;
