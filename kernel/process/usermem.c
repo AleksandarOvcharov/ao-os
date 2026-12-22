@@ -79,32 +79,25 @@ int process_zero_user(process_t* p, uint64_t virt, uint64_t size) {
     return 0;
 }
 
+/* The page at USER_ARGV_BASE, still zero: argc, 16 pointers, then the words themselves. */
 int process_setup_user_args(process_t* p, const char* full_cmd) {
     if (!p || !full_cmd) return -1;
 
-    uint8_t page[PAGE_SIZE];
-    memset(page, 0, sizeof(page));
-
-    uint64_t* base = (uint64_t*)page;
-    char* strbuf = (char*)(page + 8 + 16 * 8);
-    int strbuf_pos = 0;
-    int argc = 0;
+    uint64_t argc = 0, at = USER_ARGV_BASE + 8 + 16 * 8;
     const char* s = full_cmd;
 
-    while (*s && argc < 16 && strbuf_pos < (int)(PAGE_SIZE - 8 - 16 * 8 - 1)) {
+    while (argc < 16) {
         while (*s == ' ') s++;
         if (!*s) break;
         const char* tok = s;
         while (*s && *s != ' ') s++;
-        int len = (int)(s - tok);
-        if (strbuf_pos + len + 1 >= (int)(PAGE_SIZE - 8 - 16 * 8)) break;
+        uint64_t len = (uint64_t)(s - tok);
+        if (at + len + 1 >= USER_ARGV_BASE + PAGE_SIZE) break;
 
-        base[1 + argc] = USER_ARGV_BASE + 8 + 16 * 8 + (uint64_t)strbuf_pos;
-        memcpy(strbuf + strbuf_pos, tok, (size_t)len);
-        strbuf_pos += len;
-        strbuf[strbuf_pos++] = '\0';
+        if (process_write_user(p, USER_ARGV_BASE + 8 + argc * 8, &at, 8) != 0 ||
+            process_write_user(p, at, tok, len) != 0) return -1;
+        at += len + 1;
         argc++;
     }
-    base[0] = (uint64_t)argc;
-    return process_write_user(p, USER_ARGV_BASE, page, PAGE_SIZE);
+    return process_write_user(p, USER_ARGV_BASE, &argc, 8);
 }
