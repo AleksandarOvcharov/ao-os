@@ -227,6 +227,15 @@ def install(q):
         if q.at(900, 300) == TEAL and q.at(600, BAR + 4) == GREY: break
     q.check("the desktop starts by itself after boot", q.at(900, 300) == TEAL)
 
+    q.cmd("system_reset")                          # memory survives it, until the kernel clears its own
+    end = time.time() + 60
+    while time.time() < end and q.word("aode_config") != 0: q.key("ret")     # the boot menu
+    while time.time() < end and q.word("aode_config") != 1: q.key("esc")     # it reads the file, then asks
+    q.key("esc"); q.type("\n"); time.sleep(2); q.shot("esc")
+    q.check("it offers the shell before the desktop", "Press Esc for the shell." in q.screen())
+    q.check("Esc at boot stays in the shell", q.at(900, 300) != TEAL)
+    q.say("cat /aode.cfg", "boot=1")
+
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
 PARTS = [desktop, settings, notepad, files, leaving, install]
 

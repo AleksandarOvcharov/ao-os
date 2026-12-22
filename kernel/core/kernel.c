@@ -27,6 +27,14 @@
 #define BOOT_FLAG_ADDR  ((volatile uint8_t*)0x7000)
 #define BOOT_FLAG_REINSTALL  0x01
 
+/* A way out if the desktop crashes at every boot: one second to press Esc. */
+static int stay_in_shell(void) {
+    terminal_writestring("Starting the desktop. Press Esc for the shell.\n");
+    for (uint32_t start = timer_get_ticks(); timer_get_ticks() - start < TIMER_HZ; process_idle())
+        if (keyboard_getchar() == 27) return 1;
+    return 0;
+}
+
 void kernel_main(void) {
     terminal_initialize();
     serial_init();
@@ -104,7 +112,7 @@ void kernel_main(void) {
     scheduler_start();
 
     shell_init();
-    if (aode_boot_wanted()) aode_start();
+    if (aode_boot_wanted() && !stay_in_shell()) aode_start();
     shell_run();
 
     while (1) {
