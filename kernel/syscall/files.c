@@ -155,6 +155,16 @@ int sys_fwrite(int fd, uint64_t addr, uint32_t len) {
     return (int)len;
 }
 
+/* A whole file at once. The filesystem frees the old contents only when the new ones are in place. */
+int sys_write_file(uint64_t name_addr, uint64_t addr, uint32_t len) {
+    process_t* p = process_get_current();
+    if (!p || user_str_len(name_addr) < 0 || !user_buf_ok(addr, len)) return -1;
+    if (enter(p->cwd) != 0) return -1;
+    int r = fs_create((const char*)(uintptr_t)name_addr, (const char*)(uintptr_t)addr, len);
+    leave();
+    return r == 0 ? 0 : -1;
+}
+
 /* whence 0: from the start, 1: from the current place, 2: from the end. */
 int sys_seek(int fd, int64_t offset, int whence) {
     if (!owned(fd) || whence < 0 || whence > 2) return -1;

@@ -57,6 +57,7 @@
 #define SYS_WINDOW      51
 #define SYS_WINDOW_SIZE 52
 #define SYS_RMDIR       53
+#define SYS_WRITE_FILE  54
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0

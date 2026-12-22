@@ -66,6 +66,7 @@ typedef unsigned long uintptr_t;
 #define SYS_WINDOW      51
 #define SYS_WINDOW_SIZE 52
 #define SYS_RMDIR       53
+#define SYS_WRITE_FILE  54
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -222,6 +223,11 @@ static inline int ao_open_mode(const char* name, uint32_t flags) {
 /* Writes at the file's position (AO_O_APPEND: at the end), replacing or adding bytes; len, or -1. */
 static inline int ao_fwrite(int fd, const char* buf, uint32_t len) {
     return syscall(SYS_FWRITE, (uint64_t)fd, (uintptr_t)buf, len);
+}
+
+/* Makes data the whole contents of a file. 0, or -1: then a file that was there is as it was. */
+static inline int ao_write_file(const char* name, const void* data, uint32_t len) {
+    return syscall(SYS_WRITE_FILE, (uintptr_t)name, (uintptr_t)data, len);
 }
 
 /* Moves the read or write position: whence 0 = from the start, 1 = from here,

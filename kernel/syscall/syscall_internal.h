@@ -23,6 +23,7 @@ int sys_open(uint64_t name_addr, uint32_t flags);
 int sys_read(int fd, uint64_t addr, uint32_t len);
 int sys_close(int fd);
 int sys_fwrite(int fd, uint64_t addr, uint32_t len);
+int sys_write_file(uint64_t name_addr, uint64_t addr, uint32_t len);
 int sys_seek(int fd, int64_t offset, int whence);
 int sys_readdir(uint32_t index, uint64_t out_addr, uint32_t count);
 int sys_mkdir(uint64_t name_addr);

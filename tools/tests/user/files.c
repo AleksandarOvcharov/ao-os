@@ -146,6 +146,21 @@ void _start(void) {
     check("two-writers", clean && na == 100 && nb == 100);
     ao_close(fd); ao_unlink("shared.log"); ao_unlink("in.txt");
 
+    /* saving over a file when the disk has a little room, but not enough */
+    check("write-file", ao_write_file("old.txt", "old text", 8) == 0 && ao_write_file("spare.dat", big, 3000) == 0);
+    check("write-file-bad", ao_write_file("old.txt", (void*)0x1000, 8) == -1);
+    fd = ao_open_mode("fill.dat", AO_O_APPEND);
+    while (ao_fwrite(fd, big, sizeof(big)) == (int)sizeof(big)) {}
+    ao_close(fd); ao_unlink("spare.dat");
+    check("write-file-full", ao_write_file("old.txt", big, sizeof(big)) == -1);
+    fd = ao_open("old.txt");
+    check("old-file-kept", ao_read(fd, back, 100) == 8 && back[0] == 'o' && back[7] == 't');
+    ao_close(fd); ao_unlink("fill.dat");
+    check("write-file-again", ao_write_file("old.txt", big, sizeof(big)) == 0);
+    fd = ao_open("old.txt");
+    check("write-file-size", ao_seek(fd, 0, 2) == (int)sizeof(big));
+    ao_close(fd); ao_unlink("old.txt");
+
     /* heap */
     char* base = ao_sbrk(0);
     char* old = ao_sbrk(10000);
