@@ -2,6 +2,7 @@
 #include "syscall_internal.h"
 #include "vga.h"
 #include "keyboard.h"
+#include "aode.h"
 #include "pipe.h"
 #include "ksignal.h"
 #include "version.h"
@@ -31,7 +32,8 @@ int read_stdin_byte(process_t* self) {
     uint64_t pid = self ? self->pid : 0;
     unsigned char c = 0;
     while (c == 0) {
-        if (process_is_foreground(pid)) c = keyboard_getchar();
+        if (aode_has_window()) c = (unsigned char)aode_getkey();
+        else if (process_is_foreground(pid)) c = keyboard_getchar();
         signal_interrupted();           /* a fatal signal ends the wait */
         if (!c) process_idle();
     }

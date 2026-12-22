@@ -168,6 +168,12 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
         case SYS_PUT_CELL:
             return sys_put_cell((int)arg1, (int)arg2, (uint32_t)arg3);
 
+        case SYS_WINDOW:
+            return sys_window(arg1, (int)arg2, (int)arg3);
+
+        case SYS_WINDOW_SIZE:
+            return sys_window_size();
+
         case SYS_GETPID:
             return (int)process_get_current()->pid;
 

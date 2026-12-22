@@ -1,12 +1,14 @@
 /* Exit, kill, wait and reap: the parent/child life of a process. */
 #include "process_internal.h"
 #include "entropy.h"
+#include "aode.h"
 
 void process_die(process_t* p, int exit_code) {
     if (p->state == PROC_UNUSED || p->state == PROC_TERMINATED) return;
     p->state = PROC_TERMINATED;
     p->exit_code = exit_code;
     p->sig_pending = 0;
+    aode_process_gone(p->pid);
 
     /* Orphans go to the kernel, which reaps them without being asked. */
     for (int i = 1; i < MAX_PROCESSES; i++) {
@@ -107,10 +109,12 @@ void process_detach(uint64_t pid) {
 int process_reap_terminated(void) {
     int reaped = 0;
     for (int i = 1; i < MAX_PROCESSES; i++) {
-        if (processes[i].state == PROC_TERMINATED && processes[i].detached) {
+        uint64_t fl = arch_irq_save();          /* the shell and the desktop both reap */
+        if (processes[i].state == PROC_TERMINATED && processes[i].detached && &processes[i] != current_process) {
             release_slot(&processes[i]);
             reaped++;
         }
+        arch_irq_restore(fl);
     }
     return reaped;
 }
