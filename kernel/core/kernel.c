@@ -19,6 +19,7 @@
 #include "pci.h"
 #include "net.h"
 #include "crypto.h"
+#include "aode.h"
 
 /* Boot flag written by stage2 bootloader at physical 0x7000:
  *   0x00 = normal boot
@@ -103,6 +104,7 @@ void kernel_main(void) {
     scheduler_start();
 
     shell_init();
+    if (aode_boot_wanted()) aode_start();
     shell_run();
 
     while (1) {

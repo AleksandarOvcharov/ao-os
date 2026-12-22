@@ -14,6 +14,7 @@ typedef struct {
 static const command_t commands[] = {
     { "help",        0, cmd_help, 0 },
     { "clear",       0, cmd_clear, 0 },
+    { "aode",        cmd_aode, 0, 0 },
     { "echo",        cmd_echo, 0, 0 },
     { "about",       0, cmd_about, 0 },
     { "kernel",      cmd_kernel, 0, 0 },

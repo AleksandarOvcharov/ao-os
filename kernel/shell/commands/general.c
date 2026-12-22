@@ -10,6 +10,7 @@ void cmd_help(void) {
     
     terminal_writestring("  help     - Display this help message\n");
     terminal_writestring("  clear    - Clear the screen\n");
+    terminal_writestring("  aode     - Start the desktop (aode boot on: at every boot)\n");
     terminal_writestring("  echo     - Print text to the screen\n");
     terminal_writestring("  about    - Display OS information\n");
     terminal_writestring("  kernel   - Kernel information (usage: kernel -v or --version)\n");
@@ -75,6 +76,23 @@ void cmd_help(void) {
     terminal_writestring("  black, blue, green, cyan, red, magenta, brown,\n");
     terminal_writestring("  light_grey, dark_grey, light_blue, light_green,\n");
     terminal_writestring("  light_cyan, light_red, light_magenta, yellow, white\n");
+}
+
+void cmd_aode(const char* args) {
+    if (strcmp(args, "boot on") == 0 || strcmp(args, "boot off") == 0) {
+        int on = args[6] == 'n';
+        if (aode_set_boot(on) != 0) terminal_writestring("Could not write /aode.cfg\n");
+        else terminal_writestring(on ? "The desktop will start at boot.\n" : "The desktop will not start at boot.\n");
+    } else if (strcmp(args, "exit") == 0) {
+        if (aode_active()) aode_quit();
+        else terminal_writestring("The desktop is not running.\n");
+    } else if (*args) {
+        terminal_writestring("Usage: aode [exit|boot on|boot off]\n");
+    } else if (aode_active()) {
+        terminal_writestring("The desktop is already running.\n");
+    } else if (aode_start() != 0) {
+        terminal_writestring("The desktop needs a graphics mode and about 1 MB of free memory.\n");
+    }
 }
 
 void cmd_clear(void) {

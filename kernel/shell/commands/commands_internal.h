@@ -23,6 +23,7 @@
 #include "rtc.h"
 #include "net.h"
 #include "process.h"
+#include "aode.h"
 
 // ═══════════════════════════════════════════════════════════════════
 // history — show command history
