@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|install]
 """
 import os, re, shutil, subprocess, sys, time
 import qemu_files
@@ -222,6 +222,22 @@ def leaving(q):
     q.type("reboot\n"); time.sleep(2); q.shot("rebooted")
     q.check("then it reboots", q.at(900, 600) != TEAL)
 
+def memory(q):
+    q.wait_boot()
+    def free():                                     # a command first: it clears away what has ended
+        q.type("echo\n"); time.sleep(0.7)
+        return q.word("free_pages")
+    def run(command, active):                       # the desktop has the keyboard exactly while it runs
+        q.type(command)
+        end = time.time() + 10
+        while q.word("redirected") != active and time.time() < end: pass
+        return q.word("redirected") == active
+    before, good = free(), True
+    for _ in range(20): good = good and run("aode\n", 1) and run("aode exit\n", 0)
+    q.check("the desktop starts and ends 20 times", good)
+    after = free()
+    q.check("and gives all its memory back (%d pages free, %d before)" % (after, before), after == before)
+
 def install(q):
     q.wait_boot()
     q.type("install\n"); time.sleep(1.5); q.shot("ask0")
@@ -245,7 +261,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, files, leaving, install]
+PARTS = [desktop, settings, notepad, files, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
