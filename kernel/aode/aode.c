@@ -8,6 +8,7 @@
 #include "ksignal.h"
 #include "process.h"
 #include "string.h"
+#include "timer.h"
 #include "vga.h"
 
 static volatile int active, quitting;
@@ -41,7 +42,29 @@ static int sweep(void) {
     return left;
 }
 
-/* Asks the programs with windows to end, and makes them after a second. */
+/* Asks every program with a window to end, as its close button does. 1 when none is left. If one
+ * stays for a second, it may be asking about unsaved text: the desktop stays too, with it in front. */
+static int may_quit(void) {
+    static uint32_t asked_at;                   /* 0: not yet */
+    uint32_t now = timer_get_ticks();
+    window_t* stack[MAX_WINDOWS];
+    int n = window_stack(stack);
+    if (!sweep()) { asked_at = 0; return 1; }
+    if (!asked_at) {
+        asked_at = now ? now : 1;
+        for (int i = 0; i < n; i++) if (stack[i]->pid) window_ask_close(stack[i]);
+    } else if (now - asked_at > TIMER_HZ) {
+        asked_at = 0;
+        quitting = 0;
+        window_t* win = 0;
+        n = window_stack(stack);
+        for (int i = 0; i < n; i++) if (stack[i]->pid) win = stack[i];
+        if (win) wm_activate(win->id);
+    }
+    return 0;
+}
+
+/* No more windows. Ends a program that opened one at the last moment. */
 static void end_programs(void) {
     window_shut();
     for (int sig = SIGTERM, round = 0; round < 2; sig = SIGKILL, round++) {
@@ -63,7 +86,7 @@ static void desktop_main(void) {
     gfx_cursor_move(x, y);
     aode_damage(0, 0, w, h);
 
-    while (!quitting) {
+    while (!quitting || !may_quit()) {
         input_run();
         sweep();
         process_reap_terminated();
@@ -113,9 +136,12 @@ int aode_boot_wanted(void) {
 }
 
 int aode_set_boot(int on) {
+    fs_lock();                                  /* the desktop loads the file every second */
     aode_config_load();
     aode_config.boot = on;
-    return aode_config_save();
+    int r = aode_config_save();
+    fs_unlock();
+    return r;
 }
 
 void aode_abandon(void) {
