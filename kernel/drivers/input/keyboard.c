@@ -32,15 +32,16 @@ void keyboard_init(void) {
     kb_head = 0;
     kb_tail = 0;
 
+    /* With the keyboard off and no interrupts, the only byte that can arrive
+     * after command 0x20 is its answer, not a key pressed meanwhile. */
+    uint64_t flags = arch_irq_save();
+    if (ps2_wait_input() == 0) outb(0x64, 0xAD);
+
     /* Drain any stale data from the PS/2 controller output buffer.
      * If the buffer is full, the controller won't raise new IRQ1s. */
     while (inb(0x64) & 0x01) {
         inb(0x60);
     }
-
-    /* Enable the keyboard interface (in case BIOS disabled it) */
-    if (ps2_wait_input() == 0)
-        outb(0x64, 0xAE);
 
     /* Try to read and update controller config to enable IRQ1 */
     if (ps2_wait_input() == 0) {
@@ -61,6 +62,9 @@ void keyboard_init(void) {
     while (inb(0x64) & 0x01) {
         inb(0x60);
     }
+
+    if (ps2_wait_input() == 0) outb(0x64, 0xAE);    /* keyboard on */
+    arch_irq_restore(flags);
 }
 
 /* Called from IRQ1 handler in interrupt.asm */

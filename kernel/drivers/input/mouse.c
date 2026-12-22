@@ -76,12 +76,14 @@ static void set_rate(uint8_t rate) {
 void mouse_init(void) {
     /* The keyboard interrupt would take the controller's answers off port 0x60. */
     uint64_t flags = arch_irq_save();
+    command(0xAD);                          /* keyboard off: a key pressed now would pass for an answer */
+    while (inb(0x64) & 0x01) inb(0x60);
     command(0xA8);                          /* enable the second port */
     command(0x20);
-    if (wait_output() != 0) { arch_irq_restore(flags); return; }
+    if (wait_output() != 0) { command(0xAE); arch_irq_restore(flags); return; }
     uint8_t config = inb(0x60);
     config |= 0x02;                         /* IRQ12 on */
-    config &= (uint8_t)~0x20;               /* the mouse clock on */
+    config &= (uint8_t)~0x20;               /* the mouse clock on (the keyboard's stays off until the end) */
     command(0x60);
     if (wait_input() == 0) outb(0x60, config);
 
@@ -93,6 +95,7 @@ void mouse_init(void) {
     if (wait_output() == 0 && inb(0x60) == 3) packet_size = 4;
     set_rate(200);                          /* 200 reports a second instead of 100 */
     send_mouse(0xF4);                       /* send packets */
+    command(0xAE);                          /* keyboard on again */
     arch_irq_restore(flags);
 
     if (gfx_width()) {
