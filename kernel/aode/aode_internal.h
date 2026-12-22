@@ -68,6 +68,9 @@ void desktop_init(int width, int height);       /* the screen; the bar covers it
 void desktop_draw(canvas_t* c);                 /* everything under the windows */
 void desktop_mouse(const mouse_event_t* e);     /* only events that hit no window and no bar */
 
+/* ── icons.c ────────────────────────────────────────────────────────────── */
+void icon_draw(canvas_t* c, int x, int y, const char* name);    /* 32x32, of the program called name (no ".aob") */
+
 /* ── taskbar.c ──────────────────────────────────────────────────────────── */
 void taskbar_init(int width, int height);
 void taskbar_draw(canvas_t* c);                 /* over the windows: the bar and its open menu */

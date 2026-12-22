@@ -204,9 +204,6 @@ static const struct { const char* name; const char* const* rows; } icons[] = {
     { "settings", settings },
 };
 
-/* The 32x32 icon of the program called name (without ".aob"). */
-void icon_draw(canvas_t* c, int x, int y, const char* name);
-
 void icon_draw(canvas_t* c, int x, int y, const char* name) {
     if (y >= c->y + c->h || y + SIZE <= c->y) return;
     const char* const* rows = 0;

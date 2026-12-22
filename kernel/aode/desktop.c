@@ -3,9 +3,6 @@
 #include "string.h"
 #include "timer.h"
 
-/* icons.c: the 32x32 icon of a program */
-void icon_draw(canvas_t* c, int x, int y, const char* name);
-
 enum { PRESSED = 2 };
 
 #define CELL_W 88
