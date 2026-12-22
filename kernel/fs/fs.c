@@ -20,7 +20,7 @@ void fs_lock(void) {
             return;
         }
         arch_irq_restore(flags);
-        asm volatile("hlt");            /* the holder runs on the next tick */
+        process_idle();                 /* lets the holder run */
     }
 }
 
