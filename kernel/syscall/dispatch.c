@@ -162,6 +162,12 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
         case SYS_MOUSE_EVENT:
             return sys_mouse_event(arg1);
 
+        case SYS_TERM_SIZE:
+            return terminal_cols() << 16 | terminal_rows();
+
+        case SYS_PUT_CELL:
+            return sys_put_cell((int)arg1, (int)arg2, (uint32_t)arg3);
+
         case SYS_GETPID:
             return (int)process_get_current()->pid;
 

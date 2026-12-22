@@ -3,6 +3,7 @@
 #include "gfx.h"
 #include "mouse.h"
 #include "keyboard.h"
+#include "vga.h"
 
 #define TEXT_MAX 256
 
@@ -50,6 +51,14 @@ int sys_gfx_blit(uint64_t xy, uint64_t wh, uint64_t pixels) {
     if (!user_buf_ok(pixels, (uint64_t)w * h * 4)) return -1;
     gfx_mark_dirty();
     gfx_blit(lo(xy), hi(xy), w, h, (const uint32_t*)(uintptr_t)pixels);
+    return 0;
+}
+
+int sys_put_cell(int row, int col, uint32_t cell) {
+    process_t* self = process_get_current();
+    if (!self || !process_is_foreground(self->pid)) return -1;
+    gfx_mark_dirty();                        /* redraw the terminal when the program ends */
+    terminal_put_cell(row, col, (char)cell, (uint8_t)(cell >> 8));
     return 0;
 }
 

@@ -61,6 +61,8 @@ typedef unsigned long uintptr_t;
 #define SYS_GFX_BLIT    46
 #define SYS_MOUSE       47
 #define SYS_MOUSE_EVENT 48
+#define SYS_TERM_SIZE   49
+#define SYS_PUT_CELL    50
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -98,6 +100,13 @@ typedef struct {
 #define AO_MOUSE_MOVED    1
 #define AO_MOUSE_PRESSED  2
 #define AO_MOUSE_RELEASED 3
+#define AO_MOUSE_WHEEL    4     /* button: 1 down, -1 up */
+
+/* Keys without a character, from ao_getchar() and ao_getkey() */
+#define AO_KEY_UP       0x80
+#define AO_KEY_DOWN     0x81
+#define AO_KEY_LEFT     0x82
+#define AO_KEY_RIGHT    0x83
 
 #define AO_MOUSE_LEFT   1
 #define AO_MOUSE_RIGHT  2
@@ -292,6 +301,18 @@ static inline int ao_blit(int x, int y, int w, int h, const uint32_t* pixels) {
  * nothing happened since the last call. Only the program that has the keyboard gets them. */
 static inline int ao_mouse_event(ao_mouse_event_t* out) {
     return syscall(SYS_MOUSE_EVENT, (uintptr_t)out, 0, 0);
+}
+
+/* The text screen: its size, and one character at a place. color: foreground | background << 4
+ * (the VGA colors). Cells stay until something is printed over them. */
+static inline void ao_term_size(int* cols, int* rows) {
+    int v = syscall(SYS_TERM_SIZE, 0, 0, 0);
+    *cols = v >> 16;
+    *rows = v & 0xFFFF;
+}
+
+static inline void ao_put_cell(int row, int col, char c, uint8_t color) {
+    syscall(SYS_PUT_CELL, (uint64_t)row, (uint64_t)col, (uint8_t)c | (uint32_t)color << 8);
 }
 
 static inline int ao_mouse(ao_mouse_t* out) {

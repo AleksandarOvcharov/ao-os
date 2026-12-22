@@ -37,6 +37,7 @@ int sys_gfx_fill(uint64_t xy, uint64_t wh, uint32_t rgb);
 int sys_gfx_text(uint64_t xy, uint64_t text, uint64_t colors);
 int sys_gfx_blit(uint64_t xy, uint64_t wh, uint64_t pixels);
 int sys_mouse(uint64_t out);
+int sys_put_cell(int row, int col, uint32_t cell);
 int sys_mouse_event(uint64_t out);
 
 /* memory.c */
