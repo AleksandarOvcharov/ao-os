@@ -50,6 +50,7 @@ make test-fat # FAT12/16/32 boundary, multi-cluster, reuse and corruption tests
 make test-net # Host unit tests for checksums, DNS, HTTP, DHCP and TCP
 make test-tls # Crypto test vectors and TLS handshakes against openssl
 make test-ramfs # RAM filesystem unit tests
+make test-browser # Pages and addresses in the browser
 make test-kernel test-aode # Paths and memory; the desktop's icons, taskbar and settings
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make clean    # Clean build files

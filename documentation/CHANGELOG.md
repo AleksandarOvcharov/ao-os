@@ -2,6 +2,10 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Browser
+
+- `browser.aob`, with an icon on the desktop: web pages as text with links, back, search, forms (GET), saving, http and https. `apps/html.h` has the page logic, `make test-browser` tests it on the host, and `make test-qemu-aode` uses the browser against a small server. Its limits are in `AODE_APPS.md`.
+
 ## Unreleased - AODE, the optional desktop
 
 - `aode` starts a desktop with windows, icons, a taskbar and the shell in a terminal window; `aode exit` or "Exit to shell" leaves it. AO OS still starts in the shell: `aode boot on`, the settings program or the installer's question make the desktop start at boot (`/aode.cfg`).

@@ -29,17 +29,32 @@ desktop reads the file every second, so a change is seen at once. The installer 
 
 ## Programs
 
-All three also work without the desktop, on the whole screen. Ctrl+Q closes them.
+All four also work without the desktop, on the whole screen. Ctrl+Q closes them.
 
 | Program | What it does | Keys |
 |---------|--------------|------|
 | `files.aob` | opens folders, programs with a window, and other files in notepad; makes folders, deletes files | Enter: open, Backspace: up, N: new folder, D: delete, R: refresh |
 | `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S |
+| `browser.aob [address]` | shows web pages as text, with links and forms | Ctrl+L: address, Tab and Enter: next link and open it, Backspace: back, Ctrl+R: again, Ctrl+S: save, Esc: stop |
 | `settings.aob` | wallpaper color, start at boot; saved at once | Space: start at boot |
 
 Limits: `files` deletes only empty folders and does not start programs that work in the terminal. `notepad` does not wrap long lines, has no selection or
 clipboard, and shows a tab as one space. If the disk is too full to save, the file keeps
 its old text and the new text stays in the window: a save needs room for both at once.
+
+## The browser
+
+`browser.aob` reads http, https (the certificate is checked) and files (`/page.html`). What is
+typed without a dot is looked up with FrogFind, a search page for simple browsers.
+It follows redirects, understands UTF-8 and windows-1251, and saves what it cannot show.
+
+Not there: pictures, styles, JavaScript, cookies (so no signing in), forms that use POST,
+compressed pages, and Cyrillic letters, which the font does not have: they are written in Latin.
+Only the first 1 MB of a page is shown. Some sites refuse simple browsers or are empty without JavaScript.
+
+`apps/html.h` turns a page into rows of text and has no system calls, so `make test-browser`
+runs it on the host, also with pages of rubbish. It needs a network card that AO OS knows:
+`make run` gives QEMU one.
 
 ## Writing a program with a window
 
