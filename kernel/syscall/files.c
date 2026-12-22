@@ -8,7 +8,8 @@
  * so one process can't use another's handle. A handle is a file name, the
  * directory it was opened in and a position: reads go straight to the
  * filesystem, so a file may be any size. */
-#define MAX_FD 16
+#define MAX_FD 32
+#define MAX_FD_EACH 8          /* for one process, so that it cannot take them all */
 
 static struct {
     char name[FS_MAX_FILENAME];
@@ -101,9 +102,10 @@ int sys_open(uint64_t name_addr, uint32_t flags) {
     if (!opener) return -1;
     /* Claim a slot first: syscalls are preemptible, so two processes could
      * otherwise pick the same free one. */
-    int fd = -1;
+    int fd = -1, has = 0;
     uint64_t irq = arch_irq_save();
-    for (int i = 0; i < MAX_FD && fd < 0; i++) {
+    for (int i = 0; i < MAX_FD; i++) has += fd_table[i].used && fd_table[i].owner_pid == opener->pid;
+    for (int i = 0; i < MAX_FD && fd < 0 && has < MAX_FD_EACH; i++) {
         if (!fd_table[i].used) {
             fd_table[i].used = 1;
             fd_table[i].owner_pid = opener->pid;
