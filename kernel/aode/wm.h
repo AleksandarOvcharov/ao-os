@@ -34,6 +34,7 @@ enum { HIT_NONE, HIT_INSIDE, HIT_TITLE, HIT_MINIMIZE, HIT_CLOSE, HIT_RESIZE };
  * removed only by the AODE process, so it can use one without a lock. */
 void window_reset(int screen_w, int screen_h);
 void window_shut(void);                         /* no window opens any more */
+/* One window for each pid: 0 if it has one. */
 window_t* window_open(const char* title, int w, int h, uint64_t pid, int resizable);
 void window_remove(window_t* win);
 int  window_resize(window_t* win, int w, int h);

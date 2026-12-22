@@ -7,16 +7,23 @@
 
 static uint64_t me(void) { return process_get_current()->pid; }
 
-int aode_has_window(void) { return aode_active() && window_of(me()) != 0; }
+static int has_window(void) {
+    uint64_t flags = arch_irq_save();               /* the desktop may be reordering the list */
+    int yes = window_of(me()) != 0;
+    arch_irq_restore(flags);
+    return yes;
+}
+
+int aode_has_window(void) { return aode_active() && has_window(); }
 
 /* The caller's window. One that draws without asking for a window gets this one. */
 static int have_window(void) {
-    if (window_of(me())) return 1;
+    if (has_window()) return 1;
     return window_open(process_get_current()->name, 640, 480, me(), 0) != 0;
 }
 
 int aode_window(const char* title, int w, int h) {
-    if (window_of(me())) return -1;
+    if (has_window()) return -1;
     return window_open(title, w, h, me(), 1) ? 0 : -1;
 }
 

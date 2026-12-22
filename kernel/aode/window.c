@@ -46,7 +46,7 @@ window_t* window_open(const char* title, int w, int h, uint64_t pid, int resizab
 
     uint64_t flags = arch_irq_save();
     window_t* win = 0;
-    for (int i = 0; i < MAX_WINDOWS && !win && !shut; i++) if (!windows[i].used) win = &windows[i];
+    for (int i = 0; i < MAX_WINDOWS && !win && !shut && !window_of(pid); i++) if (!windows[i].used) win = &windows[i];
     if (win) {
         memset(win, 0, sizeof *win);
         win->used = 1;
