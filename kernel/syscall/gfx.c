@@ -5,7 +5,6 @@
 #include "keyboard.h"
 #include "vga.h"
 #include "aode.h"
-#include "aode.h"
 
 #define TEXT_MAX 256
 
@@ -13,7 +12,6 @@ static int lo(uint64_t v) { return (int)(int32_t)(uint32_t)v; }
 static int hi(uint64_t v) { return (int)(int32_t)(uint32_t)(v >> 32); }
 
 int sys_getkey(void) {
-    if (aode_has_window()) return aode_getkey();
     if (aode_has_window()) return aode_getkey();
     process_t* self = process_get_current();
     if (!self || !process_is_foreground(self->pid)) return 0;
