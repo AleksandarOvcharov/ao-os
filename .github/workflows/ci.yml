@@ -19,6 +19,8 @@ jobs:
         run: make test-fat
       - name: ramfs
         run: make test-ramfs
+      - name: Paths and page ranges
+        run: make test-kernel
       - name: Shell file commands
         run: make test-shell
       - name: Network parsers

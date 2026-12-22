@@ -1,0 +1,62 @@
+/* Host test: paths with directories (vfs.c over ramfs) and page ranges (pmm.c). */
+#include <stdio.h>
+#include <stdint.h>
+#include "ramfs.h"
+#include "vfs.h"
+#include "pmm.h"
+#include "string.h"
+
+void* malloc(__SIZE_TYPE__);
+void free(void*);
+void* kmalloc(__SIZE_TYPE__ n) { return malloc(n); }
+void kfree(void* p) { free(p); }
+void klog_info(const char* m) { (void)m; }
+void klog_warn(const char* m) { (void)m; }
+uint64_t arch_irq_save(void) { return 0; }
+void arch_irq_restore(uint64_t f) { (void)f; }
+char _kernel_start[1], _kernel_end[1];
+
+static int checks, failed;
+#define CHECK(x) do { checks++; if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); failed++; } } while (0)
+
+static const vfs_ops_t ops = {
+    .name = "ramfs", .create = ramfs_create, .read = ramfs_read, .delete = ramfs_delete,
+    .mkdir = ramfs_mkdir, .rmdir = ramfs_rmdir, .chdir = ramfs_chdir, .getcwd = ramfs_getcwd,
+    .read_at = ramfs_read_at, .write_at = ramfs_write_at,
+};
+
+static int cwd_is(const char* d) { return strcmp(vfs_getcwd(), d) == 0; }
+
+int main(void) {
+    char out[8];
+    ramfs_init();
+    vfs_init();
+    vfs_mount_root(&ops);
+
+    CHECK(vfs_mkdir("a") == 0 && vfs_mkdir("a/b") == 0 && vfs_mkdir("c") == 0);
+    CHECK(vfs_create("/a/b/f", "hi", 2) == 0 && cwd_is("/"));
+    CHECK(vfs_chdir("c") == 0);
+    CHECK(vfs_read_at("/a/b/f", 0, out, 2) == 2 && out[0] == 'h' && cwd_is("/c"));
+    CHECK(vfs_read_at("../a/b/f", 1, out, 1) == 1 && out[0] == 'i' && cwd_is("/c"));
+    CHECK(vfs_read_at("/a/nope/f", 0, out, 1) < 0 && cwd_is("/c"));
+    CHECK(vfs_create("/top", "x", 1) == 0 && vfs_read_at("top", 0, out, 1) < 0);   /* not in /c */
+    CHECK(vfs_chdir("/a/b") == 0 && cwd_is("/a/b"));
+    CHECK(vfs_chdir("/c") == 0 && cwd_is("/c"));          /* one absolute name */
+    CHECK(vfs_chdir("/nope") != 0 && cwd_is("/c"));
+    CHECK(vfs_chdir("/a/b") == 0);
+    CHECK(vfs_chdir("/a/nope") != 0 && cwd_is("/a/b"));
+    CHECK(vfs_chdir("../../c") == 0 && cwd_is("/c"));
+    CHECK(vfs_delete("/a/b/f") == 0 && vfs_rmdir("/a/b") == 0 && cwd_is("/c"));
+
+    /* page ranges: in one piece, and a freed gap too small is skipped */
+    uint64_t x = pmm_alloc_pages(3), y = pmm_alloc_pages(2);
+    CHECK(x && y == x + 3 * PAGE_SIZE);
+    pmm_free_pages(x, 3);
+    CHECK(pmm_alloc_pages(4) == y + 2 * PAGE_SIZE);
+    CHECK(pmm_alloc_pages(3) == x);
+    CHECK(pmm_alloc_pages(0) == 0 && pmm_alloc_pages(1u << 30) == 0);
+
+    if (failed) return 1;
+    printf("PASS kernel (%d checks)\n", checks);
+    return 0;
+}
