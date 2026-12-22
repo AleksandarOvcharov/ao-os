@@ -21,7 +21,7 @@ typedef struct {
     uint32_t* pixels;           /* w*h */
     int minimized, resizable;
     int dead;                   /* its program is gone: the main loop removes it */
-    int closing;                /* was asked to end once */
+    int closing;                /* was asked to end, and did not react yet */
     mouse_event_t events[WQUEUE];
     int ev_head, ev_tail;
     uint8_t keys[WQUEUE];

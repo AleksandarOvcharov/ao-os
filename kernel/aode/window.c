@@ -215,6 +215,7 @@ int window_pop_event(window_t* win, mouse_event_t* out) {
     if (win->ev_head == win->ev_tail) return 0;
     *out = win->events[win->ev_tail];
     win->ev_tail = (win->ev_tail + 1) % WQUEUE;
+    if (out->type == 2) win->closing = 0;           /* a button: it still works for its user */
     return 1;
 }
 
@@ -229,11 +230,13 @@ uint8_t window_pop_key(window_t* win) {
     if (win->key_head == win->key_tail) return 0;
     uint8_t key = win->keys[win->key_tail];
     win->key_tail = (win->key_tail + 1) % WQUEUE;
+    win->closing = 0;
     return key;
 }
 
 /* The terminal is only put away: the shell lives in it. A program is asked to
- * end the first time and made to end the second. */
+ * end, and made to end the second time, unless it took a key or a click since
+ * then: it may have asked about unsaved text and been told to stay. */
 void window_ask_close(window_t* win) {
     if (!win->pid) { wm_minimize(win->id); return; }
     signal_post(process_get(win->pid), win->closing ? SIGKILL : SIGTERM);
