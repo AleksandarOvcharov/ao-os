@@ -30,8 +30,6 @@
 #define UI_SELECT 0x000080
 #define UI_SELECT_TEXT 0xFFFFFF
 
-#define UI_KEY_PAGEUP   0x84
-#define UI_KEY_PAGEDOWN 0x85
 #define UI_CTRL(c) ((c) - 'a' + 1)
 
 enum { UI_KEY = 1, UI_MOUSE, UI_RESIZE, UI_CLOSE };
@@ -203,8 +201,8 @@ static inline int ui_list_event(ui_list_t* l, const ui_event_t* e) {
         if (e->key == '\n') return l->count > 0;
         if (e->key == AO_KEY_UP) l->at--;
         else if (e->key == AO_KEY_DOWN) l->at++;
-        else if (e->key == UI_KEY_PAGEUP) l->at -= rows;
-        else if (e->key == UI_KEY_PAGEDOWN) l->at += rows;
+        else if (e->key == AO_KEY_PAGEUP) l->at -= rows;
+        else if (e->key == AO_KEY_PAGEDOWN) l->at += rows;
         else return 0;
         ui_list_show(l);
         return 0;

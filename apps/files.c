@@ -106,11 +106,12 @@ static void open_chosen(void) {
 static void delete_chosen(void) {
     char text[128] = "Delete ";
     if (!list.count) return;
-    if (files[list.at].is_dir) { ui_message("Folders are deleted in the terminal:\nrmdir and the folder's name.", "OK"); return; }
     ao_strcpy(text + 7, files[list.at].name);
     ao_strcpy(text + ao_strlen(text), "?");
     if (ui_message(text, "Yes|No") != 0) return;
-    if (ao_unlink(files[list.at].name) != 0) ui_message("It could not be deleted.", "OK");
+    if (files[list.at].is_dir) {
+        if (ao_rmdir(files[list.at].name) != 0) ui_message("The folder could not be deleted.\nIt must be empty.", "OK");
+    } else if (ao_unlink(files[list.at].name) != 0) ui_message("It could not be deleted.", "OK");
     load();
 }
 

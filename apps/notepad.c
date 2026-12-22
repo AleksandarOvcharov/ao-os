@@ -151,9 +151,9 @@ static void erase(void) {
 }
 
 static void edit_key(int key) {
-    int step = key == UI_KEY_PAGEUP || key == UI_KEY_PAGEDOWN ? rows() - 1 : 1;
-    if (key == AO_KEY_UP || key == AO_KEY_DOWN || key == UI_KEY_PAGEUP || key == UI_KEY_PAGEDOWN) {
-        int line = line_of(cursor) + (key == AO_KEY_UP || key == UI_KEY_PAGEUP ? -step : step);
+    int step = key == AO_KEY_PAGEUP || key == AO_KEY_PAGEDOWN ? rows() - 1 : 1;
+    if (key == AO_KEY_UP || key == AO_KEY_DOWN || key == AO_KEY_PAGEUP || key == AO_KEY_PAGEDOWN) {
+        int line = line_of(cursor) + (key == AO_KEY_UP || key == AO_KEY_PAGEUP ? -step : step);
         put_cursor(line < 0 ? 0 : line, goal);
         follow();
         return;

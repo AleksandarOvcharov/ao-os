@@ -65,6 +65,7 @@ typedef unsigned long uintptr_t;
 #define SYS_PUT_CELL    50
 #define SYS_WINDOW      51
 #define SYS_WINDOW_SIZE 52
+#define SYS_RMDIR       53
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -109,6 +110,8 @@ typedef struct {
 #define AO_KEY_DOWN     0x81
 #define AO_KEY_LEFT     0x82
 #define AO_KEY_RIGHT    0x83
+#define AO_KEY_PAGEUP   0x84
+#define AO_KEY_PAGEDOWN 0x85
 
 #define AO_MOUSE_LEFT   1
 #define AO_MOUSE_RIGHT  2
@@ -240,6 +243,11 @@ static inline int ao_readdir(uint32_t index, ao_dirent_t* out) {
 
 static inline int ao_mkdir(const char* name) {
     return syscall(SYS_MKDIR, (uintptr_t)name, 0, 0);
+}
+
+/* Deletes an empty folder. */
+static inline int ao_rmdir(const char* name) {
+    return syscall(SYS_RMDIR, (uintptr_t)name, 0, 0);
 }
 
 static inline int ao_unlink(const char* name) {

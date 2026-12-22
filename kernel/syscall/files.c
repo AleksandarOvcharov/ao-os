@@ -214,6 +214,15 @@ int sys_unlink(uint64_t name_addr) {
     return r;
 }
 
+int sys_rmdir(uint64_t name_addr) {
+    process_t* p = process_get_current();
+    if (!p || user_str_len(name_addr) < 0) return -1;
+    if (enter(p->cwd) != 0) return -1;
+    int r = fs_rmdir((const char*)(uintptr_t)name_addr);
+    leave();
+    return r;
+}
+
 /* One step at a time: a name, ".." or "/". */
 int sys_chdir(uint64_t name_addr) {
     process_t* p = process_get_current();

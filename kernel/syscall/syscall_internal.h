@@ -28,6 +28,7 @@ int sys_readdir(uint32_t index, uint64_t out_addr, uint32_t count);
 int sys_mkdir(uint64_t name_addr);
 int sys_chdir(uint64_t name_addr);
 int sys_getcwd(uint64_t addr, uint32_t len);
+int sys_rmdir(uint64_t name_addr);
 int sys_unlink(uint64_t name_addr);
 
 /* gfx.c */

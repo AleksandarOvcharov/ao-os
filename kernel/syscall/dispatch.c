@@ -132,6 +132,9 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
         case SYS_UNLINK:
             return sys_unlink(arg1);
 
+        case SYS_RMDIR:
+            return sys_rmdir(arg1);
+
         case SYS_SBRK:
             return sys_sbrk((int64_t)arg1);
 
