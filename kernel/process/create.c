@@ -62,7 +62,7 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     strncpy(p->name, name, 31);
     p->name[31] = '\0';
     p->is_user = is_user;
-    p->cr3 = is_user ? vmm_create_address_space() : vmm_get_cr3();
+    p->cr3 = is_user ? vmm_create_address_space() : vmm_get_kernel_cr3();
     if (!p->cr3) {
         klog_error("Failed to create process address space");
         p->state = PROC_UNUSED;
@@ -125,7 +125,7 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     } else {
         ctx->cs = SEL_KERNEL_CS;
         ctx->ss = SEL_KERNEL_DS;
-        ctx->rsp = p->kernel_stack_top;
+        ctx->rsp = p->kernel_stack_top - 8;   /* as after a call; the entry must end with process_exit() */
     }
 
     p->kernel_rsp = (uint64_t)(uintptr_t)ctx;
