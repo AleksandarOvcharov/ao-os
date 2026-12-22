@@ -5,6 +5,7 @@
 #include "pmm.h"
 #include "string.h"
 #include "display_internal.h"
+#include "entropy.h"
 
 int fb_active;
 
@@ -38,9 +39,31 @@ int fb_init(void) {
     return 1;
 }
 
+static terminal_cell_fn window_cell;             /* set while the terminal is in a window */
+static int full_cols, full_rows;
+
+void terminal_to_window(terminal_cell_fn fn, int cols, int rows) {
+    uint64_t flags = arch_irq_save();
+    if (fn && !window_cell) { full_cols = term_cols; full_rows = term_rows; }
+    if (fn || window_cell) {
+        term_cols = fn ? cols : full_cols;
+        term_rows = fn ? rows : full_rows;
+    }
+    window_cell = fn;
+    scroll_offset = 0;
+    if (terminal_column >= (size_t)term_cols) terminal_column = term_cols - 1;
+    memset(shown, 0xFF, sizeof shown);
+    if (fn) terminal_render();
+    arch_irq_restore(flags);
+}
+
 void fb_cell(int row, int col, uint16_t entry) {
     if (shown[row][col] == entry) return;
     shown[row][col] = entry;
+    if (window_cell) {
+        window_cell(row, col, entry & 0xFF, palette[(entry >> 8) & 15], palette[(entry >> 12) & 15]);
+        return;
+    }
     gfx_draw_char(x0 + col * 8, y0 + row * 16, entry & 0xFF, palette[(entry >> 8) & 15], palette[(entry >> 12) & 15]);
 }
 
@@ -53,6 +76,11 @@ void fb_cell_at(int x, int y, int* col, int* row) {
 /* Draws the whole terminal and the status bar again, after a program drew over them */
 void terminal_repaint(void) {
     if (!fb_active) return;
+    if (window_cell) {
+        memset(shown, 0xFF, sizeof shown);
+        terminal_render();
+        return;
+    }
     gfx_fill_rect(0, 0, gfx_width(), gfx_height(), 0);
     gfx_fill_rect(0, bar_y, gfx_width(), 16, BAR_BG);
     memset(shown, 0xFF, sizeof shown);            /* matches no cell: all are drawn */
@@ -75,7 +103,7 @@ static char* put_text(char* p, const char* s) {
 
 /* Called once a second from the timer interrupt: it only touches the bar's own pixels */
 void terminal_status_update(void) {
-    if (!fb_active) return;
+    if (!fb_active || window_cell) return;
 
     uint32_t secs = timer_get_ticks() / TIMER_HZ;
     char line[TERM_MAX_WIDTH + 1], *p = line;

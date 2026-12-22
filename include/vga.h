@@ -53,6 +53,9 @@ uint32_t terminal_capture_stop(void);
 int terminal_cols(void);
 int terminal_rows(void);
 /* Writes one cell of the screen now, bypassing the history (the next redraw covers it). */
+/* Sends the terminal, made cols*rows big, to fn instead of the screen; 0 brings it back. */
+typedef void (*terminal_cell_fn)(int row, int col, unsigned char ch, uint32_t fg, uint32_t bg);
+void terminal_to_window(terminal_cell_fn fn, int cols, int rows);
 void terminal_put_cell(int row, int col, char c, uint8_t color);
 void terminal_status_update(void);   /* redraws the status bar of a graphics mode */
 void terminal_cell_at(int x, int y, int* col, int* row);   /* text cell under a pixel (640x400 pixels in text mode) */
