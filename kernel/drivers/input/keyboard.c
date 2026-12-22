@@ -11,6 +11,22 @@ static unsigned char kb_buffer[KB_BUFFER_SIZE];
 static volatile int kb_head = 0;
 static volatile int kb_tail = 0;
 
+/* While the desktop runs it takes the keys and gives the terminal its share. */
+static unsigned char term_keys[KB_BUFFER_SIZE];
+static volatile int tk_head, tk_tail, redirected;
+
+void keyboard_redirect(int on) {
+    tk_head = tk_tail = 0;
+    redirected = on;
+}
+
+void keyboard_give(unsigned char ch) {
+    int next = (tk_head + 1) % KB_BUFFER_SIZE;
+    if (next == tk_tail) return;
+    term_keys[tk_head] = ch;
+    tk_head = next;
+}
+
 /* Timeout for PS/2 controller waits */
 #define PS2_TIMEOUT 100000
 
@@ -73,7 +89,7 @@ void keyboard_irq_handler(void) {
     unsigned char scancode = inb(0x60);
     entropy_event(ENTROPY_KEYBOARD);
     unsigned char ch = translate_scancode(scancode);
-    if (ch == 3 && signal_interrupt_foreground()) return;   /* Ctrl+C */
+    if (ch == 3 && !redirected && signal_interrupt_foreground()) return;   /* Ctrl+C */
     if (ch != 0) {
         int next = (kb_head + 1) % KB_BUFFER_SIZE;
         if (next != kb_tail) {
@@ -84,6 +100,14 @@ void keyboard_irq_handler(void) {
 }
 
 unsigned char keyboard_getchar(void) {
+    if (!redirected) return keyboard_take();
+    if (tk_tail == tk_head) return 0;
+    unsigned char ch = term_keys[tk_tail];
+    tk_tail = (tk_tail + 1) % KB_BUFFER_SIZE;
+    return ch;
+}
+
+unsigned char keyboard_take(void) {
     if (kb_tail != kb_head) {
         unsigned char ch = kb_buffer[kb_tail];
         kb_tail = (kb_tail + 1) % KB_BUFFER_SIZE;

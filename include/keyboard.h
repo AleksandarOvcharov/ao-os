@@ -14,6 +14,12 @@
 
 void keyboard_init(void);
 void keyboard_irq_handler(void);
-unsigned char keyboard_getchar(void);
+unsigned char keyboard_getchar(void);       /* the next key for the terminal, or 0 */
+
+/* For the desktop: after keyboard_redirect(1) it takes every key with
+ * keyboard_take() and passes the terminal's on with keyboard_give(). */
+void keyboard_redirect(int on);
+unsigned char keyboard_take(void);
+void keyboard_give(unsigned char ch);
 
 #endif
