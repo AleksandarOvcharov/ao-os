@@ -1,0 +1,179 @@
+/* Host test: /aode.cfg, the desktop's icons and the taskbar. What they draw
+ * goes to build/aode-host-test.ppm; what they call is recorded here. */
+#include <stdio.h>
+#include <string.h>
+#include "aode_internal.h"
+#include "apps.h"
+#include "rtc.h"
+
+#define W 640
+#define H 480
+
+static int checks, failed;
+#define CHECK(x) do { checks++; if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); failed++; } } while (0)
+
+/* The rest of the kernel */
+static char cfg[1024];
+static int cfg_len = -1;
+static uint32_t ticks = 1000;
+static wm_info_t wins[MAX_WINDOWS];
+static int nwins, activated, minimized, quits, damaged;
+static char launched[64];
+static uint8_t font[4096];
+
+void fs_lock(void) {}
+void fs_unlock(void) {}
+int fs_read_at(const char* name, uint32_t at, char* out, uint32_t len) {
+    if (strcmp(name, "/aode.cfg") != 0 || cfg_len < 0) return -1;
+    if (len > (uint32_t)cfg_len - at) len = (uint32_t)cfg_len - at;
+    memcpy(out, cfg + at, len);
+    return (int)len;
+}
+int fs_create(const char* name, const char* data, uint32_t size) {
+    if (strcmp(name, "/aode.cfg") != 0) return -1;
+    memcpy(cfg, data, size);
+    cfg_len = (int)size;
+    return 0;
+}
+uint32_t timer_get_ticks(void) { return ticks; }
+void rtc_read(rtc_time_t* t) { memset(t, 0, sizeof *t); t->hour = 9; t->minute = 41; }
+const uint8_t* gfx_font(void) { return font; }
+const app_t apps[] = { { "fm.aob", 0, 0 }, { "paint.aob", 0, 0 }, { "snake.aob", 0, 0 } };
+const int app_count = 3;
+
+int wm_list(wm_info_t* out, int max) { (void)max; memcpy(out, wins, sizeof wins[0] * (size_t)nwins); return nwins; }
+void wm_activate(int id) { activated = id; }
+void wm_minimize(int id) { minimized = id; }
+int aode_launch(const char* cmd) { strcpy(launched, cmd); return 0; }
+void aode_damage(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; damaged++; }
+void aode_quit(void) { quits++; }
+
+static uint32_t screen[W * H];
+
+/* In strips, as compose.c does; twice, to see that drawing changes nothing. */
+static void draw(void) {
+    static uint32_t first[W * H];
+    for (int round = 0; round < 2; round++) {
+        for (int y = 0; y < H; y += 16) {
+            canvas_t c = { screen + y * W, 0, y, W, 16 };
+            desktop_draw(&c);
+            taskbar_draw(&c);
+        }
+        if (round == 0) memcpy(first, screen, sizeof first);
+    }
+    CHECK(memcmp(first, screen, sizeof first) == 0);
+}
+
+static int mouse(int type, int x, int y) {
+    mouse_event_t e = { type, x, y, x / 8, y / 16, type == 2, type == 1 ? 0 : 1 };
+    int mine = taskbar_mouse(&e);
+    if (!mine) desktop_mouse(&e);
+    return mine;
+}
+static int click(int x, int y) { int r = mouse(2, x, y); mouse(3, x, y); return r; }
+
+static void config_is(const char* text, int boot, uint32_t color) {
+    strcpy(cfg, text);
+    cfg_len = (int)strlen(text);
+    aode_config_load();
+    if (aode_config.boot != boot || aode_config.color != color) printf("with <%s>:\n", text);
+    CHECK(aode_config.boot == boot && aode_config.color == color);
+}
+
+static void test_config(void) {
+    aode_config_load();
+    CHECK(aode_config.boot == 0 && aode_config.color == C_DESKTOP);     /* no file */
+    config_is("boot=1\ncolor=12aBfF\n", 1, 0x12ABFF);
+    config_is("", 1, 0x12ABFF);                                         /* being written: keep */
+    config_is("color=102030\r\nboot=1", 1, 0x102030);
+    config_is("boot=2\nboot\n=\n\ncolor=12345\ncolor=1234567\ncolor=12345G\ncolor=\nnonsense", 0, C_DESKTOP);
+    config_is("junk\nboot=1\ncolor=\n", 1, C_DESKTOP);
+    memset(cfg, 'x', sizeof cfg);
+    cfg_len = sizeof cfg;
+    aode_config_load();
+    CHECK(aode_config.boot == 0 && aode_config.color == C_DESKTOP);     /* longer than the buffer */
+    aode_config.boot = 1;
+    aode_config.color = 0x00A0F9;
+    CHECK(aode_config_save() == 0 && cfg_len == 20 && memcmp(cfg, "boot=1\ncolor=00A0F9\n", 20) == 0);
+    config_is("boot=0\n", 0, C_DESKTOP);
+}
+
+static void test_desktop(void) {
+    draw();
+    CHECK(screen[0] == C_DESKTOP);
+    int x = 56, y = 28;                 /* the first icon */
+    CHECK(!click(x, y) && !launched[0]);
+    draw();
+    CHECK(screen[(12 + 37) * W + x] == C_TITLE);
+    ticks += 20;
+    click(x, y);
+    CHECK(strcmp(launched, "/files.aob") == 0);
+    launched[0] = '\0';
+    click(x, y);                        /* a third click starts nothing */
+    CHECK(!launched[0]);
+    ticks += 200;
+    click(x, y);                        /* too slow */
+    CHECK(!launched[0]);
+    ticks += 10;
+    click(x, y + 72);                   /* another icon */
+    CHECK(!launched[0]);
+    click(400, 200);
+    draw();
+    CHECK(screen[(12 + 37) * W + x] == C_DESKTOP);
+}
+
+static void test_taskbar(void) {
+    int bar = H - TASKBAR_HEIGHT + 10;
+    nwins = 2;
+    wins[0] = (wm_info_t){ 4, "Terminal", 0, 0 };
+    wins[1] = (wm_info_t){ 7, "A window with a long title", 0, 1 };
+    taskbar_tick();
+    CHECK(damaged > 0);
+    damaged = 0;
+    taskbar_tick();
+    CHECK(damaged == 0);                /* nothing changed */
+    CHECK(click(80, bar) && activated == 4 && minimized == 0);
+    CHECK(click(240, bar) && minimized == 7);
+    CHECK(click(500, bar));             /* the empty part */
+
+    CHECK(click(20, bar));              /* the menu: 4 items of 20 pixels */
+    int top = H - TASKBAR_HEIGHT - 4 * 20 - 3;
+    CHECK(mouse(1, 50, top + 25));
+    draw();
+    CHECK(screen[(top + 22) * W + 100] == C_TITLE);
+    FILE* f = fopen("build/aode-host-test.ppm", "wb");
+    if (f) {
+        fprintf(f, "P6 %d %d 255\n", W, H);
+        for (int i = 0; i < W * H; i++) { fputc(screen[i] >> 16, f); fputc(screen[i] >> 8, f); fputc(screen[i], f); }
+        fclose(f);
+    }
+    CHECK(click(50, top + 25) && strcmp(launched, "/paint.aob") == 0);
+    launched[0] = '\0';
+    CHECK(!click(50, top + 25) && !launched[0]);        /* closed now */
+    click(20, bar);
+    CHECK(!click(400, 100));                            /* a click elsewhere closes it */
+    CHECK(!click(50, top + 25) && !launched[0]);
+    click(20, bar);
+    CHECK(click(50, top + 65) && quits == 1);
+
+    strcpy(cfg, "color=FFFFFF\n");
+    cfg_len = 13;
+    damaged = 0;
+    taskbar_tick();
+    CHECK(aode_config.color != 0xFFFFFF);               /* not before a second has passed */
+    ticks += 100;
+    taskbar_tick();
+    CHECK(aode_config.color == 0xFFFFFF && damaged == 1);
+}
+
+int main(void) {
+    for (int i = 33 * 16; i < 127 * 16; i++) font[i] = i % 16 > 3 && i % 16 < 12 ? 0x7C : 0;     /* a block per letter */
+    test_config();
+    desktop_init(W, H);
+    taskbar_init(W, H);
+    test_desktop();
+    test_taskbar();
+    if (failed) return 1;
+    printf("PASS aode (%d checks)\n", checks);
+    return 0;
+}

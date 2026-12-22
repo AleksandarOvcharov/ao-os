@@ -47,7 +47,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso test-fat test-net test-kernel test-ramfs test-shell test-tls test-qemu host-tools
+.PHONY: all clean run run-disk iso test-fat test-net test-kernel test-aode test-ramfs test-shell test-tls test-qemu host-tools
 
 all: iso
 
@@ -163,6 +163,10 @@ test-ramfs:
 # Paths with directories and contiguous pages
 test-kernel:
 	sh tools/tests/test-kernel.sh
+
+# The desktop's icons, taskbar and settings file
+test-aode:
+	sh tools/tests/test-aode.sh
 
 # Host-side test of the shell's mv and tree on a FAT image
 test-shell:
