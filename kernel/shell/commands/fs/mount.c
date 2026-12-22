@@ -139,6 +139,11 @@ void cmd_diskinfo(void) {
 void cmd_install(void) {
     uint8_t warning_color = vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);
     uint8_t normal_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
+
+    if (aode_active()) {        /* nothing else may run while the disk is formatted */
+        terminal_writestring("Leave the desktop first: aode exit\n");
+        return;
+    }
     
     terminal_setcolor(warning_color);
     terminal_writestring("\n");

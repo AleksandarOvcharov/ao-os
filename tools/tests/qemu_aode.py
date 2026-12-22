@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|install]
 """
 import os, re, shutil, subprocess, sys, time
 import qemu_files
@@ -207,6 +207,13 @@ def files(q):
     q.check("Ctrl+Q closes files", q.windows() == 1)
     q.say("ls", "paint.aob"); q.check("Delete deletes an empty folder", "docs" not in q.screen())
 
+def leaving(q):
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.say("install", "Leave the desktop first: aode exit", 6)
+    q.click(*icon(1), 2); time.sleep(1); q.type("x"); time.sleep(0.5)
+    q.check("the desktop still reacts", q.windows() == 2)
+
 def install(q):
     q.wait_boot()
     q.type("install\n"); time.sleep(1.5); q.shot("ask0")
@@ -221,7 +228,7 @@ def install(q):
     q.check("the desktop starts by itself after boot", q.at(900, 300) == TEAL)
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, files, install]
+PARTS = [desktop, settings, notepad, files, leaving, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
