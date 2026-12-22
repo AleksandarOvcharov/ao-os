@@ -116,23 +116,88 @@ const char* vfs_get_root_type(void) {
     return mount_count > 0 && mounts[0].ops ? mounts[0].ops->name : "none";
 }
 
+/* Filesystems work in their current directory, one name at a time. For a path
+ * with directories in it: go there, act on the last name, come back. */
+typedef struct {
+    const vfs_ops_t* ops;
+    const char* name;               /* what to hand to ops */
+    int moved;
+    char back[FS_MAX_FILENAME];     /* the directory to return to */
+} place_t;
+
+/* chdir through the names in path[0..len). 0, or -1 at the first that fails. */
+static int walk(const vfs_ops_t* ops, const char* path, size_t len) {
+    char part[FS_MAX_FILENAME];
+    for (size_t i = 0; i < len; ) {
+        size_t n = 0;
+        while (i + n < len && path[i + n] != '/') n++;
+        if (n >= sizeof(part)) return -1;
+        memcpy(part, path + i, n);
+        part[n] = '\0';
+        if (n && strcmp(part, ".") != 0 && ops->chdir(part) != 0) return -1;
+        i += n + 1;
+    }
+    return 0;
+}
+
+static void go_back(const vfs_ops_t* ops, const char* dir) {
+    ops->chdir("/");
+    walk(ops, dir, strlen(dir));
+}
+
+/* Remembers the current directory and, for an absolute path, goes to the root.
+ * -1 if this filesystem has no directories. */
+static int leave_cwd(place_t* p, const char* path) {
+    if (!p->ops->chdir || !p->ops->getcwd) return -1;
+    strncpy(p->back, p->ops->getcwd(), sizeof(p->back) - 1);
+    p->back[sizeof(p->back) - 1] = '\0';
+    if (path[0] == '/' && p->ops->chdir("/") != 0) return -1;
+    p->moved = 1;
+    return 0;
+}
+
+static int open_path(const char* path, place_t* p) {
+    const char* sub;
+    p->ops = resolve(path, &sub);
+    p->moved = 0;
+    if (!p->ops) return -1;
+    p->name = sub;
+    if (!path) return 0;
+
+    const char* last = sub;
+    for (const char* c = sub; *c; c++) if (*c == '/') last = c + 1;
+    if (path[0] != '/' && last == sub) return 0;
+    if (leave_cwd(p, path) != 0) return last == sub ? 0 : -1;   /* /dev and /proc are flat */
+    if (walk(p->ops, sub, (size_t)(last - sub)) != 0) {
+        go_back(p->ops, p->back);
+        return -1;
+    }
+    p->name = last;
+    return 0;
+}
+
+static int close_path(place_t* p, int result) {
+    if (p->moved) go_back(p->ops, p->back);
+    return result;
+}
+
 int vfs_create(const char* path, const char* data, uint32_t size) {
-    const char* sub; const vfs_ops_t* ops = resolve(path, &sub);
-    return ops && ops->create ? ops->create(sub, data, size) : -1;
+    place_t p;
+    if (open_path(path, &p) != 0) return -1;
+    return close_path(&p, p.ops->create ? p.ops->create(p.name, data, size) : -1);
 }
 
 int vfs_read(const char* path, char* buffer, uint32_t* size, uint32_t max_size) {
-    const char* sub; const vfs_ops_t* ops = resolve(path, &sub);
-    return ops && ops->read ? ops->read(sub, buffer, size, max_size) : -1;
+    place_t p;
+    if (open_path(path, &p) != 0) return -1;
+    return close_path(&p, p.ops->read ? p.ops->read(p.name, buffer, size, max_size) : -1);
 }
 
 /* Whole-file stand-in for filesystems that only read and create whole files.
  * One shared buffer: the calls below run with interrupts off. */
 static char whole_file[FS_MAX_FILESIZE];
 
-int vfs_read_at(const char* path, uint32_t offset, char* buffer, uint32_t len) {
-    const char* sub; const vfs_ops_t* ops = resolve(path, &sub);
-    if (!ops) return -1;
+static int read_at_in(const vfs_ops_t* ops, const char* sub, uint32_t offset, char* buffer, uint32_t len) {
     if (ops->read_at) return ops->read_at(sub, offset, buffer, len);
     if (!ops->read) return -1;
     uint64_t flags = arch_irq_save();
@@ -146,9 +211,13 @@ int vfs_read_at(const char* path, uint32_t offset, char* buffer, uint32_t len) {
     return n;
 }
 
-int vfs_write_at(const char* path, uint32_t offset, const char* data, uint32_t len) {
-    const char* sub; const vfs_ops_t* ops = resolve(path, &sub);
-    if (!ops) return -1;
+int vfs_read_at(const char* path, uint32_t offset, char* buffer, uint32_t len) {
+    place_t p;
+    if (open_path(path, &p) != 0) return -1;
+    return close_path(&p, read_at_in(p.ops, p.name, offset, buffer, len));
+}
+
+static int write_at_in(const vfs_ops_t* ops, const char* sub, uint32_t offset, const char* data, uint32_t len) {
     if (ops->write_at) return ops->write_at(sub, offset, data, len);
     if (!ops->read || !ops->create) return -1;
     uint64_t flags = arch_irq_save();
@@ -163,9 +232,16 @@ int vfs_write_at(const char* path, uint32_t offset, const char* data, uint32_t l
     return r;
 }
 
+int vfs_write_at(const char* path, uint32_t offset, const char* data, uint32_t len) {
+    place_t p;
+    if (open_path(path, &p) != 0) return -1;
+    return close_path(&p, write_at_in(p.ops, p.name, offset, data, len));
+}
+
 int vfs_delete(const char* path) {
-    const char* sub; const vfs_ops_t* ops = resolve(path, &sub);
-    return ops && ops->delete ? ops->delete(sub) : -1;
+    place_t p;
+    if (open_path(path, &p) != 0) return -1;
+    return close_path(&p, p.ops->delete ? p.ops->delete(p.name) : -1);
 }
 
 int vfs_list(fs_file_info_t** files, int* count) {
@@ -174,18 +250,31 @@ int vfs_list(fs_file_info_t** files, int* count) {
 }
 
 int vfs_mkdir(const char* path) {
-    const char* sub; const vfs_ops_t* ops = resolve(path, &sub);
-    return ops && ops->mkdir ? ops->mkdir(sub) : -1;
+    place_t p;
+    if (open_path(path, &p) != 0) return -1;
+    return close_path(&p, p.ops->mkdir ? p.ops->mkdir(p.name) : -1);
 }
 
 int vfs_rmdir(const char* path) {
-    const char* sub; const vfs_ops_t* ops = resolve(path, &sub);
-    return ops && ops->rmdir ? ops->rmdir(sub) : -1;
+    place_t p;
+    if (open_path(path, &p) != 0) return -1;
+    return close_path(&p, p.ops->rmdir ? p.ops->rmdir(p.name) : -1);
 }
 
 int vfs_chdir(const char* path) {
-    const char* sub; const vfs_ops_t* ops = resolve(path, &sub);
-    return ops && ops->chdir ? ops->chdir(sub) : -1;
+    place_t p;
+    const char* sub;
+    p.ops = resolve(path, &sub);
+    p.moved = 0;
+    if (!p.ops || !p.ops->chdir) return -1;
+    const char* slash = sub;
+    while (*slash && *slash != '/') slash++;
+    if (!*slash && !(path && path[0] == '/')) return p.ops->chdir(sub);
+    /* Several names: all of them, or stay where we were. */
+    if (leave_cwd(&p, path) != 0) return -1;
+    int r = walk(p.ops, sub, strlen(sub));
+    if (r != 0) go_back(p.ops, p.back);
+    return r;
 }
 
 const char* vfs_getcwd(void) {
