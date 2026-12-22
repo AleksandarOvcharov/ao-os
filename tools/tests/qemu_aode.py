@@ -214,6 +214,14 @@ def leaving(q):
     q.click(*icon(1), 2); time.sleep(1); q.type("x"); time.sleep(0.5)
     q.check("the desktop still reacts", q.windows() == 2)
 
+    q.click(130, 420); q.type("clear\nreboot\n"); time.sleep(2.5); q.key("esc"); time.sleep(1.5); q.shot("reboot")
+    q.check("reboot waits for unsaved text", q.at(900, 600) == TEAL and q.windows() == 2)
+    q.check("and says so", "A program is still open." in q.screen())
+    q.key("ctrl-q"); q.key("n"); time.sleep(1.5); q.shot("closed")
+    q.check("the text can still be given up", q.windows() == 1)
+    q.type("reboot\n"); time.sleep(2); q.shot("rebooted")
+    q.check("then it reboots", q.at(900, 600) != TEAL)
+
 def install(q):
     q.wait_boot()
     q.type("install\n"); time.sleep(1.5); q.shot("ask0")

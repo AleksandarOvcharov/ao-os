@@ -12,7 +12,7 @@ and the programs made for it. The plan of the whole desktop is in `AODE.md`.
 - **Closing**: the close button and Alt+F4 ask a program to end. Closing again ends it by force,
   unless it took a key or a click in between.
 - **Exit to shell** closes every program first. If one stays, for example to ask about unsaved
-  text, the desktop stays too.
+  text, the desktop stays too. `reboot` and `shutdown` do the same first.
 - **Clock**: the time of the CMOS clock, as the computer keeps it.
 
 To give a program an icon, draw it in `icons.c` and add its name in `desktop.c`.

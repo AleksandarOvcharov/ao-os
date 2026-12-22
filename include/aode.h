@@ -7,6 +7,7 @@
 /* AODE, the optional desktop (kernel/aode/): what the rest of the kernel may use. */
 int  aode_start(void);      /* 0, or -1 without a graphics mode or enough memory */
 void aode_quit(void);               /* asks it to end; its main loop does the work */
+int  aode_quit_wait(void);          /* asks and waits: 1 when it has ended, 0 if a program stays open */
 int  aode_active(void);
 int  aode_boot_wanted(void);        /* /aode.cfg says to start it at boot */
 int  aode_set_boot(int on);         /* 0, or -1 if the file could not be written */

@@ -17,6 +17,12 @@ int aode_active(void) { return active; }
 
 void aode_quit(void) { quitting = 1; }
 
+int aode_quit_wait(void) {
+    aode_quit();
+    while (active && quitting) process_idle();
+    return !active;
+}
+
 int aode_launch(const char* cmdline) {
     char name[FS_MAX_FILENAME];
     size_t n = 0;
