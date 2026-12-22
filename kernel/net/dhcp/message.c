@@ -37,11 +37,11 @@ uint16_t build(uint8_t* b, uint8_t type, uint32_t xid, uint32_t req_ip, uint32_t
 
 int parse(const uint8_t* b, uint16_t len, uint32_t xid, dhcp_reply_t* out) {
     if (len < 241 || b[0] != 2) return 0;
-    if (net_bswap32(*(const uint32_t*)(b + 4)) != xid) return 0;
+    if (net_read32(b + 4) != xid) return 0;
     for (int k = 0; k < 6; k++) if (b[28 + k] != net_status.mac[k]) return 0;
-    if (net_bswap32(*(const uint32_t*)(b + 236)) != DHCP_MAGIC) return 0;
+    if (net_read32(b + 236) != DHCP_MAGIC) return 0;
     memset(out, 0, sizeof(*out));
-    out->yiaddr = net_bswap32(*(const uint32_t*)(b + 16));
+    out->yiaddr = net_read32(b + 16);
     uint16_t i = 240;
     while (i < len) {
         uint8_t code = b[i++];
@@ -52,13 +52,13 @@ int parse(const uint8_t* b, uint16_t len, uint32_t xid, dhcp_reply_t* out) {
         if (i + l > len) break;
         const uint8_t* v = b + i;
         if (code == 53 && l >= 1) out->type = v[0];
-        else if (code == 1 && l >= 4) out->mask = net_bswap32(*(const uint32_t*)v);
-        else if (code == 3 && l >= 4) out->router = net_bswap32(*(const uint32_t*)v);
-        else if (code == 6 && l >= 4) out->dns = net_bswap32(*(const uint32_t*)v);
-        else if (code == 54 && l >= 4) out->server = net_bswap32(*(const uint32_t*)v);
-        else if (code == 51 && l >= 4) out->lease = net_bswap32(*(const uint32_t*)v);
-        else if (code == 58 && l >= 4) out->t1 = net_bswap32(*(const uint32_t*)v);
-        else if (code == 59 && l >= 4) out->t2 = net_bswap32(*(const uint32_t*)v);
+        else if (code == 1 && l >= 4) out->mask = net_read32(v);
+        else if (code == 3 && l >= 4) out->router = net_read32(v);
+        else if (code == 6 && l >= 4) out->dns = net_read32(v);
+        else if (code == 54 && l >= 4) out->server = net_read32(v);
+        else if (code == 51 && l >= 4) out->lease = net_read32(v);
+        else if (code == 58 && l >= 4) out->t1 = net_read32(v);
+        else if (code == 59 && l >= 4) out->t2 = net_read32(v);
         i = (uint16_t)(i + l);
     }
     return out->type != 0;

@@ -40,6 +40,10 @@ static inline uint32_t net_bswap32(uint32_t v) {
            ((v & 0x00FF0000U) >> 8) | ((v & 0xFF000000U) >> 24);
 }
 
+/* A number in network byte order inside a message, at any address. */
+uint16_t net_read16(const void* p);
+uint32_t net_read32(const void* p);
+
 /* One's-complement checksum, accumulate-then-finish so non-contiguous regions
  * (pseudo-headers) can be combined. net_csum_finish() returns the value
  * already in network byte order, ready for a native 16-bit store. */

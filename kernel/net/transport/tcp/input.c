@@ -10,7 +10,7 @@ uint16_t tcp_parse_mss(const uint8_t* tcp, uint8_t off) {
         if (kind == 1) { i++; continue; }
         uint8_t l = tcp[i + 1];
         if (l < 2 || i + l > off) break;
-        if (kind == 2 && l == 4) mss = net_bswap16(*(const uint16_t*)(tcp + i + 2));
+        if (kind == 2 && l == 4) mss = net_read16(tcp + i + 2);
         i = (uint8_t)(i + l);
     }
     return mss > TCP_MSS ? TCP_MSS : (mss < 64 ? 64 : mss);

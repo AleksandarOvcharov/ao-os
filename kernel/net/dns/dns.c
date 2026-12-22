@@ -54,12 +54,12 @@ static int skip_name(const uint8_t* b, int len, int p) {
 
 static int parse_response(const uint8_t* b, int len, uint16_t id, uint32_t* ip, uint32_t* ttl) {
     if (len < 12) return -1;
-    if (net_bswap16(*(const uint16_t*)b) != id) return -1;
-    uint16_t flags = net_bswap16(*(const uint16_t*)(b + 2));
+    if (net_read16(b) != id) return -1;
+    uint16_t flags = net_read16(b + 2);
     if (!(flags & 0x8000)) return -1;                 /* not a response */
     if ((flags & 0x000F) != 0) return 0;              /* NXDOMAIN, SERVFAIL, ... */
-    uint16_t qd = net_bswap16(*(const uint16_t*)(b + 4));
-    uint16_t an = net_bswap16(*(const uint16_t*)(b + 6));
+    uint16_t qd = net_read16(b + 4);
+    uint16_t an = net_read16(b + 6);
     int p = 12;
     for (int i = 0; i < qd; i++) {
         p = skip_name(b, len, p);
@@ -69,14 +69,14 @@ static int parse_response(const uint8_t* b, int len, uint16_t id, uint32_t* ip, 
     for (int i = 0; i < an; i++) {
         p = skip_name(b, len, p);
         if (p < 0 || p + 10 > len) return -1;
-        uint16_t type = net_bswap16(*(const uint16_t*)(b + p));
-        uint16_t cls  = net_bswap16(*(const uint16_t*)(b + p + 2));
-        uint32_t t    = net_bswap32(*(const uint32_t*)(b + p + 4));
-        uint16_t rdl  = net_bswap16(*(const uint16_t*)(b + p + 8));
+        uint16_t type = net_read16(b + p);
+        uint16_t cls  = net_read16(b + p + 2);
+        uint32_t t    = net_read32(b + p + 4);
+        uint16_t rdl  = net_read16(b + p + 8);
         p += 10;
         if (p + rdl > len) return -1;
         if (type == 1 && cls == 1 && rdl == 4) {
-            *ip = net_bswap32(*(const uint32_t*)(b + p));
+            *ip = net_read32(b + p);
             *ttl = t;
             return 1;
         }

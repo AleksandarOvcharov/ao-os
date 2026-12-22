@@ -1,6 +1,10 @@
 /* Byte order, checksums and tiny string formatters shared by the net stack. */
 #include "crypto.h"
 #include "net_internal.h"
+#include "string.h"
+
+uint16_t net_read16(const void* p) { uint16_t v; memcpy(&v, p, 2); return net_bswap16(v); }
+uint32_t net_read32(const void* p) { uint32_t v; memcpy(&v, p, 4); return net_bswap32(v); }
 
 uint32_t net_csum_acc(const void* data, uint32_t len, uint32_t sum) {
     const uint8_t* p = (const uint8_t*)data;
