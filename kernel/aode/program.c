@@ -3,6 +3,7 @@
 #include "entropy.h"
 #include "process.h"
 
+#define PIECE 64                /* rows drawn at a time: interrupts are off meanwhile */
 #define FAR 0x10000             /* beyond any screen; keeps the sums below from overflowing */
 
 static uint64_t me(void) { return process_get_current()->pid; }
@@ -42,17 +43,25 @@ static int draw(int x, int y, int w, int h, const uint32_t* pixels, const char* 
     if (x < -FAR || x > FAR || y < -FAR || y > FAR || w > FAR || h > FAR) return -1;
     if (w <= 0 || h <= 0) return 0;
     if (!have_window()) return -1;
-    uint64_t flags = arch_irq_save();               /* a resize would swap the surface */
-    window_t* win = window_of(me());
-    if (win) {
-        canvas_t c = { win->pixels, 0, 0, win->w, win->h };
-        if (pixels) canvas_blit(&c, x, y, w, h, pixels);
-        else if (text) canvas_text(&c, x, y, text, fg, bg);
-        else canvas_fill(&c, x, y, w, h, fg);
-        window_damage_inside(win, x, y, w, h);
+    for (int top = y < 0 ? 0 : y; top < y + h; top += PIECE) {
+        uint64_t flags = arch_irq_save();           /* a resize would swap the surface */
+        window_t* win;
+        while ((win = window_of(me())) && win->resizing) {
+            arch_irq_restore(flags);
+            process_idle();
+            flags = arch_irq_save();
+        }
+        if (win && top < win->h) {
+            canvas_t c = { win->pixels + top * win->w, 0, top, win->w, win->h - top < PIECE ? win->h - top : PIECE };
+            if (pixels) canvas_blit(&c, x, y, w, h, pixels);
+            else if (text) canvas_text(&c, x, y, text, fg, bg);
+            else canvas_fill(&c, x, y, w, h, fg);
+            if (top + PIECE >= y + h || top + PIECE >= win->h) window_damage_inside(win, x, y, w, h);
+        }
+        arch_irq_restore(flags);
+        if (!win) return -1;
     }
-    arch_irq_restore(flags);
-    return win ? 0 : -1;
+    return 0;
 }
 
 int aode_fill(int x, int y, int w, int h, uint32_t rgb) { return draw(x, y, w, h, 0, 0, rgb, 0); }

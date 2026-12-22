@@ -96,13 +96,15 @@ int window_resize(window_t* win, int w, int h) {
 
     uint32_t* old = win->pixels;
     int old_w = win->w, old_h = win->h;
-    uint64_t flags = arch_irq_save();               /* the program may be drawing */
-    window_damage(win);
+    win->resizing = 1;
     for (int y = 0; y < h && y < old_h; y++)
         memcpy(now + y * w, old + y * old_w, (size_t)(w < old_w ? w : old_w) * 4);
+    uint64_t flags = arch_irq_save();
+    window_damage(win);
     win->pixels = now;
     win->w = w;
     win->h = h;
+    win->resizing = 0;
     window_damage(win);
     arch_irq_restore(flags);
     free_surface(old, old_w, old_h);

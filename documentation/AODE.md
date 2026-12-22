@@ -121,5 +121,7 @@ Phases 1 to 5 are the core. After phase 6 it is a usable desktop.
 
 - **Memory.** 17 MB of 32 MB are free after boot at 1024x768. Large windows are the main cost.
 - **Speed on real hardware.** Checked only in QEMU so far.
+- **Pauses.** A program's drawing turns interrupts off, for 64 rows at a time: under 0.6 ms at
+  1920x1080 in QEMU. All at once it was 2.7 ms for a filled window, and 15 ms for resizing one.
 - **Drawing from two sides.** The shell, programs and interrupts change surfaces
   while the desktop reads them. The list of changed areas is updated with interrupts off.

@@ -20,6 +20,7 @@ typedef struct {
     int w, h;                   /* the inside */
     uint32_t* pixels;           /* w*h */
     int minimized, resizable;
+    volatile int resizing;      /* its surface is being copied: drawing waits */
     int dead;                   /* its program is gone: the main loop removes it */
     int closing;                /* was asked to end, and did not react yet */
     mouse_event_t events[WQUEUE];
