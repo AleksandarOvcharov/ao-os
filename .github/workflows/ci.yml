@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      FLAGS: -march=x86-64 -fno-stack-protector -fcf-protection=none -fno-asynchronous-unwind-tables
+      FLAGS: -march=x86-64 -fno-stack-protector -fcf-protection=none -fno-asynchronous-unwind-tables -Werror
     steps:
       - uses: actions/checkout@v7
       - name: Install tools
