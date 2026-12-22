@@ -6,6 +6,7 @@
 
 section .bss
 align 16
+global stack_bottom
 stack_bottom:
     resb 16384
 global stack_top

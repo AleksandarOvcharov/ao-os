@@ -1,5 +1,6 @@
 /* The timer-driven round-robin scheduler and sleeping. */
 #include "process_internal.h"
+#include "panic.h"
 
 static int scheduling_enabled = 0;
 
@@ -50,6 +51,10 @@ void process_sleep_ticks(uint64_t ticks) {
 /* Leaves the current process and picks next, or the next ready one in turn if
  * next is 0. Returns the kernel stack to continue on. */
 static uint64_t switch_from(uint64_t current_rsp, process_t* next) {
+    /* A large frame may step over the guard: look at where the stack is now as well. */
+    if (current_rsp < (uint64_t)(uintptr_t)current_process->kernel_stack ||
+        *(uint64_t*)(uintptr_t)current_process->kernel_stack != STACK_GUARD) panic("Kernel stack overflow");
+
     /* Save current process state */
     current_process->kernel_rsp = current_rsp;
     if (current_process->state == PROC_RUNNING) {

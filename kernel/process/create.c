@@ -89,6 +89,7 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     p->kernel_stack = kernel_stacks[slot];
     p->kernel_stack_top = (uint64_t)(uintptr_t)(p->kernel_stack + PROCESS_KERNEL_STACK_SIZE);
     memset(p->kernel_stack, 0, PROCESS_KERNEL_STACK_SIZE);
+    *(uint64_t*)(uintptr_t)p->kernel_stack = STACK_GUARD;
 
     /* Set up initial CPU context on kernel stack */
     cpu_context_t* ctx = (cpu_context_t*)(p->kernel_stack_top - sizeof(cpu_context_t));

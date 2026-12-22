@@ -18,7 +18,10 @@
 /* Scheduling */
 #define TIME_QUANTUM 5  /* 50ms at 100Hz */
 
-extern char stack_top[];  /* From boot.asm */
+extern char stack_bottom[], stack_top[];  /* From boot.asm */
+
+/* At the lowest address of every kernel stack. The scheduler looks whether it is still there. */
+#define STACK_GUARD 0x57AC6B0770AD0BADull
 
 extern process_t processes[MAX_PROCESSES];
 extern process_t* current_process;
