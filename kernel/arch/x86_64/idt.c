@@ -53,6 +53,7 @@ extern void irq1_handler(void);
 extern void irq10_handler(void);
 extern void irq11_handler(void);
 extern void irq12_handler(void);
+extern void yield_handler(void);
 extern void irq7_handler(void);
 extern void irq15_handler(void);
 extern void syscall_handler(void);
@@ -127,6 +128,8 @@ void idt_init(void) {
     idt_set_gate(44,   (uint64_t)(uintptr_t)irq12_handler,  0x08, 0x8E); /* Mouse */
     idt_set_gate(39,   (uint64_t)(uintptr_t)irq7_handler,   0x08, 0x8E); /* spurious master */
     idt_set_gate(47,   (uint64_t)(uintptr_t)irq15_handler,  0x08, 0x8E); /* spurious slave */
+
+    idt_set_gate(0x81, (uint64_t)(uintptr_t)yield_handler, 0x08, 0x8E);  /* process_idle(), sleeping */
 
     /* Syscall (int 0x80) - DPL=3 so user programs can invoke it */
     idt_set_gate(0x80, (uint64_t)(uintptr_t)syscall_handler, 0x08, 0xEE);

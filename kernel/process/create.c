@@ -76,6 +76,7 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     p->sig_restorer = 0;
     p->in_signal = 0;
     p->wake_tick = 0;
+    p->urgent = 0;
     p->stdin_pipe = -1;
     p->stdout_pipe = -1;
     p->user_page_count = 0;

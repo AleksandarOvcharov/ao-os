@@ -2,6 +2,7 @@
 #include "shell_internal.h"
 #include "keyboard.h"
 #include "fs.h"
+#include "process.h"
 
 char command_buffer[MAX_COMMAND_LENGTH];
 int command_index = 0;
@@ -70,7 +71,7 @@ void shell_run(void) {
         unsigned char c = keyboard_getchar();
 
         if (c == 0) {
-            asm volatile("hlt");
+            process_idle();
             continue;
         }
         
