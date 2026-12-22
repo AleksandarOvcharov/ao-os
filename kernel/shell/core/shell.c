@@ -8,6 +8,10 @@ char command_buffer[MAX_COMMAND_LENGTH];
 int command_index = 0;
 static uint8_t user_color = 0;
 
+static volatile int waiting;                    /* at the prompt, not running a command */
+
+int shell_at_prompt(void) { return waiting && command_index == 0; }
+
 void shell_print_prompt(void) {
     uint8_t prompt_color = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
     terminal_setcolor(prompt_color);
@@ -71,6 +75,7 @@ void shell_run(void) {
         unsigned char c = keyboard_getchar();
 
         if (c == 0) {
+            waiting = 1;
             process_idle();
             continue;
         }
@@ -93,6 +98,7 @@ void shell_run(void) {
             terminal_putchar('\n');
             command_buffer[command_index] = '\0';
             history_add(command_buffer);
+            waiting = 0;
             shell_execute_command(command_buffer);
             shell_clear_command();
             history_stop_browsing();
