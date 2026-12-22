@@ -9,6 +9,8 @@
 #define KEY_RIGHT   0x83
 #define KEY_PAGEUP  0x84
 #define KEY_PAGEDOWN 0x85
+#define KEY_ALT_TAB  0x86
+#define KEY_ALT_F4   0x87
 
 void keyboard_init(void);
 void keyboard_irq_handler(void);

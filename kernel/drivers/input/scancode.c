@@ -20,6 +20,7 @@ static const char scancode_to_ascii_shift[] = {
 
 static int shift_pressed = 0;
 static int ctrl_pressed = 0;
+static int alt_pressed = 0;
 static int extended_key = 0;
 
 unsigned char translate_scancode(unsigned char scancode) {
@@ -37,12 +38,15 @@ unsigned char translate_scancode(unsigned char scancode) {
         return 0;
     }
 
-    if (scancode == 0x1D) {
-        ctrl_pressed = 1;
+    /* Ctrl and Alt, both sides: the right ones come after 0xE0 */
+    if ((scancode & 0x7F) == 0x1D) {
+        ctrl_pressed = !(scancode & 0x80);
+        extended_key = 0;
         return 0;
     }
-    if (scancode == 0x9D) {
-        ctrl_pressed = 0;
+    if ((scancode & 0x7F) == 0x38) {
+        alt_pressed = !(scancode & 0x80);
+        extended_key = 0;
         return 0;
     }
 
@@ -50,6 +54,9 @@ unsigned char translate_scancode(unsigned char scancode) {
         extended_key = 0;
         return 0;
     }
+
+    if (alt_pressed && scancode == 0x0F) return KEY_ALT_TAB;
+    if (alt_pressed && scancode == 0x3E) return KEY_ALT_F4;
 
     if (extended_key) {
         extended_key = 0;
