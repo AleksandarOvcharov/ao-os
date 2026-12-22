@@ -2,6 +2,16 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - AODE, the optional desktop
+
+- `aode` starts a desktop with windows, icons, a taskbar and the shell in a terminal window; `aode exit` or "Exit to shell" leaves it. AO OS still starts in the shell: `aode boot on`, the settings program or the installer's question make the desktop start at boot (`/aode.cfg`).
+- New programs: `files.aob`, `notepad.aob` and `settings.aob`. They also work without the desktop, on the whole screen.
+- For programs: `ao_window`, `ao_window_size`, `ao_rmdir`, `AO_KEY_PAGEUP/PAGEDOWN` (system calls 51-53), and the toolkit `include/aoui.h`. A program that draws without asking for a window gets one of 640x480. `aobcompile -w` marks a program that opens a window.
+- Every file call takes paths of several names (`/apps/x.aob`), from any folder.
+- A waiting process gives up the processor at once instead of holding it until the next tick.
+- Alt+Tab and Alt+F4 reach programs as keys; the right Ctrl key no longer swallows the next key.
+- Tests: `make test-kernel`, `make test-aode`, `make test-qemu-aode`. See `AODE.md` and `AODE_APPS.md`.
+
 ## Unreleased - Pipes from commands, text-screen programs, mouse wheel
 
 - A pipe can start with a command that only prints (`cat`, `ls`, `echo`, `ps`, `tree`, ...): `cat notes.txt | grep.aob x`. Error messages (red) stay on the screen. The output is collected whole, up to 64 KiB, and there is still only one `|` per line.

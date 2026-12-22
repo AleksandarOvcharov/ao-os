@@ -9,6 +9,10 @@ and the programs made for it. The plan of the whole desktop is in `AODE.md`.
 - **Start**: every program from `apps/`, and "Exit to shell". Programs without a window
   are typed into the terminal, which has to be at an empty prompt.
 - **Window buttons**: a click brings the window to the front, or minimizes it if it is there already.
+- **Closing**: the close button and Alt+F4 ask a program to end. Closing again ends it by force,
+  unless it took a key or a click in between.
+- **Exit to shell** closes every program first. If one stays, for example to ask about unsaved
+  text, the desktop stays too.
 - **Clock**: the time of the CMOS clock, as the computer keeps it.
 
 To give a program an icon, draw it in `icons.c` and add its name in `desktop.c`.
@@ -33,8 +37,7 @@ All three also work without the desktop, on the whole screen. Ctrl+Q closes them
 | `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S |
 | `settings.aob` | wallpaper color, start at boot; saved at once | Space: start at boot |
 
-Limits: `files` cannot delete folders (there is no system call for it) and does not start
-programs that work in the terminal. `notepad` does not wrap long lines, has no selection or
+Limits: `files` deletes only empty folders and does not start programs that work in the terminal. `notepad` does not wrap long lines, has no selection or
 clipboard, and shows a tab as one space. It writes straight into the file, so a full disk can
 leave the file cut short; the text stays in the window.
 
@@ -86,19 +89,3 @@ void _start(void) {
   `build/aode-host-test.ppm`.
 - `make test-qemu-aode`: uses the desktop and the programs with the mouse and the keyboard in
   QEMU, five parts at the same time. Pictures are in `build/qemu-aode/`.
-
-## Requests to agent 1
-
-1. **Closing twice kills a program that said no.** `window_ask_close()` sets `closing` for good.
-   If the user answers "Cancel" to notepad's question and closes the window again much later, it
-   gets SIGKILL and the text is lost. Please forget `closing` after a while, for example when the
-   program takes a key or a mouse event.
-2. **"Exit to shell" gives programs one second**, too little to answer notepad's question: unsaved
-   text is lost. It could refuse to exit while a window stays open after SIGTERM.
-3. **`aode_set_boot()` can lose its change.** The desktop reads `/aode.cfg` every second into the
-   same `aode_config`. Please hold `fs_lock()` from the load to the save.
-4. **A system call to delete an empty folder** (`fs_rmdir` exists), for `files`.
-5. **`[INFO] Process created` is printed over the shell's prompt** each time the desktop starts a program.
-6. **`AO_KEY_PAGEUP` and `AO_KEY_PAGEDOWN` in `ao.h`** (0x84, 0x85). `aoui.h` has its own for now.
-7. **`icon_draw()` in `aode_internal.h`.** `desktop.c` and `icons.c` each declare it now.
-8. In `kernel/syscall/gfx.c` the include of `aode.h` and the first line of `sys_getkey()` are there twice.

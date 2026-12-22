@@ -83,6 +83,8 @@ These are gaps in the kernel today, found while planning:
 
 ## Phases
 
+All eight are done. The programs and how to write one: `AODE_APPS.md`.
+
 Each phase ends with something that runs, is checked in QEMU, and is its own commit(s).
 
 1. **Ground work.** Page ranges, paths in the VFS, the kernel process, Alt.
@@ -113,7 +115,7 @@ Phases 1 to 5 are the core. After phase 6 it is a usable desktop.
 - ASCII and the 8x16 font only. No Cyrillic.
 - No clipboard, no drag and drop, no image files.
 - A program that is busy without sleeping holds the processor for 50 ms at a
-  time, so windows may stutter. If it shows, the desktop gets priority in the scheduler.
+  time. The desktop does not wait for that: it runs as soon as it wakes.
 
 ## Risks
 
