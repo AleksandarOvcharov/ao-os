@@ -3,6 +3,7 @@
 #include "string.h"
 #include "serial.h"
 #include "process.h"
+#include "aode.h"
 
 static const char* exception_names[] = {
     "Division by Zero",
@@ -111,6 +112,7 @@ void exception_handler(registers_t* regs) {
     uint8_t panic_reg = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLUE);
 
     /* Fill screen blue */
+    aode_abandon();
     terminal_setcolor(panic_bg);
     terminal_clear();
     for (int i = 0; i < 80 * 25; i++)

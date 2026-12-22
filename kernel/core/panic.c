@@ -1,6 +1,7 @@
 #include "panic.h"
 #include "vga.h"
 #include "string.h"
+#include "aode.h"
 
 static void fill_screen_red(void) {
     uint8_t panic_bg = vga_entry_color(VGA_COLOR_WHITE, VGA_COLOR_RED);
@@ -12,6 +13,7 @@ static void fill_screen_red(void) {
 }
 
 static void print_panic_header(void) {
+    aode_abandon();
     uint8_t panic_bg = vga_entry_color(VGA_COLOR_WHITE, VGA_COLOR_RED);
     uint8_t panic_title = vga_entry_color(VGA_COLOR_LIGHT_BROWN, VGA_COLOR_RED);
     
