@@ -1,6 +1,7 @@
 /* The bar at the bottom: the start button and its menu, a button per window, the clock */
 #include "aode_internal.h"
 #include "apps.h"
+#include "fs.h"
 #include "rtc.h"
 #include "string.h"
 #include "timer.h"
@@ -151,8 +152,10 @@ static void every_second(void) {
         strcpy(clock_text, now);
         aode_damage(screen_w - CLOCK_W - 3, bar_y, CLOCK_W, TASKBAR_HEIGHT);
     }
+    if (!fs_try_lock()) return;                 /* the disk is busy: in a second, then */
     uint32_t color = aode_config.color;
     aode_config_load();
+    fs_unlock();
     if (aode_config.color != color) aode_damage(0, 0, screen_w, screen_h);
 }
 

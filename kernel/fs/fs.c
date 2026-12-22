@@ -9,19 +9,20 @@
 static process_t* lock_owner;
 static int lock_depth;
 
-void fs_lock(void) {
+int fs_try_lock(void) {
     process_t* me = process_get_current();
-    for (;;) {
-        uint64_t flags = arch_irq_save();
-        if (lock_depth == 0 || lock_owner == me) {
-            lock_owner = me;
-            lock_depth++;
-            arch_irq_restore(flags);
-            return;
-        }
-        arch_irq_restore(flags);
-        process_idle();                 /* lets the holder run */
+    uint64_t flags = arch_irq_save();
+    int mine = lock_depth == 0 || lock_owner == me;
+    if (mine) {
+        lock_owner = me;
+        lock_depth++;
     }
+    arch_irq_restore(flags);
+    return mine;
+}
+
+void fs_lock(void) {
+    while (!fs_try_lock()) process_idle();      /* lets the holder run */
 }
 
 void fs_unlock(void) {

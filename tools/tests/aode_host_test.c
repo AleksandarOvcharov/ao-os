@@ -21,7 +21,9 @@ static int nwins, activated, minimized, quits, damaged;
 static char launched[64];
 static uint8_t font[4096];
 
-void fs_lock(void) {}
+static int disk_busy;
+int fs_try_lock(void) { return !disk_busy; }
+void fs_lock(void) { CHECK(!disk_busy); }
 void fs_unlock(void) {}
 int fs_read_at(const char* name, uint32_t at, char* out, uint32_t len) {
     if (strcmp(name, "/aode.cfg") != 0 || cfg_len < 0) return -1;
@@ -161,6 +163,11 @@ static void test_taskbar(void) {
     damaged = 0;
     taskbar_tick();
     CHECK(aode_config.color != 0xFFFFFF);               /* not before a second has passed */
+    disk_busy = 1;
+    ticks += 100;
+    taskbar_tick();
+    CHECK(aode_config.color != 0xFFFFFF);               /* and not by waiting for a busy disk */
+    disk_busy = 0;
     ticks += 100;
     taskbar_tick();
     CHECK(aode_config.color == 0xFFFFFF && damaged == 1);

@@ -16,6 +16,7 @@ typedef struct {
 void fs_init(void);
 /* Hold these around several fs_* calls that must see one directory. A process may take the lock again. */
 void fs_lock(void);
+int fs_try_lock(void);         /* 1 if it is held now, 0 at once if another process has it */
 void fs_unlock(void);
 int fs_create(const char* name, const char* data, uint32_t size);
 int fs_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size);
