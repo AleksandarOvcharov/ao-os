@@ -156,7 +156,7 @@ Programs are C files built into `.aob` files (`make host-tools` once, then):
 make -C examples
 ```
 
-Programs that every installation gets are in `apps/` (`grep.aob`, `sort.aob`, `more.aob`, `snake.aob`, `paint.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file there.
+Programs that every installation gets are in `apps/` (`fm.aob`, `more.aob`, `grep.aob`, `sort.aob`, `head.aob`, `tail.aob`, `wc.aob`, `find.aob`, `snake.aob`, `paint.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file there.
 
 The network examples in `examples/` (copy their `.aob` files to a disk AO OS can read):
 
@@ -241,7 +241,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - VFS has mount/umount commands, `/proc`, and `/dev`, but lacks per-mount CWD tracking and persistent multi-disk mount configuration
 - Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)
 - Programs are position-dependent flat images linked at 0x200000 (no relocation or dynamic linking); there is no ELF support, by design
-- Inter-process communication is limited to pipes
+- Inter-process communication is limited to pipes: one `|` per line, from a program or a printing command (`cat`, `ls`, ...) into a program
 - Signals: SIGINT (Ctrl+C), SIGKILL, SIGTERM, SIGUSR1/2 and SIGCHLD. Handlers run
   one at a time; `ao_sleep_ticks`, `ao_waitpid` and `ao_accept` return early for
   them, other blocking calls finish first

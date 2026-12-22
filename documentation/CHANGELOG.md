@@ -2,6 +2,15 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Pipes from commands, text-screen programs, mouse wheel
+
+- A pipe can start with a command that only prints (`cat`, `ls`, `echo`, `ps`, `tree`, ...): `cat notes.txt | grep.aob x`. Error messages (red) stay on the screen. The output is collected whole, up to 64 KiB, and there is still only one `|` per line.
+- Programs can use the text screen: `ao_term_size()` and `ao_put_cell()`, plus `AO_KEY_UP/DOWN/LEFT/RIGHT`.
+- New programs: `fm.aob` (file manager: open, view, delete, keyboard or mouse), `head.aob`, `tail.aob`, `wc.aob`, `find.aob`. `more.aob` uses the screen's real height.
+- The mouse wheel works (`AO_MOUSE_WHEEL`), and the mouse reports 200 times a second.
+- `wget <url> <file>` saves up to 1 MiB (was 16 KiB; a ramfs file still ends at 256 KiB).
+- CI: newer actions (Node 24) and a 10 minute limit per job.
+
 ## Unreleased - Programs that come with AO OS
 
 - `apps/` holds the programs every system gets: `grep.aob` (lines containing a text, from a file or standard input), `sort.aob` (`-r` for backwards), `more.aob` (a file a page at a time), `snake.aob` (graphics mode, W A S D) and `paint.aob` (moved here from `examples/`). The Makefile builds them into `.aob` files and `tools/mkapps` turns those into `build/apps_data.c`, so they travel inside the kernel.
