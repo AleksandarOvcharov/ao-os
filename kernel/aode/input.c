@@ -1,0 +1,86 @@
+/* Where keys and mouse events go: the bar, the frames, the windows or the desktop */
+#include "wm.h"
+#include "keyboard.h"
+#include "ksignal.h"
+
+enum { MOVED = 1, PRESSED, RELEASED, WHEEL };
+
+static window_t* held;          /* the window a button went down in: it gets everything until the release */
+static int action;              /* HIT_TITLE: moving it, HIT_RESIZE, HIT_INSIDE: its program's */
+static int grab_x, grab_y;      /* moving: pointer minus corner; resizing: pointer minus size */
+
+void input_reset(void) { held = 0; }
+
+static void to_program(window_t* win, const mouse_event_t* e) {
+    mouse_event_t r = *e;
+    r.x -= win->x + BORDER;
+    r.y -= win->y + BORDER + TITLE_H;
+    r.col = r.x / 8;
+    r.row = r.y / 16;
+    window_push_event(win, &r);
+}
+
+static int still_there(const window_t* win) {
+    window_t* stack[MAX_WINDOWS];
+    int n = window_stack(stack);
+    for (int i = 0; i < n; i++) if (stack[i] == win) return 1;
+    return 0;
+}
+
+static void dragged(const mouse_event_t* e) {
+    if (action == HIT_TITLE) {
+        window_damage(held);
+        held->x = e->x - grab_x;
+        held->y = e->y - grab_y < 0 ? 0 : e->y - grab_y;        /* the title stays reachable */
+        window_damage(held);
+    } else if (action == HIT_RESIZE) {
+        window_resize(held, e->x - grab_x, e->y - grab_y);
+    } else {
+        to_program(held, e);
+    }
+}
+
+static void mouse(const mouse_event_t* e) {
+    if (held && !still_there(held)) held = 0;
+    if (held) {
+        if (e->type == MOVED || action == HIT_INSIDE) dragged(e);
+        if (e->type == RELEASED && !e->buttons) held = 0;
+        return;
+    }
+    if (taskbar_mouse(e)) return;
+    window_t* win = window_at(e->x, e->y);
+    if (!win) { desktop_mouse(e); return; }
+
+    int hit = frame_hit(win, e->x, e->y);
+    if (e->type == PRESSED) {
+        wm_activate(win->id);
+        if (hit == HIT_CLOSE) { window_ask_close(win); return; }
+        if (hit == HIT_MINIMIZE) { wm_minimize(win->id); return; }
+        held = win;
+        action = hit;
+        grab_x = e->x - (hit == HIT_RESIZE ? win->w : win->x);
+        grab_y = e->y - (hit == HIT_RESIZE ? win->h : win->y);
+    }
+    if (hit == HIT_INSIDE) to_program(win, e);
+}
+
+static void key(uint8_t k) {
+    window_t* win = window_focused();
+    if (k == KEY_ALT_TAB) {
+        if (window_next()) wm_activate(window_next()->id);
+    } else if (!win) {
+        return;
+    } else if (k == KEY_ALT_F4) {
+        window_ask_close(win);
+    } else if (win->pid) {
+        window_push_key(win, k);
+    } else if (k != 3 || !signal_interrupt_foreground()) {      /* Ctrl+C in the terminal */
+        keyboard_give(k);
+    }
+}
+
+void input_run(void) {
+    mouse_event_t e;
+    while (mouse_next_event(&e)) mouse(&e);
+    for (uint8_t k; (k = keyboard_take()) != 0; ) key(k);
+}

@@ -1,8 +1,29 @@
 #ifndef AODE_H
 #define AODE_H
 
+#include <stdint.h>
+#include "mouse.h"
+
 /* AODE, the optional desktop (kernel/aode/): what the rest of the kernel may use. */
 int  aode_start(void);      /* 0, or -1 without a graphics mode or enough memory */
+void aode_quit(void);               /* asks it to end; its main loop does the work */
 int  aode_active(void);
+int  aode_boot_wanted(void);        /* /aode.cfg says to start it at boot */
+int  aode_set_boot(int on);         /* 0, or -1 if the file could not be written */
+void aode_abandon(void);    /* a panic: gives the screen back to the terminal, interrupts off */
+void aode_process_gone(uint64_t pid);   /* a process ended; interrupts off */
+
+/* The calling program's window, for its system calls while the desktop runs. The
+ * pointers are already checked. Drawing opens a window if it has none. */
+int  aode_has_window(void);
+int  aode_window(const char* title, int w, int h);
+int  aode_window_size(int* w, int* h);
+int  aode_screen(int* w, int* h);
+int  aode_fill(int x, int y, int w, int h, uint32_t rgb);
+int  aode_blit(int x, int y, int w, int h, const uint32_t* pixels);
+int  aode_text(int x, int y, const char* s, int len, uint32_t fg, uint32_t bg);
+int  aode_getkey(void);
+int  aode_mouse_event(mouse_event_t* out);
+void aode_mouse(int* x, int* y, int* buttons);   /* from the screen to the window */
 
 #endif
