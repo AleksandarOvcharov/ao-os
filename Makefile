@@ -7,7 +7,7 @@ OBJCOPY = x86_64-elf-objcopy
 
 ASFLAGS_ELF = -f elf64
 ASFLAGS_BIN = -f bin
-CFLAGS  = -std=gnu99 -ffreestanding -O2 -Wall -Wextra -Iinclude \
+CFLAGS  = -std=gnu99 -ffreestanding -O2 -Wall -Wextra -Wvla -Wframe-larger-than=2560 -Iinclude \
           -I$(KERNEL_DIR)/drivers/include \
           -mno-red-zone -mcmodel=kernel -mno-sse -mno-mmx -mno-sse2 \
           -fno-pie -MMD -MP

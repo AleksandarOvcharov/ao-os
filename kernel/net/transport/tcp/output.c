@@ -5,12 +5,12 @@ static uint16_t rx_window(const tcp_conn_t* c) {
     return (uint16_t)(TCP_RX_SIZE - c->rx_count);
 }
 
-/* Builds and sends one segment for connection c. */
+/* Builds and sends one segment for connection c, with up to TCP_MSS bytes. */
 int tcp_send_seg(tcp_conn_t* c, uint8_t flags, uint32_t seq, const void* payload, uint16_t plen) {
     uint8_t opts = (flags & TCP_FLAG_SYN) ? 4 : 0;
     uint16_t hdr = (uint16_t)(20 + opts);
     uint16_t tcp_len = (uint16_t)(hdr + plen);
-    uint8_t seg[tcp_len];
+    uint8_t seg[24 + TCP_MSS];
 
     memset(seg, 0, hdr);
     *(uint16_t*)(seg + 0) = net_bswap16(c->local_port);
