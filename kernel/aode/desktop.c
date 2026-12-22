@@ -10,7 +10,7 @@ enum { PRESSED = 2 };
 #define MARGIN 12
 #define DOUBLE_CLICK (TIMER_HZ / 2)
 
-static const char* const names[] = { "files", "notepad", "paint", "snake", "settings" };
+static const char* const names[] = { "files", "notepad", "paint", "snake", "settings", "browser" };
 #define COUNT (int)(sizeof names / sizeof names[0])
 
 static int screen_w, screen_h, per_column;

@@ -10,6 +10,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "build", "qemu-files")
 EXE = ".exe" if os.name == "nt" else ""
 PORT = 5611
+NETWORK = []                                    # more arguments for QEMU: a network card
 KEYS = {' ': 'spc', '.': 'dot', '-': 'minus', '/': 'slash', '\n': 'ret'}
 
 def build_disk():
@@ -59,7 +60,7 @@ class Qemu:
     def __init__(self, img):
         args = ["qemu-system-x86_64", "-drive", "file=%s,format=raw,index=0,media=disk" % os.path.join(ROOT, "ao-os.iso"),
                 "-drive", "file=%s,format=raw,if=ide,index=1" % img, "-m", "32", "-display", "none",
-                "-monitor", "tcp:127.0.0.1:%d,server,nowait" % PORT]
+                "-monitor", "tcp:127.0.0.1:%d,server,nowait" % PORT] + NETWORK
         self.p = subprocess.Popen(args)
         for _ in range(50):
             try:

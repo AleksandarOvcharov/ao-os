@@ -3,9 +3,9 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|browser|leaving|memory|install]
 """
-import os, re, shutil, subprocess, sys, time
+import http.server, os, re, shutil, subprocess, sys, threading, time
 import qemu_files
 from qemu_files import Qemu, ROOT, SYMS
 
@@ -93,7 +93,7 @@ def window(n):
     """The corner of the inside of the n-th window opened since the desktop started."""
     return 124 + 28 * ((n - 1) % 8), 40 + 28 * ((n - 1) % 8)
 
-def icon(n): return 56, 28 + 72 * n         # files, notepad, paint, snake, settings
+def icon(n): return 56, 28 + 72 * n         # files, notepad, paint, snake, settings, browser
 
 def close_box(n, w): return window(n)[0] + w - 11, window(n)[1] - 11
 
@@ -207,6 +207,55 @@ def files(q):
     q.check("Ctrl+Q closes files", q.windows() == 1)
     q.say("ls", "paint.aob"); q.check("Delete deletes an empty folder", "docs" not in q.screen())
 
+def browser(q):
+    asked = []
+    class Site(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        def log_message(self, *a): pass
+        def do_GET(self):
+            asked.append(self.path)
+            if self.path == "/old":
+                self.send_response(302); self.send_header("Location", "sub/../new?a=1#low"); self.send_header("Content-Length", "0"); self.end_headers()
+            elif self.path == "/long":
+                self.send_response(200); self.send_header("Transfer-Encoding", "chunked"); self.end_headers()
+                for i in range(200): self.wfile.write(b"9\r\nline <br>\r\n")
+                self.wfile.write(b"10\r\n<a href=/end>end\r\n0\r\n\r\n")
+            else:
+                text = {"/": b"<a href=/old>first link</a><form action=/find><input type=hidden name=h value=1><input name=q></form>",
+                        "/new?a=1": b"<p>new<p id=low><a href='/long'>next</a>"}.get(self.path, b"a page")
+                self.send_response(200); self.send_header("Content-Length", str(len(text))); self.end_headers(); self.wfile.write(text)
+    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    def wait(path):
+        end = time.time() + 15
+        while path not in asked and time.time() < end: time.sleep(0.1)
+        time.sleep(0.7)
+        return path in asked
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(5), 2); time.sleep(1.5); q.shot("home")
+    q.check("the browser opens", q.windows() == 2)
+    q.key("ctrl-l"); q.type("10.0.2.2"); q.key("shift-semicolon"); q.type("%d\n" % site.server_port)
+    q.check("it asks the server for the page", wait("/")); q.shot("page")
+    q.key("tab"); q.key("ret")
+    q.check("a link is followed through a redirect", wait("/old") and wait("/new?a=1")); q.shot("new")
+    q.key("tab"); q.key("ret")
+    q.check("the next page arrives in chunks", wait("/long"))
+    for _ in range(12): q.key("pgdn")
+    q.shot("long"); q.key("tab"); q.key("ret")
+    q.check("and is there to its last row", wait("/end"))
+    for _ in range(3): q.key("backspace"); time.sleep(0.8)
+    q.check("Backspace goes back", asked[-3:] == ["/long", "/new?a=1", "/"])
+    q.key("tab"); q.key("tab"); q.key("ret"); time.sleep(0.5); q.type("a cat"); q.shot("form"); q.key("ret")
+    q.check("a form is sent", wait("/find?h=1&q=a+cat")); q.shot("found")
+    q.drag(953, 669, 700, 500); time.sleep(0.5); q.shot("smaller")
+    q.check("it draws again in a new size", q.at(400, 300) == WHITE and q.at(850, 600) == TEAL)
+    q.key("ctrl-s"); q.key("ret"); time.sleep(0.5)
+    q.key("ctrl-q"); time.sleep(1)
+    q.check("Ctrl+Q closes it", q.windows() == 1)
+    q.say("cat page.htm", "a page")
+    site.shutdown()
+
 def leaving(q):
     q.wait_boot()
     q.type("aode\n"); time.sleep(2)
@@ -261,7 +310,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, files, leaving, memory, install]
+PARTS = [desktop, settings, notepad, files, browser, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
@@ -270,6 +319,7 @@ def run(part):
     shutil.copy(os.path.join(ROOT, "ao-os.iso"), here)          # it is written to; Qemu takes it from ROOT
     qemu_files.ROOT = here
     qemu_files.PORT = PORT + PARTS.index(part)
+    if part is browser: qemu_files.NETWORK = ["-netdev", "user,id=n0", "-device", "ne2k_pci,netdev=n0"]
     empty = os.path.join(here, "empty.img")
     open(empty, "wb").write(bytes(1440 * 1024))
     q = Desktop(empty)

@@ -196,12 +196,48 @@ static const char* const settings[SIZE] = {
     "                                ",
 };
 
+static const char* const browser[SIZE] = {
+    "                                ",
+    "                                ",
+    "              XXXX              ",
+    "           XXXXXXXXXX           ",
+    "         XXb..b..b..bXX         ",
+    "       XXbbb.bb..bb.bbbXX       ",
+    "      XXbbb.bbb..bbb.bbbXX      ",
+    "     XXbbbb.bbb..bbb.bbbbXX     ",
+    "     X....................X     ",
+    "    X......................X    ",
+    "    Xbbbbb.bbbb..bbbb.bbbbbX    ",
+    "   Xbbbbb.bbbbb..bbbbb.bbbbbX   ",
+    "   Xbbbbb.bbbbb..bbbbb.bbbbbX   ",
+    "   Xbbbbb.bbbbb..bbbbb.bbbbbX   ",
+    "  XXbbbbb.bbbbb..bbbbb.bbbbbXX  ",
+    "  XX........................XX  ",
+    "  XX........................XX  ",
+    "  XXbbbbb.bbbbb..bbbbb.bbbbbXX  ",
+    "   Xbbbbb.bbbbb..bbbbb.bbbbbX   ",
+    "   Xbbbbb.bbbbb..bbbbb.bbbbbX   ",
+    "   Xbbbbb.bbbbb..bbbbb.bbbbbX   ",
+    "    Xbbbbb.bbbb..bbbb.bbbbbX    ",
+    "    X......................X    ",
+    "     X....................X     ",
+    "     XXbbbb.bbb..bbb.bbbbXX     ",
+    "      XXbbb.bbb..bbb.bbbXX      ",
+    "       XXbbb.bb..bb.bbbXX       ",
+    "         XXb..b..b..bXX         ",
+    "           XXXXXXXXXX           ",
+    "              XXXX              ",
+    "                                ",
+    "                                ",
+};
+
 static const struct { const char* name; const char* const* rows; } icons[] = {
     { "files", files },
     { "notepad", notepad },
     { "paint", paint },
     { "snake", snake },
     { "settings", settings },
+    { "browser", browser },
 };
 
 void icon_draw(canvas_t* c, int x, int y, const char* name) {
