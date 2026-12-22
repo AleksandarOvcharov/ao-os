@@ -11,6 +11,9 @@ jobs:
   host-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:                        # the compiler's memory and arithmetic checkers
+      HOST_CC: gcc -g -fsanitize=address,undefined
+      UBSAN_OPTIONS: halt_on_error=1
     steps:
       - uses: actions/checkout@v7
       - name: Install tools
