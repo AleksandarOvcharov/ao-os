@@ -24,6 +24,21 @@ static int batching;
 static void redraw(void) { if (!batching) terminal_render(); }
 static void move_cursor(void) { if (cursor_visible && !batching) terminal_update_cursor(); }
 
+/* While set, what is written goes here instead of the screen (a builtin piped into a program). */
+static char* capture;
+static uint32_t capture_len, capture_max;
+
+void terminal_capture_start(char* buf, uint32_t max) {
+    capture_len = 0;
+    capture_max = max;
+    capture = buf;
+}
+
+uint32_t terminal_capture_stop(void) {
+    capture = 0;
+    return capture_len;
+}
+
 void terminal_initialize(void) {
     current_line = 0;
     terminal_column = 0;
@@ -68,6 +83,11 @@ void terminal_newline(void) {
 }
 
 void terminal_putchar(char c) {
+    /* Red text is an error message: it stays on the screen. */
+    if (capture && (terminal_color & 0x0F) != VGA_COLOR_LIGHT_RED) {
+        if (capture_len < capture_max) capture[capture_len++] = c;
+        return;
+    }
     if (c == '\n') {
         terminal_newline();
         move_cursor();

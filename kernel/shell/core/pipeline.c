@@ -1,14 +1,47 @@
-/* `left | right`. */
+/* `left | right`: two programs, or a command that only prints and a program. */
 #include "shell_internal.h"
 #include "aob.h"
 #include "pipe.h"
 #include "process.h"
+#include "vga.h"
 
-/* True if the first whitespace-delimited token of `s` ends in ".aob". Shell
- * builtins (ls, cat, ...) can't be on either side of a pipe - they aren't
- * separate processes, so there's nothing real for a kernel pipe to connect. */
-static int shell_is_pipeable(const char* s, size_t name_len) {
+static int is_program(const char* s, size_t name_len) {
     return name_len > 4 && strncmp(s + name_len - 4, ".aob", 4) == 0;
+}
+
+/* The commands that only print: their output can start a pipe. */
+static int is_printer(const char* s, size_t name_len) {
+    static const char* const names[] = { "cat", "ls", "echo", "help", "ps", "tree", "head", "wc", "hexdump",
+                                         "history", "pwd", "date", "mounts", "sysinfo", "mem", "which" };
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+        if (strlen(names[i]) == name_len && strncmp(s, names[i], name_len) == 0) return 1;
+    return 0;
+}
+
+/* shortcut: a command's output is collected whole before the program starts, up
+ * to 64 KiB; stream it if bigger files need piping. */
+static char output[0x10000];
+
+static void run_from_command(char* left, const char* name, char* right) {
+    terminal_capture_start(output, sizeof(output));
+    shell_execute_command(left);
+    uint32_t len = terminal_capture_stop();
+    if (len >= 2 && output[len - 1] == '\n' && output[len - 2] == '\n') len--;    /* cat adds a line */
+
+    int pidx = pipe_create();
+    if (pidx < 0) {
+        shell_error("Error: no free pipes\n", 0);
+        return;
+    }
+    int pid = aob_spawn(name, right, 1, pidx, -1);
+    if (pid <= 0) {
+        shell_error("Error: failed to start right side of pipeline\n", 0);
+        pipe_close_read_end(pidx);
+    } else {
+        pipe_write(pidx, output, len);           /* stops early if the program quits */
+    }
+    pipe_close_write_end(pidx);
+    if (pid > 0) process_wait((uint64_t)pid);
 }
 
 /* Runs `left | right`: creates a pipe, spawns both sides detached (so
@@ -41,8 +74,9 @@ void shell_run_pipeline(char* left, char* right) {
     size_t rname_len = 0;
     while (rname_len < rlen && right[rname_len] != ' ') rname_len++;
 
-    if (!shell_is_pipeable(left, lname_len) || !shell_is_pipeable(right, rname_len)) {
-        shell_error("Error: pipes only connect .aob programs, not shell builtins\n", 0);
+    int from_command = is_printer(left, lname_len);
+    if ((!from_command && !is_program(left, lname_len)) || !is_program(right, rname_len)) {
+        shell_error("Error: a pipe goes from a program or a printing command into an .aob program\n", 0);
         return;
     }
     if (lname_len >= 256 || rname_len >= 256) {
@@ -55,6 +89,11 @@ void shell_run_pipeline(char* left, char* right) {
     left_name[lname_len] = '\0';
     memcpy(right_name, right, rname_len);
     right_name[rname_len] = '\0';
+
+    if (from_command) {
+        run_from_command(left, right_name, right);
+        return;
+    }
 
     int pidx = pipe_create();
     if (pidx < 0) {
