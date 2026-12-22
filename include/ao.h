@@ -63,6 +63,8 @@ typedef unsigned long uintptr_t;
 #define SYS_MOUSE_EVENT 48
 #define SYS_TERM_SIZE   49
 #define SYS_PUT_CELL    50
+#define SYS_WINDOW      51
+#define SYS_WINDOW_SIZE 52
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -313,6 +315,23 @@ static inline void ao_term_size(int* cols, int* rows) {
 
 static inline void ao_put_cell(int row, int col, char c, uint8_t color) {
     syscall(SYS_PUT_CELL, (uint64_t)row, (uint64_t)col, (uint8_t)c | (uint32_t)color << 8);
+}
+
+/* A window of w*h pixels on the desktop (AODE); one per program. After this ao_screen,
+ * the drawing calls, keys and mouse events are about the window: (0, 0) is its corner.
+ * -1 without the desktop: then the same calls have the whole screen. Closing the
+ * window sends SIGTERM, which ends the program unless it catches it. */
+static inline int ao_window(const char* title, int w, int h) {
+    return syscall(SYS_WINDOW, (uintptr_t)title, (uint64_t)w, (uint64_t)h);
+}
+
+/* The window's size now: the user may change it, and then all must be drawn again. -1 without a window. */
+static inline int ao_window_size(int* w, int* h) {
+    int v = syscall(SYS_WINDOW_SIZE, 0, 0, 0);
+    if (v < 0) return -1;
+    *w = v >> 16;
+    *h = v & 0xFFFF;
+    return 0;
 }
 
 static inline int ao_mouse(ao_mouse_t* out) {

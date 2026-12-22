@@ -51,6 +51,7 @@ int gfx_init(void) {
     return 1;
 }
 
+const uint8_t* gfx_font(void) { return font; }
 int gfx_width(void) { return width; }
 int gfx_height(void) { return height; }
 

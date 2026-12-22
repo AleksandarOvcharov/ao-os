@@ -15,11 +15,12 @@
 
 #define AOB_MAGIC 0x00424F41      /* "AOB\0" */
 #define AOB_VERSION 2
+#define AOB_FLAG_WINDOW 1         /* opens a window; without it the desktop runs the program in the terminal */
 
 typedef struct {
     uint32_t magic;
     uint16_t version;         /* 1 or 2 */
-    uint16_t flags;           /* reserved, 0 */
+    uint16_t flags;           /* AOB_FLAG_WINDOW */
     uint32_t entry_point;     /* offset from the start of the code */
     uint32_t code_size;       /* bytes in the file after the header */
     uint32_t text_size;       /* v2: read-only executable part, a multiple of 4096 */

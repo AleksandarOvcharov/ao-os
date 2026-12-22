@@ -1,0 +1,87 @@
+#ifndef AODE_INTERNAL_H
+#define AODE_INTERNAL_H
+
+/* Private to kernel/aode/. This is the contract between its files:
+ *
+ *   canvas.c    drawing into memory
+ *   window.c    the window list and what is done to windows
+ *   desktop.c   wallpaper and icons
+ *   taskbar.c   the bar, its menu and clock
+ *   config.c    /aode.cfg
+ *   aode.c      the main loop, which calls the others
+ *
+ * Everything here runs in the AODE process, never in an interrupt, so it may
+ * read files. Coordinates are screen pixels, colors 0x00RRGGBB. */
+
+#include <stdint.h>
+#include "aode.h"
+#include "mouse.h"
+
+#define TASKBAR_HEIGHT 28
+
+/* The look */
+#define C_FACE    0xC0C0C0      /* bars, buttons, window borders */
+#define C_LIGHT   0xFFFFFF      /* the lit edge of something raised */
+#define C_SHADOW  0x808080      /* its other edge */
+#define C_TEXT    0x000000
+#define C_TITLE   0x000080      /* the focused window, and what is selected */
+#define C_TITLE_TEXT 0xFFFFFF
+#define C_DESKTOP 0x008080
+
+/* ── canvas.c ─────────────────────────────────────────────────────────────
+ * A canvas is a piece of the screen in memory: pixels[0] is at (x, y). Draw
+ * with screen coordinates; what falls outside is cut off. The picture is put
+ * together in strips, so a draw function runs several times for one update and
+ * must draw the same thing each time. */
+typedef struct {
+    uint32_t* pixels;
+    int x, y, w, h;
+} canvas_t;
+
+#define NO_COLOR 0xFFFFFFFFu    /* as a background: leave what is there */
+
+void canvas_fill(canvas_t* c, int x, int y, int w, int h, uint32_t rgb);
+void canvas_text(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t bg);   /* 8x16 */
+void canvas_blit(canvas_t* c, int x, int y, int w, int h, const uint32_t* pixels);
+void canvas_box(canvas_t* c, int x, int y, int w, int h, int pressed);   /* a grey box with 3D edges */
+
+/* ── aode.c ─────────────────────────────────────────────────────────────── */
+void aode_damage(int x, int y, int w, int h);   /* draw this area again soon */
+int  aode_launch(const char* cmdline);          /* "/paint.aob args": 0, or -1 if it did not start */
+void aode_quit(void);                           /* back to the shell */
+
+/* ── window.c ───────────────────────────────────────────────────────────── */
+#define MAX_WINDOWS 8
+
+typedef struct {
+    int id;
+    char title[32];
+    int minimized, focused;
+} wm_info_t;
+
+int  wm_list(wm_info_t* out, int max);          /* in the order they were opened; how many */
+void wm_activate(int id);                       /* restore, bring to the front, focus */
+void wm_minimize(int id);
+
+/* ── desktop.c ──────────────────────────────────────────────────────────── */
+void desktop_init(int width, int height);       /* the screen; the bar covers its last TASKBAR_HEIGHT rows */
+void desktop_draw(canvas_t* c);                 /* everything under the windows */
+void desktop_mouse(const mouse_event_t* e);     /* only events that hit no window and no bar */
+
+/* ── taskbar.c ──────────────────────────────────────────────────────────── */
+void taskbar_init(int width, int height);
+void taskbar_draw(canvas_t* c);                 /* over the windows: the bar and its open menu */
+int  taskbar_mouse(const mouse_event_t* e);     /* gets every event first; 1 if it was for the bar */
+void taskbar_tick(void);                        /* many times a second: damage what changed */
+
+/* ── config.c ───────────────────────────────────────────────────────────── */
+typedef struct {
+    int boot;                   /* start the desktop at boot */
+    uint32_t color;             /* wallpaper */
+} aode_config_t;
+
+extern aode_config_t aode_config;
+void aode_config_load(void);    /* defaults for what the file does not say */
+int  aode_config_save(void);    /* 0, or -1 */
+
+#endif

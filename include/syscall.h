@@ -54,6 +54,8 @@
 #define SYS_MOUSE_EVENT 48
 #define SYS_TERM_SIZE   49
 #define SYS_PUT_CELL    50
+#define SYS_WINDOW      51
+#define SYS_WINDOW_SIZE 52
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
