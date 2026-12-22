@@ -38,7 +38,7 @@ APP_CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -O2 -nostdlib -mno-red-zone
              -Iinclude -e _start -Wl,-Ttext-segment=0x200000 -Wl,-z,max-page-size=4096
 # These open a window on the desktop; the others run in its terminal
 WINDOW_APPS = files notepad paint settings snake
-APP_AOBS = $(patsubst apps/%.c,$(BUILD_DIR)/apps/%.aob,$(wildcard apps/*.c))
+APP_AOBS = $(patsubst apps/%.c,$(BUILD_DIR)/apps/%.aob,$(sort $(wildcard apps/*.c)))
 
 KERNEL_ELF  = $(BUILD_DIR)/ao-os.elf
 KERNEL_BIN  = $(BUILD_DIR)/ao-os.bin
