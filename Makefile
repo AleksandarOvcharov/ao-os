@@ -36,6 +36,8 @@ KERNEL_OBJS = $(C_SRCS:%.c=$(BUILD_DIR)/%.o) $(BUILD_DIR)/apps_data.o
 # The programs every installation gets: apps/*.c, built into .aob files and carried inside the kernel
 APP_CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -O2 -nostdlib -mno-red-zone -mno-sse -fno-pie -no-pie \
              -Iinclude -e _start -Wl,-Ttext-segment=0x200000 -Wl,-z,max-page-size=4096
+# These open a window on the desktop; the others run in its terminal
+WINDOW_APPS = files notepad paint settings snake
 APP_AOBS = $(patsubst apps/%.c,$(BUILD_DIR)/apps/%.aob,$(wildcard apps/*.c))
 
 KERNEL_ELF  = $(BUILD_DIR)/ao-os.elf
@@ -130,10 +132,10 @@ $(BUILD_DIR)/aobcompile: tools/aobcompile.c | $(BUILD_DIR)
 $(BUILD_DIR)/mkapps: tools/mkapps.c | $(BUILD_DIR)
 	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
 
-$(BUILD_DIR)/apps/%.aob: apps/%.c apps/lines.h include/ao.h $(BUILD_DIR)/aobcompile
+$(BUILD_DIR)/apps/%.aob: apps/%.c apps/lines.h include/ao.h include/aoui.h $(BUILD_DIR)/aobcompile
 	@mkdir -p $(@D)
 	$(CC) $(APP_CFLAGS) -o $(BUILD_DIR)/apps/$*.out $<
-	$(BUILD_DIR)/aobcompile $(BUILD_DIR)/apps/$*.out $@ $* > /dev/null
+	$(BUILD_DIR)/aobcompile $(if $(filter $*,$(WINDOW_APPS)),-w) $(BUILD_DIR)/apps/$*.out $@ $* > /dev/null
 
 $(BUILD_DIR)/apps_data.c: $(APP_AOBS) $(BUILD_DIR)/mkapps
 	$(BUILD_DIR)/mkapps $@ $(APP_AOBS)
