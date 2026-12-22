@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Uses the desktop inside AO OS under QEMU with the mouse and the keyboard, and checks the screen.
+
+Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
+pictures they take go to build/qemu-aode/<part>/.
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|install]
+"""
+import os, re, shutil, subprocess, sys, time
+import qemu_files
+from qemu_files import Qemu, ROOT, SYMS
+
+qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc'})
+OUT = os.path.join(ROOT, "build", "qemu-aode")
+PORT = 5711                                    # and the next ones, one for each part
+
+TEAL, NAVY, GREY, WHITE = (0, 0x80, 0x80), (0, 0, 0x80), (0xC0,) * 3, (255,) * 3
+BAR = 768 - 28
+
+class Desktop(Qemu):
+    failed = 0
+    greeted = False
+    def cmd(self, c, wait=0):
+        """As in Qemu, but done when the monitor shows its prompt again, not after a fixed time."""
+        if not self.greeted: time.sleep(0.5)            # the greeting has a prompt of its own
+        self.greeted = True
+        self.s.settimeout(0.001)
+        try:
+            while self.s.recv(65536): pass
+        except OSError: pass
+        self.s.settimeout(5)
+        self.s.sendall((c + "\n").encode())
+        out = b""
+        while not out.endswith(b"(qemu) "):
+            more = self.s.recv(65536)
+            if not more: break                          # it quit
+            out += more
+        time.sleep(wait)
+        return out.decode(errors="ignore")
+    def type(self, text):
+        for ch in text: self.key(qemu_files.KEYS.get(ch, ch))
+    def word(self, name):
+        m = re.search(r"[0-9a-f]{8,}:\s+0x([0-9a-f]+)", self.cmd("xp /1xw 0x%x" % SYMS[name]))
+        return int(m.group(1), 16)
+    def point(self, x, y):
+        """Moves the pointer there, looking at where the kernel says it is."""
+        for _ in range(12):
+            dx, dy = x - self.word("mx"), y - self.word("my")
+            if not dx and not dy: return
+            self.cmd("mouse_move %d %d" % (dx, dy), 0.1)
+        raise RuntimeError("the pointer did not get to %d,%d" % (x, y))
+    def button(self, state):
+        self.cmd("mouse_button %d" % state, 0.06)
+    def click(self, x, y, times=1):
+        self.point(x, y)
+        for _ in range(times): self.button(1); self.button(0)
+        time.sleep(0.6)
+    def drag(self, x0, y0, x1, y1):
+        self.point(x0, y0); self.button(1); self.point(x1, y1); self.button(0); time.sleep(0.6)
+    def key(self, name):
+        self.cmd("sendkey %s 20" % name, 0.08)
+    def shot(self, name):
+        path = os.path.join(self.dir, name + ".ppm")
+        self.cmd("screendump " + path)
+        data = open(path, "rb").read()
+        head = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
+        self.w, self.pixels = int(head.group(1)), data[head.end():]
+    def at(self, x, y):
+        o = (y * self.w + x) * 3
+        return tuple(self.pixels[o:o + 3])
+    def check(self, what, good):
+        print(("ok   " if good else "FAIL ") + what, flush=True)
+        self.failed += not good
+    def windows(self):
+        return self.word("nwins")
+
+    def windows(self):
+        return self.word("nwins")
+    def say(self, command, expect, seconds=15):
+        """Types a command in the terminal and waits for its answer."""
+        self.type("clear\n"); self.type(command + "\n")
+        found = self.wait_for(expect, seconds)
+        self.check(command, found)
+        if not found: print(self.screen())
+    def wait_boot(self):
+        """Presses Enter for the boot menu until the kernel is up, then waits for the shell."""
+        end = time.time() + 60
+        while time.time() < end:
+            self.key("ret"); time.sleep(1)
+            try:
+                if "AO-OS:/>" in self.screen(): break
+            except Exception: pass
+        time.sleep(1)
+        self.type("echo warmup\n"); time.sleep(1); self.type("\n"); time.sleep(0.5)     # the first keys may get lost
+
+def window(n):
+    """The corner of the inside of the n-th window opened since the desktop started."""
+    return 124 + 28 * ((n - 1) % 8), 40 + 28 * ((n - 1) % 8)
+
+def icon(n): return 56, 28 + 72 * n         # files, notepad, paint, snake, settings
+
+def close_box(n, w): return window(n)[0] + w - 11, window(n)[1] - 11
+
+def desktop(q):
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.point(700, 600); q.shot("start")
+    q.check("wallpaper, taskbar and the terminal's window", q.at(900, 300) == TEAL and q.at(600, BAR + 4) == GREY and q.windows() == 1)
+    q.click(*icon(2)); q.shot("selected")
+    q.check("one click selects", q.at(37, 12 + 144 + 38) == NAVY and q.windows() == 1)
+    q.click(*icon(2), 2); time.sleep(1); q.shot("paint")
+    q.check("a double click starts paint in a window", q.windows() == 2 and q.at(window(2)[0] + 100, window(2)[1] + 100) == (0x10, 0x18, 0x20))
+    x, y = window(2)
+    q.drag(x + 100, y + 100, x + 160, y + 100); q.shot("painted")
+    q.check("paint paints", q.at(x + 100, y + 100) == WHITE)
+    q.click(240, BAR + 12); q.point(900, 600); q.shot("minimized")
+    q.check("its button on the bar minimizes it", q.windows() == 2 and q.at(x + 640, y + 480) == TEAL)
+    q.click(240, BAR + 12); q.point(900, 600); q.shot("restored")
+    q.check("and brings it back", q.at(x + 100, y + 100) == WHITE)
+    q.click(*close_box(2, 640)); time.sleep(1)
+    q.check("its close button ends it", q.windows() == 1)
+
+    q.click(20, BAR + 12); q.point(60, BAR - 100); q.shot("menu")
+    q.check("the start menu opens", q.at(150, BAR - 10) == GREY)
+    q.click(60, BAR - 5 * 20 + 7); time.sleep(1); q.shot("snake")       # the last five: snake, sort, tail, wc, Exit
+    q.check("and starts snake", q.windows() == 2 and q.at(window(3)[0] + 300, window(3)[1] + 31) == (0x55,) * 3)
+
+def settings(q):
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(4), 2); time.sleep(1); q.shot("settings")
+    x, y = window(2)
+    q.check("settings opens", q.windows() == 2 and q.at(x + 5, y + 5) == GREY)
+    q.click(x + 16 + 44 + 10, y + 50); time.sleep(1.5); q.shot("navy")
+    q.check("a chosen color is on the desktop within a second", q.at(900, 300) == NAVY)
+    q.click(x + 60, y + 150); q.type("\b\b\b\b\b\b804020\n"); time.sleep(1.5); q.shot("other")
+    q.check("so is a typed one", q.at(900, 300) == (0x80, 0x40, 0x20))
+    q.click(x + 24, y + 192); time.sleep(0.5)
+    q.click(*close_box(2, 296)); time.sleep(0.5)
+    q.click(300, 300); q.say("cat /aode.cfg", "boot=1"); q.check("the color is in the file", "color=804020" in q.screen())
+
+    q.click(20, BAR + 12); q.click(60, BAR - 12); time.sleep(2); q.shot("shell")
+    q.check("Exit to shell", q.at(900, 300) == (0, 0, 0))
+    q.say("echo back", "back")
+    q.type("settings.aob\n"); time.sleep(1.5); q.shot("fullscreen")
+    q.check("settings works without the desktop", q.at(900, 600) == GREY)
+    q.key("ctrl-q"); time.sleep(1)
+    q.say("echo again", "again")
+
+def notepad(q):
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(1), 2); time.sleep(1)
+    x, y = window(2)
+    q.type("hello\nworld"); time.sleep(0.3); q.shot("typed")
+    q.key("ctrl-s"); q.type("note.txt\n"); time.sleep(1); q.shot("saved")
+    q.click(x + 200, y + 66); q.type("abc"); time.sleep(0.3)            # the end of the first line
+    q.click(*close_box(2, 560)); q.shot("question")
+    q.key("esc"); time.sleep(0.5); q.shot("cancelled")
+    q.check("closing with changes asks, and Esc keeps the window", q.windows() == 2 and q.at(x + 280, y + 200) == WHITE)
+    q.drag(x + 560, y + 400, x + 400, y + 250); time.sleep(0.5); q.shot("smaller")
+    q.check("it draws again in a new size", q.at(x + 200, y + 200) == WHITE and q.at(x + 450, y + 300) != WHITE)
+    q.key("ctrl-q"); time.sleep(0.5); q.key("y"); time.sleep(1)
+    q.check("Yes saves and closes", q.windows() == 1)
+    q.say("cat /note.txt", "helloabc")
+
+    q.click(*icon(1), 2); time.sleep(1)
+    q.key("ctrl-o"); q.type("wc.aob\n"); time.sleep(1); q.shot("binary")
+    q.key("ret"); q.key("ctrl-o"); q.type("nothing\n"); time.sleep(0.5); q.shot("missing"); q.key("ret")
+    q.type("x"); q.key("ctrl-q"); q.key("n"); time.sleep(1)
+    q.check("No closes without saving", q.windows() == 1)
+
+def files(q):
+    q.wait_boot()
+    q.type("write note.txt first\n"); q.type("aode\n"); time.sleep(2)
+    q.click(*icon(0), 2); time.sleep(1)
+    x, y = window(2)
+    q.key("n"); q.type("docs\n"); time.sleep(0.5); q.shot("files")
+    q.click(x + 60, y + 58 + 10, 2); time.sleep(0.5); q.shot("in_docs")
+    q.key("backspace"); time.sleep(0.5)
+    row = (["docs"] + sorted(APPS + ["note.txt"])).index("note.txt")
+    q.click(x + 60, y + 58 + 10 + row * 18, 2); time.sleep(1.5); q.shot("opened")
+    q.check("a text file opens in notepad", q.windows() == 3)
+    q.type("abc"); q.key("ctrl-s"); time.sleep(0.5); q.key("ctrl-q"); time.sleep(1)
+    q.check("which leaves files open", q.windows() == 2)
+    q.key("d"); time.sleep(0.3); q.shot("delete"); q.key("esc"); time.sleep(0.3)
+    q.click(130, 420); q.say("cat /note.txt", "abcfirst")
+    q.click(300, BAR + 12); q.key("d"); q.key("y"); time.sleep(1); q.shot("deleted")
+    q.click(130, 420); q.say("ls", "docs")
+    q.check("Delete deletes", "note.txt" not in q.screen())
+    q.click(300, BAR + 12)
+    for _ in range(3): q.key("pgdn")
+    q.key("ret"); time.sleep(0.5); q.shot("text_program"); q.key("ret")      # wc, the last one
+    q.check("a program for the terminal is not started", q.windows() == 2)
+    row = (["docs"] + APPS).index("paint.aob")
+    q.click(x + 60, y + 58 + 10 + row * 18, 2); time.sleep(1)
+    q.check("a program with a window is", q.windows() == 3)
+    q.type("q"); time.sleep(0.5)
+    q.key("ctrl-q"); time.sleep(0.5)
+    q.check("Ctrl+Q closes files", q.windows() == 1)
+
+def install(q):
+    q.wait_boot()
+    q.type("install\n"); time.sleep(1.5); q.shot("ask0")
+    q.type("yes\n"); time.sleep(1); q.type("2"); time.sleep(1); q.shot("ask")
+    q.check("the installer asks about the desktop", "Start the desktop at boot?" in q.screen())
+    q.type("y")
+    q.check("it installs", q.wait_for("Installation complete", 60))
+    end = time.time() + 70
+    while time.time() < end:
+        q.key("ret"); time.sleep(1.5); q.shot("booted")
+        if q.at(900, 300) == TEAL and q.at(600, BAR + 4) == GREY: break
+    q.check("the desktop starts by itself after boot", q.at(900, 300) == TEAL)
+
+APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
+PARTS = [desktop, settings, notepad, files, install]
+
+def run(part):
+    here = os.path.join(OUT, part.__name__)
+    os.makedirs(here, exist_ok=True)
+    SYMS.update(qemu_files.kernel_symbols())
+    shutil.copy(os.path.join(ROOT, "ao-os.iso"), here)          # it is written to; Qemu takes it from ROOT
+    qemu_files.ROOT = here
+    qemu_files.PORT = PORT + PARTS.index(part)
+    empty = os.path.join(here, "empty.img")
+    open(empty, "wb").write(bytes(1440 * 1024))
+    q = Desktop(empty)
+    q.dir = here
+    try:
+        part(q)
+    finally:
+        q.close()
+    return 1 if q.failed else 0
+
+def main():
+    if len(sys.argv) > 1:
+        return run({p.__name__: p for p in PARTS}[sys.argv[1]])
+    children = [(p.__name__, subprocess.Popen([sys.executable, os.path.abspath(__file__), p.__name__],
+                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)) for p in PARTS]
+    bad = 0
+    for name, child in children:
+        print("== " + name); print(child.communicate()[0].decode(errors="replace"), end="")
+        bad += child.returncode != 0
+    return 1 if bad else 0
+
+if __name__ == "__main__":
+    sys.exit(main())

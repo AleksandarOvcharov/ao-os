@@ -53,3 +53,7 @@ jobs:
           AO_CC: gcc ${{ env.FLAGS }} -fno-pie -no-pie
           AO_NM: nm
         run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy test-qemu
+      - name: Use the desktop and its programs
+        env:
+          AO_NM: nm
+        run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy test-qemu-aode
