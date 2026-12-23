@@ -29,6 +29,12 @@ unsigned char translate_scancode(unsigned char scancode) {
         return 0;
     }
 
+    /* Keyboards put a Shift that nobody pressed or let go around the arrows. */
+    if (extended_key && ((scancode & 0x7F) == 0x2A || (scancode & 0x7F) == 0x36)) {
+        extended_key = 0;
+        return 0;
+    }
+
     if (scancode == 0x2A || scancode == 0x36) {
         shift_pressed = 1;
         return 0;
@@ -61,13 +67,14 @@ unsigned char translate_scancode(unsigned char scancode) {
 
     if (extended_key) {
         extended_key = 0;
+        int shift = shift_pressed ? KEY_SHIFT : 0;
         switch (scancode) {
-            case 0x48: return KEY_UP;
-            case 0x50: return KEY_DOWN;
-            case 0x4B: return KEY_LEFT;
-            case 0x4D: return KEY_RIGHT;
-            case 0x49: return KEY_PAGEUP;
-            case 0x51: return KEY_PAGEDOWN;
+            case 0x48: return KEY_UP + shift;
+            case 0x50: return KEY_DOWN + shift;
+            case 0x4B: return KEY_LEFT + shift;
+            case 0x4D: return KEY_RIGHT + shift;
+            case 0x49: return KEY_PAGEUP + shift;
+            case 0x51: return KEY_PAGEDOWN + shift;
             default: return 0;
         }
     }

@@ -12,6 +12,7 @@
 #define KEY_ALT_TAB  0x86
 #define KEY_ALT_F4   0x87
 #define KEY_CTRL_ESC 0x88
+#define KEY_SHIFT    0x10    /* added to an arrow or page key while Shift is down; only windows get to see it */
 
 void keyboard_init(void);
 void keyboard_irq_handler(void);

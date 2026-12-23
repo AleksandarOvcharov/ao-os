@@ -116,6 +116,7 @@ typedef struct {
 #define AO_KEY_RIGHT    0x83
 #define AO_KEY_PAGEUP   0x84
 #define AO_KEY_PAGEDOWN 0x85
+#define AO_KEY_SHIFT    0x10    /* added to these while Shift is down, in a window on the desktop */
 
 #define AO_MOUSE_LEFT   1
 #define AO_MOUSE_RIGHT  2

@@ -5,6 +5,8 @@
 #include "vfs.h"
 #include "pmm.h"
 #include "string.h"
+#include "keyboard.h"
+#include "scancode.h"
 
 void* malloc(__SIZE_TYPE__);
 void free(void*);
@@ -74,6 +76,14 @@ int main(void) {
     CHECK(pmm_alloc_pages(4) == y + 2 * PAGE_SIZE);
     CHECK(pmm_alloc_pages(3) == x);
     CHECK(pmm_alloc_pages(0) == 0 && pmm_alloc_pages(1u << 30) == 0);
+
+    /* Shift with the arrows; the Shift codes a keyboard adds around them (after 0xE0) mean nothing */
+    CHECK(translate_scancode(0xE0) == 0 && translate_scancode(0x4B) == KEY_LEFT);
+    CHECK(translate_scancode(0x2A) == 0);
+    CHECK(translate_scancode(0xE0) == 0 && translate_scancode(0xAA) == 0);
+    CHECK(translate_scancode(0xE0) == 0 && translate_scancode(0x4B) == KEY_LEFT + KEY_SHIFT);
+    CHECK(translate_scancode(0xE0) == 0 && translate_scancode(0x2A) == 0 && translate_scancode(0x1E) == 'A');
+    CHECK(translate_scancode(0xAA) == 0 && translate_scancode(0x1E) == 'a');
 
     if (failed) return 1;
     printf("PASS kernel (%d checks)\n", checks);
