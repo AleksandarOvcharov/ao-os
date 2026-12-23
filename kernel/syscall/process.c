@@ -6,15 +6,17 @@
 
 #define CMDLINE_MAX 256
 
-/* Starts an .aob program from "file [args]" as a child of the caller. */
+/* Starts an .aob program from "file [args]" as a child of the caller; quotes keep a word with spaces together. */
 int sys_spawn(uint64_t cmd_addr) {
     if (!cmd_addr) return -1;
     long len = user_str_len(cmd_addr);
     if (len <= 0 || len >= CMDLINE_MAX) return -1;
     char cmd[CMDLINE_MAX], name[CMDLINE_MAX];
     memcpy(cmd, (const void*)(uintptr_t)cmd_addr, (size_t)len + 1);
-    int n = 0;
-    while (cmd[n] && cmd[n] != ' ') { name[n] = cmd[n]; n++; }
+    const char *rest = cmd, *word;
+    int n = next_word(&rest, &word);
+    if (n <= 0) return -1;
+    memcpy(name, word, (size_t)n);
     name[n] = '\0';
     return aob_start(name, cmd, -1, -1);
 }

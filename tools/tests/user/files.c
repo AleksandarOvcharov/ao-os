@@ -51,6 +51,8 @@ static void ram(void) {
 void _start(void) {
     if (ao_argc() > 1 && ao_strcmp(ao_argv(1), "writer") == 0) writer(ao_argv(2)[0]);
     if (ao_argc() > 1 && ao_strcmp(ao_argv(1), "ram") == 0) ram();
+    if (ao_argc() > 1 && ao_strcmp(ao_argv(1), "args") == 0)
+        ao_exit(ao_argc() != 5 || ao_strcmp(ao_argv(2), "one two") || ao_strcmp(ao_argv(3), "") || ao_strcmp(ao_argv(4), "last  one"));
     for (int i = 0; i < (int)sizeof(big); i++) big[i] = (char)('a' + i % 23);
 
     /* write in pieces, read back whole */
@@ -170,6 +172,16 @@ void _start(void) {
     check("handle-again", ao_close(last) == 0 && ao_open("one.txt") >= 0);
     for (int i = 0; i < 64; i++) ao_close(i);
     ao_unlink("one.txt");
+
+    /* a program in a folder with a space in its name, and arguments with spaces */
+    fd = ao_open(ao_argv(0));
+    n = ao_read(fd, back, sizeof(back));
+    ao_close(fd);
+    ok = ao_mkdir("my docs") == 0 && ao_write_file("my docs/copy.aob", back, (uint32_t)n) == 0;
+    int status = -1, pid = ao_spawn("\"my docs/copy.aob\" args \"one two\" \"\" \"last  one");
+    check("quoted-path", ok && pid > 0 && ao_waitpid(pid, &status, 0) == pid && status == 0);
+    check("no-name", ao_spawn("\"\" x") == -1 && ao_spawn(" ") == -1 && ao_spawn("my docs/copy.aob") == -1);
+    ao_unlink("my docs/copy.aob"); ao_rmdir("my docs");
 
     /* heap */
     char* base = ao_sbrk(0);

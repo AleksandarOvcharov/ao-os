@@ -70,16 +70,18 @@ static void go(const char* folder) {
 /* Programs that ended are cleared away at once, so they do not hold a place among the processes. */
 static void on_child(int sig) { (void)sig; while (ao_waitpid(-1, 0, 1) > 0) {} }
 
-/* cmd and the chosen file's whole path. */
+/* cmd and the chosen file's whole path, in quotes: it may have spaces. */
 static void start(const char* cmd) {
     char line[256];
     size_t n = ao_strlen(cmd), dir = ao_strlen(cwd), name = ao_strlen(files[list.at].name);
-    if (n + dir + name + 2 > sizeof line) { ui_message("The path is too long.", "OK"); return; }
+    if (n + dir + name + 4 > sizeof line) { ui_message("The path is too long.", "OK"); return; }
     ao_strcpy(line, cmd);
+    line[n++] = '"';
     ao_strcpy(line + n, cwd);
     n += dir;
     if (line[n - 1] != '/') line[n++] = '/';
     ao_strcpy(line + n, files[list.at].name);
+    ao_strcpy(line + n + name, "\"");
     int pid = ao_spawn(line);
     if (pid < 0) ui_message("The program could not be started.", "OK");
     else if (!ui_windowed) ao_waitpid(pid, 0, 0);       /* it has the screen until it ends */

@@ -84,14 +84,11 @@ int process_setup_user_args(process_t* p, const char* full_cmd) {
     if (!p || !full_cmd) return -1;
 
     uint64_t argc = 0, at = USER_ARGV_BASE + 8 + 16 * 8;
-    const char* s = full_cmd;
+    const char *s = full_cmd, *tok;
+    int word;
 
-    while (argc < 16) {
-        while (*s == ' ') s++;
-        if (!*s) break;
-        const char* tok = s;
-        while (*s && *s != ' ') s++;
-        uint64_t len = (uint64_t)(s - tok);
+    while (argc < 16 && (word = next_word(&s, &tok)) >= 0) {
+        uint64_t len = (uint64_t)word;
         if (at + len + 1 >= USER_ARGV_BASE + PAGE_SIZE) break;
 
         if (process_write_user(p, USER_ARGV_BASE + 8 + argc * 8, &at, 8) != 0 ||

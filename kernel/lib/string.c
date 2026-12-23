@@ -72,3 +72,14 @@ int memcmp(const void* a, const void* b, size_t n) {
         if (x[i] != y[i]) return x[i] < y[i] ? -1 : 1;
     return 0;
 }
+
+int next_word(const char** s, const char** word) {
+    const char* p = *s;
+    while (*p == ' ') p++;
+    if (!*p) return -1;
+    char end = *p == '"' ? *p++ : ' ';
+    *word = p;
+    while (*p && *p != end) p++;                /* an open quote takes the rest of the line */
+    *s = *p == '"' ? p + 1 : p;
+    return (int)(p - *word);
+}

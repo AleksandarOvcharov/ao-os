@@ -54,6 +54,19 @@ int main(void) {
     strncpy(text, "bcdefg", 4);
     CHECK(memcmp(text, "bcde567", 8) == 0);
 
+    static const char* const lines[][2] = {             /* a line, and its words with | after each */
+        { "a.aob  one two ", "a.aob|one|two|" }, { "", "" }, { "   ", "" },
+        { "\"/my docs/x.aob\" \"b  c\" d", "/my docs/x.aob|b  c|d|" },
+        { "a \"\" b", "a||b|" }, { "a \"\"", "a||" }, { "a \"b c", "a|b c|" }, { "a \"", "a||" }, { "a b\"c d", "a|b\"c|d|" },
+    };
+    for (unsigned i = 0; i < sizeof lines / sizeof lines[0]; i++) {
+        char got[64] = { 0 };
+        const char *at = lines[i][0], *word;
+        for (int n; (n = next_word(&at, &word)) >= 0; strcat(got, "|")) memcpy(got + strlen(got), word, (size_t)n);
+        if (strcmp(got, lines[i][1]) != 0) printf("<%s> gives <%s>\n", lines[i][0], got);
+        CHECK(strcmp(got, lines[i][1]) == 0);
+    }
+
     /* page ranges: in one piece, and a freed gap too small is skipped */
     uint64_t x = pmm_alloc_pages(3), y = pmm_alloc_pages(2);
     CHECK(x && y == x + 3 * PAGE_SIZE);
