@@ -19,7 +19,7 @@ static char* add(char* to, const char* s) { while (*s) *to++ = *s++; *to = '\0';
 static int is_redirect(int status) { return status == 301 || status == 302 || status == 303 || status == 307 || status == 308; }
 
 /* One question and its answer. 0, or -1 with *why. */
-static int ask(const char* url, char* location, reply_t* reply, int (*progress)(int), const char** why) {
+static int ask(const char* url, const char* data, char* location, reply_t* reply, int (*progress)(int), const char** why) {
     static char host[HOST_MAX], path[URL_MAX], request[URL_MAX + 512], reason[128];
     static headers_t h;
     static uint8_t buf[16384];
@@ -41,8 +41,12 @@ static int ask(const char* url, char* location, reply_t* reply, int (*progress)(
         if (sock < 0) { *why = "The server does not answer."; return -1; }
     }
 
-    char number[12], *p = add(add(add(add(request, "GET "), path), " HTTP/1.1\r\nHost: "), host);
+    char number[12], *p = add(add(add(add(request, data ? "POST " : "GET "), path), " HTTP/1.1\r\nHost: "), host);
     if (port != (secure ? 443 : 80)) { ao_itoa(port, number); p = add(add(p, ":"), number); }
+    if (data) {
+        ao_itoa((int)ao_strlen(data), number);
+        p = add(add(p, "\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: "), number);
+    }
     p = add(p, "\r\nUser-Agent: AO-OS/1.0\r\nAccept: text/html, text/plain, */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n");
     int length = (int)(p - request), n = ao_send(sock, request, (uint32_t)length), result = -1;
 
@@ -50,6 +54,7 @@ static int ask(const char* url, char* location, reply_t* reply, int (*progress)(
     headers_init(&h, location, URL_MAX);
     out_size = 0;
     *why = "The connection was cut off.";
+    if (n == length && data && *data && ao_send(sock, data, (uint32_t)ao_strlen(data)) != (int)ao_strlen(data)) n = -1;
     if (n == length) for (;;) {
         if (progress(out_size)) { *why = "Stopped."; break; }
         n = ao_recv(sock, buf, sizeof buf);
@@ -77,13 +82,15 @@ static int ask(const char* url, char* location, reply_t* reply, int (*progress)(
     return result;
 }
 
-int fetch(char* url, char* raw, reply_t* reply, int (*progress)(int), const char** why) {
+int fetch(char* url, const char** data, char* raw, reply_t* reply, int (*progress)(int), const char** why) {
     static char location[URL_MAX], next[URL_MAX];
     out = raw;
     for (int i = 0; i < REDIRECTS; i++) {
-        if (ask(url, location, reply, progress, why) != 0) return -1;
+        if (ask(url, *data, location, reply, progress, why) != 0) return -1;
         if (!is_redirect(reply->status) || !location[0]) return out_size;
         if (url_join(url, location, next) != 0) { *why = "The server sends us to an address that cannot be opened."; return -1; }
+        if (reply->status != 307 && reply->status != 308) *data = 0;
+        if (*data && icmp_prefix(url, "https:") && !icmp_prefix(next, "https:")) { *why = "The server wants the form sent on without encryption."; return -1; }
         ao_strcpy(url, next);
     }
     *why = "The server sends us from one address to another without end.";
