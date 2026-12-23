@@ -39,7 +39,7 @@ All three also work without the desktop, on the whole screen. Ctrl+Q closes them
 | Program | What it does | Keys |
 |---------|--------------|------|
 | `files.aob` | opens folders, programs with a window, and other files in notepad; makes folders, deletes files | Enter: open, Backspace: up, N: new folder, D: delete, R: refresh |
-| `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S; Shift with the arrows or the mouse: select, Ctrl+A: all, Ctrl+C, Ctrl+X, Ctrl+V |
+| `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S; Shift with the arrows, Home and End, or the mouse: select, Ctrl+A: all, Ctrl+C, Ctrl+X, Ctrl+V |
 | `settings.aob` | wallpaper color, start at boot; saved at once | Space: start at boot |
 
 **Terminals.** "New terminal" opens another one, with its own shell, history and folder; there is room for eight windows in
@@ -47,7 +47,7 @@ all. The first one's close button only puts it away. That of another one ends th
 `edit` is open there it waits, and a key keeps it open.
 
 Limits: `files` deletes only empty folders and does not start programs that work in the terminal. `notepad` does not wrap long lines, has no undo,
-and shows a tab as one space. Without the desktop Shift with the arrows does not select.
+and shows a tab as one space. Without the desktop Shift does not select.
 New files have one byte per letter (Windows-1251); a UTF-8 file stays UTF-8. One with characters that the page does not
 have is shown byte by byte, so that saving it loses nothing. If the disk is too full to save, the file keeps
 its old text and the new text stays in the window: a save needs room for both at once.

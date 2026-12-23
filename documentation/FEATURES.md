@@ -177,7 +177,7 @@
 - **Shift Key**: Proper handling of shift key for uppercase and symbols
 - **Ctrl Key**: Ctrl+key combinations (e.g., Ctrl+S in editor)
 - **Arrow Keys**: Detection of arrow keys for navigation
-- **Extended Keys**: PageUp, PageDown for scrollback
+- **Extended Keys**: PageUp, PageDown for scrollback; Home, End, Delete
 - **Scancode Translation**: ASCII conversion from keyboard scancodes
 - **Bulgarian Keyboard**: the traditional phonetic layout; Alt+Shift or `keyb bg` / `keyb en`
 
@@ -185,7 +185,7 @@
 - **Interactive Shell**: Command-line interface with prompt
 - **Command Parsing**: Parse commands and arguments with flag support
 - **Command History**: Navigate through last 10 commands with Up/Down arrows
-- **Line Editing**: Left/Right move in the line; Tab completes commands, programs, files and folders
+- **Line Editing**: Left/Right, Home and End move in the line, Delete and Backspace; Tab completes commands, programs, files and folders
 - **Colored Prompt**: Green prompt for better visibility
 - **Error Handling**: Red error messages for invalid commands
 - **Command Buffer**: 256-character command buffer
@@ -220,8 +220,8 @@
   - Save indicator - shows "SAVED" when file is saved
   - Ctrl+S to save without exiting
   - ESC to save and exit
-  - Type text, Enter for newline, Backspace to delete
-  - PageUp/PageDown to scroll through content
+  - The cursor goes anywhere: arrows, Home, End, PageUp, PageDown; Backspace and Delete
+  - A line longer than the screen goes on in the next row
   - Real-time position tracking
   - Files up to 256 KB; UTF-8 files stay UTF-8
 - **write**: Create or modify files (usage: `write <filename> <content>`)

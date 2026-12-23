@@ -66,7 +66,7 @@ make run
 
 | Test | What it covers |
 |------|----------------|
-| `test-kernel` | paths, strings, page ranges, the keyboard and UTF-8 |
+| `test-kernel` | paths, strings, page ranges, the keyboard, UTF-8 and the editor's text |
 | `test-aode` | the desktop's windows, menu, taskbar and settings file |
 | `test-fat`, `test-ramfs` | the filesystems |
 | `test-shell` | the shell's file commands |

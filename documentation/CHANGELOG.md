@@ -2,6 +2,11 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Home, End, Delete
+
+- Home, End and Delete work on the command line, in `edit`, in notepad (with Shift, Home and End select) and in the text fields of windows, which now have a cursor. For programs: `AO_KEY_HOME`, `AO_KEY_END`, `AO_KEY_DELETE`.
+- `edit` has a cursor that goes anywhere: the arrows, Home, End, PageUp and PageDown. Before, text could only be added and taken away at the end, and a file of over 1000 lines lost its first ones on the screen.
+
 ## Unreleased - Several terminals
 
 - "New terminal" in the desktop's start menu opens another terminal, with its own shell, history, folder and running program. Its close button ends the program there and then the shell; a second click makes a program end that does not want to.

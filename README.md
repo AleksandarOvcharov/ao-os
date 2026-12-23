@@ -228,7 +228,8 @@ connections exist at once, shared with the kernel.
 
 | Key | At the prompt |
 |-----|---------------|
-| Left, Right | move in the line |
+| Left, Right, Home, End | move in the line |
+| Backspace, Delete | take out the letter before or under the cursor |
 | Up, Down | the last 10 commands |
 | Tab | completes commands, programs, files and folders; shows what fits when there are several |
 | PageUp, PageDown | earlier output |
