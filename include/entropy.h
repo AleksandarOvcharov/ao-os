@@ -9,7 +9,7 @@
 
 /* ── Sources ──────────────────────────────────────────────────────────── */
 uint64_t arch_cycles(void);                 /* timestamp counter */
-uint32_t arch_pit_count(void);              /* the PIT's own oscillator */
+uint32_t arch_pit_count(void);              /* the PIT's own oscillator, or that of what replaces it */
 int      arch_hw_random(uint64_t* out);     /* RDSEED / RDRAND; 1 if it gave a value */
 uint64_t arch_irq_save(void);
 void     arch_irq_restore(uint64_t flags);

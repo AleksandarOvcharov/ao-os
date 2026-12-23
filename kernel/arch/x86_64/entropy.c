@@ -1,4 +1,5 @@
 /* The x86-64 sources of randomness. */
+#include "apic.h"
 #include "entropy.h"
 #include "io.h"
 
@@ -20,6 +21,8 @@ void arch_irq_restore(uint64_t flags) {
 
 /* Latches channel 0 and reads its 16-bit counter. */
 uint32_t arch_pit_count(void) {
+    uint32_t count;
+    if (apic_timer_count(&count)) return count;
     uint64_t flags = arch_irq_save();
     outb(0x43, 0x00);
     uint32_t low = inb(0x40);

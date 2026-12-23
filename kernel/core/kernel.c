@@ -52,20 +52,19 @@ void kernel_main(void) {
     idt_init();
     syscall_init();
 
+    klog_info("Initializing physical memory manager...");
+    pmm_init();
+
+    klog_info("Initializing virtual memory manager...");
+    vmm_init();
+
     klog_info("Initializing PIT timer...");
     timer_init(TIMER_HZ);
 
     asm volatile("sti");
+    timer_check();
 
     timer_wait(30);
-
-    klog_info("Initializing physical memory manager...");
-    pmm_init();
-    timer_wait(20);
-
-    klog_info("Initializing virtual memory manager...");
-    vmm_init();
-    timer_wait(20);
 
     klog_info("Initializing kernel heap...");
     memory_init();

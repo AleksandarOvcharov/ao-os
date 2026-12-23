@@ -1,4 +1,6 @@
 #include "timer.h"
+#include "apic.h"
+#include "klog.h"
 #include "io.h"
 #include "entropy.h"
 #include "vga.h"
@@ -25,8 +27,17 @@ void timer_init(uint32_t frequency) {
     timer_phase(frequency);
 }
 
+void timer_check(void) {
+    uint32_t before = system_ticks;
+    for (uint64_t start = arch_cycles(); arch_cycles() - start < 200000000ull; )        /* many ticks on any computer */
+        if (system_ticks != before) return;
+    klog_warn("The PIT does not tick");
+    if (apic_timer_start() != 0) klog_error("No clock: AO OS cannot go on");
+}
+
 void timer_tick(void) {
     timer_handler();
+    apic_timer_done();
 }
 
 uint32_t timer_get_ticks(void) {
