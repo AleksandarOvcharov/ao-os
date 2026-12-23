@@ -68,6 +68,8 @@ typedef unsigned long uintptr_t;
 #define SYS_RMDIR       53
 #define SYS_WRITE_FILE  54
 #define SYS_WINDOW_TITLE 55
+#define SYS_CLIP_SET    56
+#define SYS_CLIP_GET    57
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -330,6 +332,17 @@ static inline void ao_term_size(int* cols, int* rows) {
 
 static inline void ao_put_cell(int row, int col, char c, uint8_t color) {
     syscall(SYS_PUT_CELL, (uint64_t)row, (uint64_t)col, (uint8_t)c | (uint32_t)color << 8);
+}
+
+/* The clipboard, shared by all programs and the desktop's terminal: up to 256 KB of text without '\0'.
+ * ao_clip_set gives 0, or -1: then it is as it was. ao_clip_get copies at most max bytes, without a
+ * '\0' at the end, and returns the size of all; ao_clip_get(0, 0) only asks. */
+static inline int ao_clip_set(const char* text, uint32_t len) {
+    return syscall(SYS_CLIP_SET, (uintptr_t)text, len, 0);
+}
+
+static inline int ao_clip_get(char* out, uint32_t max) {
+    return syscall(SYS_CLIP_GET, (uintptr_t)out, max, 0);
 }
 
 /* A window of w*h pixels on the desktop (AODE); one per program. After this ao_screen,

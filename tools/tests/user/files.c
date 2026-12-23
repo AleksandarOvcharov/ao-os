@@ -183,6 +183,16 @@ void _start(void) {
     check("no-name", ao_spawn("\"\" x") == -1 && ao_spawn(" ") == -1 && ao_spawn("my docs/copy.aob") == -1);
     ao_unlink("my docs/copy.aob"); ao_rmdir("my docs");
 
+    /* the clipboard */
+    check("clip-set", ao_clip_set("some text", 9) == 0 && ao_clip_get(0, 0) == 9);
+    back[4] = '#';
+    check("clip-part", ao_clip_get(back, 4) == 9 && back[0] == 's' && back[3] == 'e' && back[4] == '#');
+    check("clip-bad", ao_clip_set("a\0b", 3) == -1 && ao_clip_set((const char*)0x1000, 5) == -1
+        && ao_clip_set(big, 256 * 1024 + 1) == -1 && ao_clip_get((char*)0x1000, 5) == -1 && ao_clip_get(0, 0) == 9);
+    check("clip-big", ao_clip_set(big, sizeof(big)) == 0 && ao_clip_get(back, sizeof(back)) == (int)sizeof(big)
+        && back[0] == big[0] && back[sizeof(back) - 1] == big[sizeof(big) - 1]);
+    check("clip-empty", ao_clip_set("", 0) == 0 && ao_clip_get(back, 5) == 0);
+
     /* heap */
     char* base = ao_sbrk(0);
     char* old = ao_sbrk(10000);

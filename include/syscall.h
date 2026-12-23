@@ -59,6 +59,8 @@
 #define SYS_RMDIR       53
 #define SYS_WRITE_FILE  54
 #define SYS_WINDOW_TITLE 55
+#define SYS_CLIP_SET    56
+#define SYS_CLIP_GET    57
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0

@@ -183,6 +183,12 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
         case SYS_WINDOW_TITLE:
             return sys_window_title(arg1);
 
+        case SYS_CLIP_SET:
+            return sys_clip_set(arg1, (uint32_t)arg2);
+
+        case SYS_CLIP_GET:
+            return sys_clip_get(arg1, (uint32_t)arg2);
+
         case SYS_GETPID:
             return (int)process_get_current()->pid;
 
