@@ -49,7 +49,7 @@ void aode_damage(int x, int y, int w, int h);   /* draw this area again soon */
 int  aode_launch(const char* cmdline);          /* "/paint.aob args": 0, or -1 if it did not start */
 void aode_quit(void);                           /* back to the shell */
 
-/* ── wm/window.c ───────────────────────────────────────────────────────────── */
+/* ── wm/stack.c ───────────────────────────────────────────────────────────── */
 #define MAX_WINDOWS 8
 
 typedef struct {

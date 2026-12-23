@@ -38,13 +38,20 @@ void window_shut(void);                         /* no window opens any more */
 window_t* window_open(const char* title, int w, int h, uint64_t pid, int resizable);
 void window_remove(window_t* win);
 int  window_resize(window_t* win, int w, int h);
+void window_damage(const window_t* win);
+void window_damage_inside(const window_t* win, int x, int y, int w, int h);
+
+/* stack.c. The first two are for window.c, with interrupts off. */
+void stack_add(window_t* win);                  /* in front */
+void stack_remove(window_t* win);
+void stack_reset(void);
 window_t* window_of(uint64_t pid);              /* interrupts off while the result is used, unless in AODE */
 window_t* window_focused(void);                 /* the one in front, or 0 */
 window_t* window_at(int x, int y);
 window_t* window_next(void);                    /* the one furthest back, for Alt+Tab */
 int  window_stack(window_t** out);              /* back to front */
-void window_damage(const window_t* win);
-void window_damage_inside(const window_t* win, int x, int y, int w, int h);
+
+/* queue.c */
 void window_push_event(window_t* win, const mouse_event_t* e);
 void window_push_key(window_t* win, uint8_t key);
 int  window_pop_event(window_t* win, mouse_event_t* out);
