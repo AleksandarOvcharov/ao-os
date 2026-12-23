@@ -47,7 +47,7 @@ void canvas_box(canvas_t* c, int x, int y, int w, int h, int pressed);   /* a gr
 
 /* ── core/ ─────────────────────────────────────────────────────────────── */
 void aode_damage(int x, int y, int w, int h);   /* draw this area again soon */
-int  aode_launch(const char* cmdline);          /* "/paint.aob args": 0, or -1 if it did not start */
+void aode_launch(const char* cmdline);          /* "/paint.aob args"; the bar says why if it does not start */
 void aode_quit(void);                           /* back to the shell */
 
 /* core/quit.c, for the main loop */
@@ -82,6 +82,7 @@ void taskbar_init(int width, int height);
 void taskbar_draw(canvas_t* c);                 /* over the windows: the bar and its open menu */
 int  taskbar_mouse(const mouse_event_t* e);     /* gets every event first; 1 if it was for the bar */
 void taskbar_tick(void);                        /* many times a second: damage what changed */
+void taskbar_say(const char* text);              /* over the window buttons, for three seconds */
 
 /* ── desktop/menu.c ─────────────────────────────────────────────────────── */
 void menu_init(int bar_y);

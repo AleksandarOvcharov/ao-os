@@ -116,6 +116,10 @@ def desktop(q):
     q.click(*close_box(2, 640)); time.sleep(1)
     q.check("its close button ends it", q.windows() == 1)
 
+    q.click(130, 420); q.type("rm paint.aob\n"); time.sleep(0.5)
+    q.click(*icon(2), 2); q.shot("not_found")
+    q.check("the bar says that a program is missing", q.word("notice") == int.from_bytes(b"Not ", "little"))
+
     q.click(20, BAR + 12); q.point(60, BAR - 100); q.shot("menu")
     q.check("the start menu opens", q.at(150, BAR - 10) == GREY)
     q.click(60, BAR - 5 * 20 + 7); time.sleep(1); q.shot("snake")       # the last five: snake, sort, tail, wc, Exit

@@ -5,16 +5,27 @@
 #include "process.h"
 #include "string.h"
 
-int aode_launch(const char* cmdline) {
+/* "Not found: paint" for "/paint.aob" */
+static void not_found(const char* path) {
+    char text[40] = "Not found: ";
+    for (const char* p = path; *p; p++) if (*p == '/') path = p + 1;
+    size_t n = strlen(text);
+    while (*path && strcmp(path, ".aob") != 0 && n < sizeof text - 1) text[n++] = *path++;
+    taskbar_say(text);
+}
+
+void aode_launch(const char* cmdline) {
     char name[FS_MAX_FILENAME];
     size_t n = 0;
     while (cmdline[n] && cmdline[n] != ' ' && n < sizeof name - 1) { name[n] = cmdline[n]; n++; }
     name[n] = '\0';
     aob_header_t h;
-    if (fs_read_at(name, 0, (char*)&h, sizeof h) != (int)sizeof h || h.magic != AOB_MAGIC) return -1;
-    if (!(h.flags & AOB_FLAG_WINDOW)) return termwin_run(cmdline);
+    if (fs_read_at(name, 0, (char*)&h, sizeof h) != (int)sizeof h || h.magic != AOB_MAGIC) { not_found(name); return; }
+    if (!(h.flags & AOB_FLAG_WINDOW)) {
+        if (termwin_run(cmdline) != 0) taskbar_say("The terminal is busy");
+        return;
+    }
     int pid = aob_start(name, cmdline, -1, -1);
-    if (pid < 0) return -1;
-    process_detach((uint64_t)pid);
-    return 0;
+    if (pid < 0) taskbar_say("No room for another program");
+    else process_detach((uint64_t)pid);
 }

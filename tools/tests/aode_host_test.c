@@ -46,7 +46,7 @@ const int app_count = 3;
 int wm_list(wm_info_t* out, int max) { (void)max; memcpy(out, wins, sizeof wins[0] * (size_t)nwins); return nwins; }
 void wm_activate(int id) { activated = id; }
 void wm_minimize(int id) { minimized = id; }
-int aode_launch(const char* cmd) { strcpy(launched, cmd); return 0; }
+void aode_launch(const char* cmd) { strcpy(launched, cmd); }
 void aode_damage(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; damaged++; }
 void aode_quit(void) { quits++; }
 
@@ -137,6 +137,21 @@ static void test_taskbar(void) {
     CHECK(click(80, bar) && activated == 4 && minimized == 0);
     CHECK(click(240, bar) && minimized == 7);
     CHECK(click(500, bar));             /* the empty part */
+
+    taskbar_say("Not found: paint");
+    activated = minimized = 0;
+    CHECK(click(80, bar) && activated == 0);            /* a click takes the text away, and does no more */
+    CHECK(click(80, bar) && activated == 4);
+    taskbar_say("Not found: paint");
+    draw();
+    damaged = 0;
+    ticks += 299;
+    taskbar_tick();
+    CHECK(damaged == 0);
+    ticks++;
+    activated = 0;
+    taskbar_tick();
+    CHECK(click(80, bar) && activated == 4);            /* gone after three seconds */
 
     CHECK(click(20, bar));              /* the menu: 4 items of 20 pixels */
     int top = H - TASKBAR_HEIGHT - 4 * 20 - 3;
