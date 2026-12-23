@@ -231,12 +231,18 @@ static inline int ui_list_event(ui_list_t* l, const ui_event_t* e) {
 
 /* ── Boxes that wait for an answer ──────────────────────────────────────── */
 
+static inline void ui_insert(char* s, int at, char c) {
+    for (int i = (int)ao_strlen(s) + 1; i > at; i--) s[i] = s[i - 1];
+    s[at] = c;
+}
+
 /* text (lines separated by '\n'), the buttons of labels ("Yes|No") and, if field is not 0,
  * a text field of at most max - 1 characters. Returns the button's number, or -1 for Esc and
  * closing the window. Enter is the first button; a letter is the button that starts with it. */
 static inline int ui_dialog(const char* text, const char* labels, char* field, int max) {
     char names[64];
     ui_button_t b[4];
+    int at = field ? (int)ao_strlen(field) : 0;     /* the cursor in the field */
     int lines = 1, widest = 24, len = 0, row_w = -6, n, answer = -2;
     for (const char* p = text; *p; p++) {
         if (*p == '\n') { lines++; len = 0; } else if (++len > widest) widest = len;
@@ -274,12 +280,10 @@ static inline int ui_dialog(const char* text, const char* labels, char* field, i
         int fy = y + 14 + lines * 16 + 6, room = (w - 40) / 8;
         for (;;) {                              /* only the field changes until something is redrawn */
             if (field) {
-                char shown[256];
-                int size = (int)ao_strlen(field), from = size > room - 1 ? size - room + 1 : 0;
-                ao_strcpy(shown, field + from);
-                ao_strcpy(shown + size - from, "_");
+                int from = at > room - 1 ? at - room + 1 : 0;
                 ui_box(x + 16, fy, w - 32, 22, 1);
-                ui_text(x + 20, fy + 3, shown, room, UI_TEXT, UI_PAPER);
+                ui_text(x + 20, fy + 3, field + from, room, UI_TEXT, UI_PAPER);
+                ao_fill_rect(x + 20 + (at - from) * 8, fy + 3, 2, 16, UI_TEXT);
             }
             ui_event_t e;
             ui_wait(&e);
@@ -290,14 +294,20 @@ static inline int ui_dialog(const char* text, const char* labels, char* field, i
                 if (e.key == '\n') answer = 0;
                 if (e.key == 27) answer = -1;
                 if (field) {
-                    int size = (int)ao_strlen(field);
-                    if (e.key == '\b' && size) field[size - 1] = '\0';
-                    if (e.key == UI_CTRL('v')) {        /* the first line of what was copied */
-                        int n = ao_clip_get(field + size, (uint32_t)(max - 1 - size)), i = size;
-                        while (i < max - 1 && i < size + n && cp1251_is_text((unsigned char)field[i])) i++;
-                        field[i] = '\0';
+                    int size = (int)ao_strlen(field), key = e.key;
+                    if (key >= AO_KEY_UP + AO_KEY_SHIFT && key <= AO_KEY_DELETE + AO_KEY_SHIFT) key -= AO_KEY_SHIFT;
+                    if (key == AO_KEY_HOME) at = 0;
+                    if (key == AO_KEY_END) at = size;
+                    if (key == AO_KEY_RIGHT && at < size) at++;
+                    if ((key == AO_KEY_LEFT || key == '\b') && at) at--;
+                    else if (key == '\b') continue;
+                    if (key == '\b' || (key == AO_KEY_DELETE && at < size)) ao_strcpy(field + at, field + at + 1);
+                    if (key == UI_CTRL('v')) {          /* the first line of what was copied */
+                        char clip[256];
+                        int n = ao_clip_get(clip, sizeof clip);
+                        for (int i = 0; i < n && i < (int)sizeof clip && size < max - 1 && cp1251_is_text((unsigned char)clip[i]); i++, size++) ui_insert(field, at++, clip[i]);
                     }
-                    if (cp1251_is_text(e.key) && size < max - 1) { field[size] = (char)e.key; field[size + 1] = '\0'; }
+                    if (cp1251_is_text(key) && size < max - 1) ui_insert(field, at++, (char)key);
                 } else {
                     for (int i = 0; i < n; i++) if (cp1251_latin(e.key) == (b[i].label[0] | 0x20)) answer = i;
                 }

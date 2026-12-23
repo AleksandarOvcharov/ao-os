@@ -1,5 +1,5 @@
 /* notepad.aob [file]: a text editor. Ctrl+N: new, Ctrl+O: open, Ctrl+S: save, Ctrl+Q: quit.
- * The mouse or Shift with the arrows selects; Ctrl+A: all, Ctrl+C: copy, Ctrl+X: cut, Ctrl+V: paste. */
+ * The mouse or Shift with the arrows, Home and End selects; Ctrl+A: all, Ctrl+C: copy, Ctrl+X: cut, Ctrl+V: paste. */
 #include "aoui.h"
 
 #define TEXT_MAX (256 * 1024)       /* the largest file on a live system */
@@ -205,7 +205,7 @@ static void paste(void) {
 }
 
 static void edit_key(int key) {
-    int shift = key >= AO_KEY_UP + AO_KEY_SHIFT && key <= AO_KEY_PAGEDOWN + AO_KEY_SHIFT;
+    int shift = key >= AO_KEY_UP + AO_KEY_SHIFT && key <= AO_KEY_DELETE + AO_KEY_SHIFT;
     if (shift) key -= AO_KEY_SHIFT;
     int step = key == AO_KEY_PAGEUP || key == AO_KEY_PAGEDOWN ? rows() - 1 : 1;
     if (key == AO_KEY_UP || key == AO_KEY_DOWN || key == AO_KEY_PAGEUP || key == AO_KEY_PAGEDOWN) {
@@ -221,6 +221,14 @@ static void edit_key(int key) {
         if (mark != cursor && !shift) cursor = right ? sel_to() : sel_from();
         else if (right ? cursor < size : cursor > 0) cursor += right ? 1 : -1;
         if (!shift) mark = cursor;
+    }
+    else if (key == AO_KEY_HOME || key == AO_KEY_END) {
+        cursor = key == AO_KEY_HOME ? line_start(cursor) : line_end(cursor);
+        if (!shift) mark = cursor;
+    }
+    else if (key == AO_KEY_DELETE) {
+        if (mark == cursor && cursor < size) mark++;
+        if (mark != cursor) room(0);
     }
     else if (key == UI_CTRL('x')) { if (copy()) room(0); }
     else if (key == UI_CTRL('v')) paste();
