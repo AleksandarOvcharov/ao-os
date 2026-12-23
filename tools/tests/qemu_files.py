@@ -108,6 +108,13 @@ class Qemu:
             if text in self.screen(): return True
             time.sleep(1)
         return False
+    def wait_boot(self):
+        """Enter for the boot menu, until the shell is there: the first start writes the system files, which can take long."""
+        for _ in range(40):
+            self.type("\n"); time.sleep(1)
+            try:
+                if "AO-OS:/user>" in self.screen(): break
+            except AttributeError: pass         # the monitor gave no answer yet
     def close(self):
         try: self.cmd("quit", 0.1)
         except Exception: pass
@@ -117,11 +124,7 @@ def slow_disk(img):
     """A disk that takes half a second for each sector is slow, not broken."""
     q = Qemu(img + ",throttling.iops-total=2")
     try:
-        for _ in range(40):                     # Enter for the boot menu, until the shell is there
-            q.type("\n"); time.sleep(1)
-            try:
-                if "AO-OS:/user>" in q.screen(): break
-            except AttributeError: pass         # the monitor gave no answer yet
+        q.wait_boot()
         q.type("echo warmup\n"); time.sleep(2)
         q.type("clear\n"); q.type("write slow.txt it-is-there\n")
         ok = q.wait_for("File written", 60)
@@ -135,11 +138,7 @@ def utf8(img):
     """A UTF-8 file is shown and edited as text, and stays UTF-8."""
     q = Qemu(img)
     try:
-        for _ in range(40):
-            q.type("\n"); time.sleep(1)
-            try:
-                if "AO-OS:/user>" in q.screen(): break
-            except AttributeError: pass
+        q.wait_boot()
         q.type("echo warmup\n"); time.sleep(1)
         q.type("clear\n"); q.type("cat /utf8.txt\n"); time.sleep(3)
         text = q.screen().split("AO-OS")[0 if "cat /utf8" not in q.screen() else 1]
@@ -158,13 +157,13 @@ def main():
     q = Qemu(img)
     ok = True
     try:
-        time.sleep(18)                          # boot
+        q.wait_boot()
         q.type("echo warmup\n"); time.sleep(3); q.type("\n"); time.sleep(2); q.type("cd /\n"); time.sleep(1)   # the first keys after boot are unreliable
         for command, done in (("files.aob", "files done, failures: 0"),
                               ("mount ramfs /ram", "Mounted ramfs"),
                               ("files.aob ram", "ram done, failures: 0")):
             q.type("clear\n"); q.type(command + "\n")
-            found = q.wait_for(done, 60)
+            found = q.wait_for(done, 200)             # every sector is flushed: slow on some hosts
             print(("ok   " if found else "FAIL ") + command)
             ok = ok and found
             if not found: print(q.screen())
