@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|typing|terminals|cyrillic|folders|browser|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|typing|terminals|closing|cyrillic|folders|browser|install]
 """
 import http.server, os, re, shutil, subprocess, sys, threading, time
 import qemu_files
@@ -19,24 +19,6 @@ BAR = 768 - 28
 
 class Desktop(Qemu):
     failed = 0
-    greeted = False
-    def cmd(self, c, wait=0):
-        """As in Qemu, but done when the monitor shows its prompt again, not after a fixed time."""
-        if not self.greeted: time.sleep(0.5)            # the greeting has a prompt of its own
-        self.greeted = True
-        self.s.settimeout(0.001)
-        try:
-            while self.s.recv(65536): pass
-        except OSError: pass
-        self.s.settimeout(5)
-        self.s.sendall((c + "\n").encode())
-        out = b""
-        while not out.endswith(b"(qemu) "):
-            more = self.s.recv(65536)
-            if not more: break                          # it quit
-            out += more
-        time.sleep(wait)
-        return out.decode(errors="ignore")
     def type(self, text):
         for ch in text: self.key(qemu_files.KEYS.get(ch, ch))
     def word(self, name):
@@ -58,7 +40,7 @@ class Desktop(Qemu):
     def drag(self, x0, y0, x1, y1):
         self.point(x0, y0); self.button(1); self.point(x1, y1); self.button(0); time.sleep(0.6)
     def key(self, name):
-        self.cmd("sendkey %s 20" % name, 0.08)
+        self.cmd("sendkey %s 20" % name, 0.05)
     def shot(self, name):
         path = os.path.join(self.dir, name + ".ppm")
         self.cmd("screendump " + path)
@@ -372,13 +354,16 @@ def typing(q):
 
 def size(app): return str(os.path.getsize(os.path.join(ROOT, "build", "apps", app + ".aob")))
 
-def terminals(q):
+def two_terminals(q):
+    """The desktop with a second terminal, and what goes to another one, to the first and to the second."""
     q.wait_boot()
     q.type("mkdir docs\n"); q.type("mkdir gone\n"); q.type("aode\n"); time.sleep(2)
     def new(): q.click(20, BAR + 12); q.click(60, menu(4)); time.sleep(0.5)
-    def first(): q.click(130, 420)
-    def second(): q.click(780, 460)                             # what the first one does not cover
-    new(); q.shot("two")
+    new()
+    return new, lambda: q.click(130, 420), lambda: q.click(780, 460)        # the last: what the first one does not cover
+
+def terminals(q):
+    new, first, second = two_terminals(q); q.shot("two")
     x, y = window(2)
     q.check("the menu opens another terminal", q.windows() == 2 and q.title(1) == "Terminal 2" and q.at(x + 300, y + 200) == (0, 0, 0))
     q.type("cd docs\n"); q.type("write a.txt one-two\n"); time.sleep(0.5)
@@ -403,6 +388,10 @@ def terminals(q):
     first(); q.key("ctrl-c"); time.sleep(0.5); q.say("cat docs/c.txt", "\nback")
     q.say("ps", "RUNNING"); q.check("Ctrl+C ends only the one in front", " fm" not in q.screen())
 
+def closing(q):
+    """Files copied by two terminals at once, and what happens when one of them goes away."""
+    new, first, second = two_terminals(q)
+    second(); q.type("cd docs\n"); first()
     q.type("cp /bin/paint.aob p1\n"); second(); q.type("cp /bin/snake.aob s1\n"); q.type("tree\n"); first(); q.type("cp /bin/notepad.aob n1\n"); second(); q.type("cp /bin/wc.aob w1\n"); time.sleep(2)
     first(); q.say("wc p1", size("paint")); q.say("wc docs/s1", size("snake")); q.say("wc n1", size("notepad")); q.say("wc docs/w1", size("wc"))
 
@@ -584,7 +573,7 @@ def install(q):
     q.say("cat /etc/aode.cfg", "boot=1")
 
 APPS = sorted(f.split(".")[0] + ".aob" for kind in ("terminal", "window") for f in os.listdir(os.path.join(ROOT, "apps", kind)) if not f.endswith(".h"))
-PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, typing, terminals, cyrillic, folders, browser, install]
+PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, typing, terminals, closing, cyrillic, folders, browser, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
@@ -611,7 +600,9 @@ def run(part):
 
 def main(parts, run, script):
     if len(sys.argv) > 1:
-        return run({p.__name__: p for p in parts}[sys.argv[1]])
+        began, bad = time.time(), run({p.__name__: p for p in parts}[sys.argv[1]])
+        print("     %d s" % (time.time() - began))
+        return bad
     children = [(p.__name__, subprocess.Popen([sys.executable, os.path.abspath(script), p.__name__],
                                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)) for p in parts]
     bad = 0

@@ -65,28 +65,38 @@ STRIDE = 240                                   # TERM_MAX_WIDTH in include/vga.h
 
 class Qemu:
     """img: the second IDE disk, or the arguments for all disks as a list."""
+    greeted = False
     def __init__(self, img):
         args = ["qemu-system-x86_64"] + (img if isinstance(img, list) else ["-drive", "file=%s,format=raw,index=0,media=disk" % os.path.join(ROOT, "ao-os.iso"),
-                "-drive", "file=%s,format=raw,if=ide,index=1" % img]) + ([] if "-m" in img else ["-m", "32"]) + ["-display", "none",
+                "-drive", "file=%s,format=raw,if=ide,index=1" % img]) + ([] if "-m" in img else ["-m", "32"]) + ["-accel", "tcg,tb-size=128", "-display", "none",      # it would reserve 1 GB each
                 "-monitor", "tcp:127.0.0.1:%d,server,nowait" % PORT]
         self.p = subprocess.Popen(args)
-        for _ in range(50):
-            try:
-                self.s = socket.create_connection(("127.0.0.1", PORT)); break
-            except OSError:
-                time.sleep(0.2)
-        self.s.settimeout(0.5)
-        self.cmd("")
-    def cmd(self, c, wait=0.15):
-        self.s.sendall((c + "\n").encode()); time.sleep(wait)
-        out = b""
         try:
-            while True:
-                d = self.s.recv(65536)
-                if not d: break
-                out += d
-        except Exception:
-            pass
+            for _ in range(50):
+                try:
+                    self.s = socket.create_connection(("127.0.0.1", PORT)); break
+                except OSError:
+                    time.sleep(0.2)
+            self.cmd("")
+        except BaseException:
+            self.p.kill()                               # it would keep the output open, and whoever reads it waiting
+            raise
+    def cmd(self, c, wait=0):
+        """Done when the monitor shows its prompt again."""
+        if not self.greeted: time.sleep(0.5)            # the greeting has a prompt of its own
+        self.greeted = True
+        self.s.settimeout(0.001)
+        try:
+            while self.s.recv(65536): pass
+        except OSError: pass
+        self.s.settimeout(60)
+        self.s.sendall((c + "\n").encode())
+        out = b""
+        while not out.endswith(b"(qemu) "):
+            more = self.s.recv(65536)
+            if not more: break                          # it quit
+            out += more
+        time.sleep(wait)
         return out.decode(errors="ignore")
     def type(self, text):
         for ch in text:
@@ -97,7 +107,7 @@ class Qemu:
         cur = int(re.search(r"[0-9a-f]{8,}:\s+0x([0-9a-f]+)", self.cmd("xp /1xw 0x%x" % SYMS["first_terminal"], 0.3)).group(1), 16)
         first = max(0, cur - 29)
         data = []
-        for line in self.cmd("xp /%dxb 0x%x" % (30 * STRIDE, SYMS["term_buffer"] + first * STRIDE), 1.2).splitlines():
+        for line in self.cmd("xp /%dxb 0x%x" % (30 * STRIDE, SYMS["term_buffer"] + first * STRIDE)).splitlines():
             m = re.match(r"[0-9a-f]+:\s+(.*)", line.strip())
             if m: data += [int(x, 16) for x in re.findall(r"0x([0-9a-f]{2})", m.group(1))]
         return "\n".join("".join(chr(b) if 32 <= b < 127 else bytes([b]).decode("cp1251") if b >= 0xA0 else " " for b in data[r * STRIDE:(r + 1) * STRIDE]).rstrip()
@@ -106,7 +116,7 @@ class Qemu:
         end = time.time() + seconds
         while time.time() < end:
             if text in self.screen(): return True
-            time.sleep(1)
+            time.sleep(0.2)
         return False
     def wait_boot(self):
         """Enter for the boot menu, until the shell is there: the first start writes the system files, which can take long."""
