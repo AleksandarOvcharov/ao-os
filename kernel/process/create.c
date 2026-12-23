@@ -1,8 +1,8 @@
 /* Creating a process and releasing what it owns. */
 #include "process_internal.h"
-#include "aode.h"
 #include "entropy.h"
 #include "fs.h"
+#include "serial.h"
 
 static uint64_t next_pid = 1;
 
@@ -142,7 +142,7 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
      * processes do no such setup, so they're ready immediately. */
     p->state = is_user ? PROC_LOADING : PROC_READY;
 
-    if (!aode_active()) klog_info("Process created");      /* it would land on the prompt */
+    serial_writestring("[INFO]  Process created\n");     /* on the screen it would land on the prompt */
     return p;
 }
 
