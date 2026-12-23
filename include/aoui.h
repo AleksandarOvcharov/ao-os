@@ -180,6 +180,14 @@ static inline void ui_list_show(ui_list_t* l) {
     if (l->at >= l->top + ui_list_rows(l)) l->top = l->at - ui_list_rows(l) + 1;
 }
 
+/* Which part of count rows is seen, on a bar of h pixels. */
+static inline void ui_draw_thumb(int x, int y, int h, int top, int rows, int count) {
+    if (count <= rows) return;
+    int size = (int)((long)h * rows / count);
+    if (size < 12) size = 12;
+    ui_box(x, y + (int)((long)(h - size) * top / (count - rows)), UI_BAR, size, 0);
+}
+
 static inline void ui_draw_list(ui_list_t* l) {
     int rows = ui_list_rows(l), inner = l->w - UI_BAR - 4;
     ui_list_clamp(l);
@@ -192,11 +200,7 @@ static inline void ui_draw_list(ui_list_t* l) {
         if (on) ao_fill_rect(l->x + 2, y, inner, UI_ROW, UI_SELECT);
         ui_text(l->x + 6, y + 1, line, (inner - 8) / 8, on ? UI_SELECT_TEXT : UI_TEXT, on ? UI_SELECT : UI_PAPER);
     }
-    if (l->count > rows) {                  /* the thumb: which part is seen */
-        int room = l->h - 4, size = room * rows / l->count;
-        if (size < 12) size = 12;
-        ui_box(l->x + l->w - UI_BAR - 2, l->y + 2 + (room - size) * l->top / (l->count - rows), UI_BAR, size, 0);
-    }
+    ui_draw_thumb(l->x + l->w - UI_BAR - 2, l->y + 2, l->h - 4, l->top, rows, l->count);
 }
 
 /* Gives the list an event. 1: the chosen one was opened (Enter, double click). */
@@ -234,6 +238,32 @@ static inline int ui_list_event(ui_list_t* l, const ui_event_t* e) {
 static inline void ui_insert(char* s, int at, char c) {
     for (int i = (int)ao_strlen(s) + 1; i > at; i--) s[i] = s[i - 1];
     s[at] = c;
+}
+
+/* A key for the text field with the cursor at *at. max: the room in s, with the '\0'. */
+static inline void ui_field_key(char* s, int* at, int max, int key) {
+    int size = (int)ao_strlen(s);
+    if (key >= AO_KEY_UP + AO_KEY_SHIFT && key <= AO_KEY_DELETE + AO_KEY_SHIFT) key -= AO_KEY_SHIFT;
+    if (key == AO_KEY_HOME) *at = 0;
+    if (key == AO_KEY_END) *at = size;
+    if (key == AO_KEY_RIGHT && *at < size) ++*at;
+    if ((key == AO_KEY_LEFT || key == '\b') && *at) --*at;
+    else if (key == '\b') return;
+    if (key == '\b' || (key == AO_KEY_DELETE && *at < size)) ao_strcpy(s + *at, s + *at + 1);
+    if (key == UI_CTRL('v')) {              /* the first line of what was copied */
+        char clip[256];
+        int n = ao_clip_get(clip, sizeof clip);
+        for (int i = 0; i < n && i < (int)sizeof clip && size < max - 1 && cp1251_is_text((unsigned char)clip[i]); i++, size++) ui_insert(s, (*at)++, clip[i]);
+    }
+    if (cp1251_is_text(key) && size < max - 1) ui_insert(s, (*at)++, (char)key);
+}
+
+/* at -1: without the cursor */
+static inline void ui_draw_field(int x, int y, int w, const char* s, int at) {
+    int room = (w - 8) / 8, from = at > room - 1 ? at - room + 1 : 0;
+    ui_box(x, y, w, 22, 1);
+    ui_text(x + 4, y + 3, s + from, room, UI_TEXT, UI_PAPER);
+    if (at >= 0) ao_fill_rect(x + 4 + (at - from) * 8, y + 3, 2, 16, UI_TEXT);
 }
 
 /* text (lines separated by '\n'), the buttons of labels ("Yes|No") and, if field is not 0,
@@ -277,14 +307,9 @@ static inline int ui_dialog(const char* text, const char* labels, char* field, i
             bx += b[i].w + 6;
             ui_draw_button(&b[i]);
         }
-        int fy = y + 14 + lines * 16 + 6, room = (w - 40) / 8;
+        int fy = y + 14 + lines * 16 + 6;
         for (;;) {                              /* only the field changes until something is redrawn */
-            if (field) {
-                int from = at > room - 1 ? at - room + 1 : 0;
-                ui_box(x + 16, fy, w - 32, 22, 1);
-                ui_text(x + 20, fy + 3, field + from, room, UI_TEXT, UI_PAPER);
-                ao_fill_rect(x + 20 + (at - from) * 8, fy + 3, 2, 16, UI_TEXT);
-            }
+            if (field) ui_draw_field(x + 16, fy, w - 32, field, at);
             ui_event_t e;
             ui_wait(&e);
             if (e.type == UI_CLOSE) { answer = -1; break; }
@@ -294,20 +319,7 @@ static inline int ui_dialog(const char* text, const char* labels, char* field, i
                 if (e.key == '\n') answer = 0;
                 if (e.key == 27) answer = -1;
                 if (field) {
-                    int size = (int)ao_strlen(field), key = e.key;
-                    if (key >= AO_KEY_UP + AO_KEY_SHIFT && key <= AO_KEY_DELETE + AO_KEY_SHIFT) key -= AO_KEY_SHIFT;
-                    if (key == AO_KEY_HOME) at = 0;
-                    if (key == AO_KEY_END) at = size;
-                    if (key == AO_KEY_RIGHT && at < size) at++;
-                    if ((key == AO_KEY_LEFT || key == '\b') && at) at--;
-                    else if (key == '\b') continue;
-                    if (key == '\b' || (key == AO_KEY_DELETE && at < size)) ao_strcpy(field + at, field + at + 1);
-                    if (key == UI_CTRL('v')) {          /* the first line of what was copied */
-                        char clip[256];
-                        int n = ao_clip_get(clip, sizeof clip);
-                        for (int i = 0; i < n && i < (int)sizeof clip && size < max - 1 && cp1251_is_text((unsigned char)clip[i]); i++, size++) ui_insert(field, at++, clip[i]);
-                    }
-                    if (cp1251_is_text(key) && size < max - 1) ui_insert(field, at++, (char)key);
+                    ui_field_key(field, &at, max, e.key);
                 } else {
                     for (int i = 0; i < n; i++) if (cp1251_latin(e.key) == (b[i].label[0] | 0x20)) answer = i;
                 }
