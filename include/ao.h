@@ -72,6 +72,8 @@ typedef unsigned long uintptr_t;
 #define SYS_CLIP_SET    56
 #define SYS_CLIP_GET    57
 #define SYS_SBRK        58
+#define SYS_MMAP        59
+#define SYS_MUNMAP      60
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -274,6 +276,17 @@ static inline int ao_unlink(const char* name) {
  * taken only when it is touched; memory above a lowered end is given back. */
 static inline void* ao_sbrk(long delta) {
     return (void*)syscall(SYS_SBRK, (uint64_t)delta, 0, 0);
+}
+
+/* size bytes of memory apart from the heap, up to eight at a time: zeros if file is 0, else what is in the
+ * file, read only where it is touched, with zeros after its end. Changing it does not change the file.
+ * Returns the address, or (void*)-1. ao_munmap() gives it back. */
+static inline void* ao_mmap(const char* file, size_t size) {
+    return (void*)syscall(SYS_MMAP, (uintptr_t)file, size, 0);
+}
+
+static inline int ao_munmap(void* start) {
+    return syscall(SYS_MUNMAP, (uintptr_t)start, 0, 0);
 }
 
 /* This program's own current directory (it starts as the parent's). */

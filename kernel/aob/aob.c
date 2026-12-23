@@ -68,7 +68,7 @@ int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_
     /* Text: user, read-only. The rest: writable and, where the CPU can, not executable. */
     uint64_t data_flags = PTE_WRITABLE | ((h.text_size && vmm_nx_supported()) ? PTE_NX : 0);
     uint64_t end = USER_CODE_BASE + (h.code_size > h.text_size ? ((uint64_t)h.code_size + 4095) / 4096 * 4096 : h.text_size);
-    proc->areas[AREA_BSS] = (area_t){ end, USER_CODE_BASE + (uint64_t)h.code_size + h.bss_size, data_flags };      /* the rest, all zero */
+    proc->areas[AREA_BSS] = (area_t){ .start = end, .end = USER_CODE_BASE + (uint64_t)h.code_size + h.bss_size, .flags = data_flags };      /* the rest, all zero */
     for (uint64_t va = USER_CODE_BASE; va < end; va += 4096) {
         uint64_t flags = va < USER_CODE_BASE + h.text_size ? 0 : data_flags;
         if (process_map_user_page(proc, va, flags) != 0) { discard(proc->pid); return fail("Out of memory for AOB"); }

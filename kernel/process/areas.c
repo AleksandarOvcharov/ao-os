@@ -1,15 +1,17 @@
-/* The areas of a program's memory: zeroed variables, stack and heap. A page of them gets
+/* The areas of a program's memory: zeroed variables, stack, heap and mappings. A page of them gets
  * memory when it is touched first, by the program (a page fault) or by the kernel for it
  * (process_touch). What lies between them belongs to nobody, so running over an end is a fault. */
 #include "process_internal.h"
 #include "crypto.h"
 #include "entropy.h"
+#include "fs.h"
 
 #define STACK_MAX  0x100000ull          /* 1 MiB */
 #define AREA_MAX   0x40000000ull        /* 1 GiB */
 
 /* Far above everything of the kernel, each somewhere in a range of 1 TiB: an attacker cannot know where. */
 #define HEAP_AT    0x100000000000ull
+#define MAPS_AT    0x300000000000ull
 #define STACK_AT   0x700000000000ull
 
 static uint64_t page_up(uint64_t v) { return (v + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1); }
@@ -42,7 +44,16 @@ int process_fault(uint64_t addr) {
     const area_t* a = p->areas;
     while (a < p->areas + AREAS && (page < a->start || page >= page_up(a->end))) a++;
     if (a == p->areas + AREAS) return FAULT_FORBIDDEN;
-    return process_map_user_page(p, page, a->flags) == 0 ? 0 : FAULT_NO_MEMORY;
+    if (process_map_user_page(p, page, a->flags) != 0) return FAULT_NO_MEMORY;
+    if (!a->file[0]) return 0;
+
+    uint64_t flags = arch_irq_save();
+    asm volatile("sti");                /* the disk may take a while */
+    int got = fs_read_at(a->file, (uint32_t)(page - a->start), (char*)(uintptr_t)vmm_get_physical_in(p->cr3, page), PAGE_SIZE);
+    arch_irq_restore(flags);
+    if (got >= 0) return 0;
+    process_unmap_user_page(p, page);
+    return FAULT_FORBIDDEN;
 }
 
 int process_touch(uint64_t addr, uint64_t size) {
@@ -63,4 +74,34 @@ uint64_t process_heap_move(process_t* p, int64_t delta) {
     if (delta < 0 && page_up(end) != end) process_zero_user(p, end, page_up(end) - end);     /* it may be asked for again */
     heap->end = end;
     return old;
+}
+
+uint64_t process_map(process_t* p, uint64_t size, const char* file) {
+    area_t* a = &p->areas[AREA_MAPS];
+    while (a < p->areas + AREAS && a->end) a++;
+    if (a == p->areas + AREAS || size == 0 || !room_for(size)) return AREA_NONE;
+    /* Two in the same place are as good as impossible, but not quite. */
+    uint64_t start;
+    int taken;
+    do {
+        start = somewhere(MAPS_AT);
+        taken = 0;
+        for (int i = AREA_MAPS; i < AREAS; i++)
+            taken |= p->areas[i].end && start <= page_up(p->areas[i].end) && p->areas[i].start <= start + page_up(size);
+    } while (taken);
+    strcpy(a->file, file);
+    a->start = start;
+    a->end = start + size;
+    return start;
+}
+
+int process_unmap(process_t* p, uint64_t start) {
+    for (int i = AREA_MAPS; i < AREAS; i++) {
+        area_t* a = &p->areas[i];
+        if (!a->end || a->start != start) continue;
+        for (uint64_t va = start; va < a->end; va += PAGE_SIZE) process_unmap_user_page(p, va);
+        a->start = a->end = 0;
+        return 0;
+    }
+    return -1;
 }

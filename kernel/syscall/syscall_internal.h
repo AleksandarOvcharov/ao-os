@@ -49,6 +49,8 @@ int sys_mouse_event(uint64_t out);
 
 /* memory.c */
 int64_t sys_sbrk(int64_t delta);
+int64_t sys_mmap(uint64_t name_addr, uint64_t size);
+int sys_munmap(uint64_t addr);
 
 /* net.c - sockets */
 int sys_resolve(uint64_t name_addr, uint64_t ip_addr);

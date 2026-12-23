@@ -61,6 +61,8 @@
 #define SYS_CLIP_SET    56
 #define SYS_CLIP_GET    57
 #define SYS_SBRK        58      /* 39 until it returned an address: older programs get -1 */
+#define SYS_MMAP        59
+#define SYS_MUNMAP      60
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0

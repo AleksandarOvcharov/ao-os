@@ -26,10 +26,11 @@
 #define USER_ARGV_BASE  0x00091000
 
 /* What a program may touch besides its code: a page gets memory at the first touch. */
-enum { AREA_BSS, AREA_STACK, AREA_HEAP, AREAS };
+enum { AREA_BSS, AREA_STACK, AREA_HEAP, AREA_MAPS, AREAS = AREA_MAPS + 8 };
 typedef struct {
     uint64_t start, end;        /* end 0: not there */
     uint64_t flags;
+    char file[256];             /* what a mapping shows, from the root; empty: zeros */
 } area_t;
 
 typedef enum {
@@ -134,6 +135,8 @@ int process_fault(uint64_t addr);
 int process_touch(uint64_t addr, uint64_t size);    /* the same for a whole range, before the kernel uses it. 0 or -1 */
 #define AREA_NONE (~0ull)
 uint64_t process_heap_move(process_t* p, int64_t delta);    /* where its end was, or AREA_NONE */
+uint64_t process_map(process_t* p, uint64_t size, const char* file);    /* where it is, or AREA_NONE */
+int process_unmap(process_t* p, uint64_t start);
 
 /* Keyboard input ownership. A terminal has one queue of keys and no queues for
  * its processes, so with multiple processes able
