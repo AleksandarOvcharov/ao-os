@@ -44,7 +44,7 @@ static void offer_files(match_t* m, const char* dir, int programs) {
     fs_file_info_t* files;
     int count;
     fs_lock();                                  /* nobody else may see the other directory, or change the list */
-    fs_cwd_into(back, sizeof back);
+    strcpy(back, fs_getcwd());
     if (!dir[0] || fs_chdir(dir) == 0) {
         if (fs_list(&files, &count) == 0)
             for (int i = 0; i < count; i++) {

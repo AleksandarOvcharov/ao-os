@@ -5,7 +5,8 @@
 
 /* One caller in the filesystem at a time: programs are preempted in the middle
  * of a call, and the drivers below keep global state (the current directory,
- * the cache, the shared listing). The same process may take it again. */
+ * the cache, the shared listing). The same process may take it again. Who takes
+ * it finds the filesystem in its own current directory. */
 static process_t* lock_owner;
 static int lock_depth;
 
@@ -18,6 +19,7 @@ int fs_try_lock(void) {
         lock_depth++;
     }
     arch_irq_restore(flags);
+    if (mine && lock_depth == 1 && fs_go(me->cwd) != 0) vfs_go("/");       /* it is gone: fs_cwd_lost() */
     return mine;
 }
 
@@ -55,19 +57,20 @@ void fs_init(void) {
     }
 }
 
-/* The name is copied while no program is borrowing the directory. */
-void fs_cwd_into(char* out, uint32_t size) {
-    fs_lock();
-    strncpy(out, vfs_getcwd(), size - 1);
-    out[size - 1] = '\0';
-    fs_unlock();
+int fs_go(const char* dir) {
+    return strcmp(vfs_getcwd(), dir) == 0 ? 0 : vfs_go(dir);
 }
 
-const char* fs_getcwd(void) {
-    static char copy[FS_MAX_FILENAME];
-    fs_cwd_into(copy, sizeof(copy));
-    return copy;
+int fs_cwd_lost(void) {
+    char* cwd = process_get_current()->cwd;
+    fs_lock();
+    int lost = strcmp(vfs_getcwd(), cwd) != 0;
+    if (lost) strcpy(cwd, "/");
+    fs_unlock();
+    return lost;
 }
+
+const char* fs_getcwd(void) { return process_get_current()->cwd; }
 
 int fs_create(const char* name, const char* data, uint32_t size) {
     fs_lock();
@@ -135,6 +138,7 @@ int fs_rmdir(const char* name) {
 int fs_chdir(const char* name) {
     fs_lock();
     int r = vfs_chdir(name);
+    if (r == 0) strcpy(process_get_current()->cwd, vfs_getcwd());
     fs_unlock();
     return r;
 }

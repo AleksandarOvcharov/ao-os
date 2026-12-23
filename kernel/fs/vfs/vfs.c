@@ -140,9 +140,9 @@ static int walk(const vfs_ops_t* ops, const char* path, size_t len) {
     return 0;
 }
 
-static void go_back(const vfs_ops_t* ops, const char* dir) {
+static int go_back(const vfs_ops_t* ops, const char* dir) {
     ops->chdir("/");
-    walk(ops, dir, strlen(dir));
+    return walk(ops, dir, strlen(dir));
 }
 
 /* Remembers the current directory and, for an absolute path, goes to the root.
@@ -275,6 +275,10 @@ int vfs_chdir(const char* path) {
     int r = walk(p.ops, sub, strlen(sub));
     if (r != 0) go_back(p.ops, p.back);
     return r;
+}
+
+int vfs_go(const char* dir) {
+    return mount_count > 0 && mounts[0].ops && mounts[0].ops->chdir ? go_back(mounts[0].ops, dir) : -1;
 }
 
 const char* vfs_getcwd(void) {

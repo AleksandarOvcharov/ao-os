@@ -28,8 +28,9 @@ const char* fs_get_type(void);
 int fs_mkdir(const char* name);
 int fs_rmdir(const char* name);
 int fs_chdir(const char* name);
-const char* fs_getcwd(void);
-void fs_cwd_into(char* out, uint32_t size);     /* a copy that stays yours */
+const char* fs_getcwd(void);                    /* the calling process's */
+int fs_go(const char* dir);                     /* inside fs_lock(): work in dir until fs_unlock(). 0, or -1 */
+int fs_cwd_lost(void);                          /* 1 if the current directory was removed; it is / then */
 void fs_get_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb);
 int fs_mount(const char* type, const char* path);
 int fs_umount(const char* path);

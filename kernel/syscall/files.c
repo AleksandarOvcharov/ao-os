@@ -36,42 +36,11 @@ void syscall_close_process_fds(uint64_t pid) {
     }
 }
 
-/* The filesystem has one current directory, the shell's. A program's calls run
- * in the program's own: take the filesystem, go there, and go back in leave(). */
-static char shell_dir[FS_MAX_FILENAME];
-
-/* Moves the filesystem to dir, one name at a time. 0, or -1 if a step fails
- * (the directory was removed or renamed since). */
-static int go_to(const char* dir) {
-    char now[FS_MAX_FILENAME];
-    fs_cwd_into(now, sizeof(now));
-    if (strcmp(now, dir) == 0) return 0;
-    fs_chdir("/");
-    char part[FS_MAX_FILENAME];
-    while (*dir) {
-        while (*dir == '/') dir++;
-        size_t n = 0;
-        while (dir[n] && dir[n] != '/') n++;
-        if (n == 0) break;
-        memcpy(part, dir, n);
-        part[n] = '\0';
-        if (fs_chdir(part) != 0) return -1;
-        dir += n;
-    }
-    return 0;
-}
-
-static void leave(void) {
-    if (go_to(shell_dir) != 0) fs_chdir("/");      /* never leave the shell in a stray place */
-    fs_unlock();
-}
-
 /* Takes the filesystem and goes to dir. On -1 nothing is held and no call was made. */
 static int enter(const char* dir) {
     fs_lock();
-    fs_cwd_into(shell_dir, sizeof(shell_dir));
-    if (go_to(dir) != 0) {
-        leave();
+    if (fs_go(dir) != 0) {
+        fs_unlock();
         return -1;
     }
     return 0;
@@ -89,7 +58,7 @@ static long file_size(int fd) {
     uint32_t size = 0xFFFFFFFF;
     if (enter(fd_table[fd].dir) != 0) return -1;
     int r = fs_read(fd_table[fd].name, 0, &size, 0);
-    leave();
+    fs_unlock();
     return r == 0 || size != 0xFFFFFFFF ? (long)size : -1;
 }
 
@@ -123,7 +92,7 @@ int sys_open(uint64_t name_addr, uint32_t flags) {
     if (flags == AO_O_WRITE) ok = fs_create(name, "", 0) == 0;
     else if (fs_read_at(name, 0, 0, 0) == 0) ok = 1;            /* exists */
     else ok = flags == AO_O_APPEND && fs_create(name, "", 0) == 0;
-    leave();
+    fs_unlock();
     if (!ok) { fd_table[fd].used = 0; return -1; }
     return fd;
 }
@@ -133,7 +102,7 @@ int sys_read(int fd, uint64_t addr, uint32_t len) {
     if (len > 0 && !user_out_ok(addr, len)) return -1;
     if (enter(fd_table[fd].dir) != 0) return -1;
     int n = fs_read_at(fd_table[fd].name, fd_table[fd].pos, (char*)(uintptr_t)addr, len);
-    leave();
+    fs_unlock();
     if (n > 0) fd_table[fd].pos += (uint32_t)n;
     return n;
 }
@@ -148,7 +117,7 @@ int sys_fwrite(int fd, uint64_t addr, uint32_t len) {
         if (fd_table[fd].flags == AO_O_APPEND) fd_table[fd].pos = (uint32_t)size;
         if (enter(fd_table[fd].dir) == 0) {
             r = fs_write_at(fd_table[fd].name, fd_table[fd].pos, (const char*)(uintptr_t)addr, len);
-            leave();
+            fs_unlock();
         }
     }
     fs_unlock();
@@ -163,7 +132,7 @@ int sys_write_file(uint64_t name_addr, uint64_t addr, uint32_t len) {
     if (!p || user_str_len(name_addr) < 0 || !user_buf_ok(addr, len)) return -1;
     if (enter(p->cwd) != 0) return -1;
     int r = fs_create((const char*)(uintptr_t)name_addr, (const char*)(uintptr_t)addr, len);
-    leave();
+    fs_unlock();
     return r == 0 ? 0 : -1;
 }
 
@@ -204,7 +173,7 @@ int sys_readdir(uint32_t index, uint64_t out_addr, uint32_t count) {
             out[r].is_dir = e->is_directory;
         }
     }
-    leave();
+    fs_unlock();
     return r;
 }
 
@@ -213,7 +182,7 @@ int sys_mkdir(uint64_t name_addr) {
     if (!p || user_str_len(name_addr) < 0) return -1;
     if (enter(p->cwd) != 0) return -1;
     int r = fs_mkdir((const char*)(uintptr_t)name_addr);
-    leave();
+    fs_unlock();
     return r;
 }
 
@@ -222,7 +191,7 @@ int sys_unlink(uint64_t name_addr) {
     if (!p || user_str_len(name_addr) < 0) return -1;
     if (enter(p->cwd) != 0) return -1;
     int r = fs_delete((const char*)(uintptr_t)name_addr);
-    leave();
+    fs_unlock();
     return r;
 }
 
@@ -231,7 +200,7 @@ int sys_rmdir(uint64_t name_addr) {
     if (!p || user_str_len(name_addr) < 0) return -1;
     if (enter(p->cwd) != 0) return -1;
     int r = fs_rmdir((const char*)(uintptr_t)name_addr);
-    leave();
+    fs_unlock();
     return r;
 }
 
@@ -241,10 +210,7 @@ int sys_chdir(uint64_t name_addr) {
     if (!p || user_str_len(name_addr) < 0) return -1;
     if (enter(p->cwd) != 0) return -1;
     int r = fs_chdir((const char*)(uintptr_t)name_addr);
-    if (r == 0) {
-        fs_cwd_into(p->cwd, sizeof(p->cwd));
-    }
-    leave();
+    fs_unlock();
     return r;
 }
 

@@ -31,6 +31,7 @@ void process_init(void) {
     p->state = PROC_RUNNING;
     strcpy(p->name, "kernel");
     p->is_user = 0;
+    strcpy(p->cwd, "/");
     p->kernel_stack = (uint8_t*)stack_bottom;
     *(uint64_t*)(uintptr_t)p->kernel_stack = STACK_GUARD;
     p->kernel_stack_top = (uint64_t)(uintptr_t)stack_top;

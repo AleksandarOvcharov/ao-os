@@ -36,6 +36,7 @@ int vfs_mkdir(const char* path);
 int vfs_rmdir(const char* path);
 int vfs_chdir(const char* path);
 const char* vfs_getcwd(void);
+int vfs_go(const char* dir);        /* to the directory with this absolute path; -1: stopped on the way */
 void vfs_get_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb);
 
 #endif
