@@ -38,7 +38,7 @@ All three also work without the desktop, on the whole screen. Ctrl+Q closes them
 
 | Program | What it does | Keys |
 |---------|--------------|------|
-| `browser.aob [address]` | shows web pages as text with links; without `http://` in front the address is HTTPS | Tab or Right: the next link, Left: the one before, Enter: open it, Backspace: back, Ctrl+L: the address, Ctrl+R: load again, Esc: stop |
+| `browser.aob [address]` | shows web pages as text with links and forms; without `http://` in front the address is HTTPS | Tab or Right: the next link or field, Left: the one before, Enter: open it or send the form, Space: tick, or the next in a list, Backspace: back, Ctrl+L: the address, Ctrl+R: load again, Esc: stop |
 | `files.aob` | opens folders, programs with a window, and other files in notepad; makes folders, deletes files | Enter: open, Backspace: up, N: new folder, D: delete, R: refresh |
 | `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S; Shift with the arrows, Home and End, or the mouse: select, Ctrl+A: all, Ctrl+C, Ctrl+X, Ctrl+V |
 | `settings.aob` | wallpaper color, start at boot; saved at once | Space: start at boot |
