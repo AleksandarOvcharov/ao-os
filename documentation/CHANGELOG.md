@@ -2,6 +2,13 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Several processors
+
+- AO OS uses up to 16 processors. Programs run on them at the same time; the kernel runs on one at a time. In QEMU, four programs that compute are done about three times sooner with four processors.
+- Programs that wait for a pipe, a child or the filesystem sleep until it is ready, instead of looking at every tick.
+- `sysinfo` and `neofetch` say how many processors there are; `/proc/cpus` shows how busy each one is.
+- Tests: `make test-qemu-smp`; the other QEMU tests run with two processors (`AO_SMP=4` for another number).
+
 ## Unreleased - Browser
 
 - `browser.aob [address]`, also as an icon on the desktop: web pages as text with links, over HTTPS and HTTP. Redirects, UTF-8 and Windows-1251, links to a place in a page, and the way back.

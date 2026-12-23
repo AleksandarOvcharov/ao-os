@@ -7,7 +7,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **Custom 2-Stage Bootloader**: No GRUB dependency, boots directly into 64-bit long mode with E820 memory detection
 - **64-bit Long Mode**: Full x86-64 kernel with proper GDT, TSS, and 4-level paging
 - **Memory Management**: E820 memory map, bitmap PMM (up to 4 GB), VMM with 4-level page tables
-- **Process Management**: Process creation, background user jobs, round-robin scheduler, preemptive context switching
+- **Process Management**: Process creation, background user jobs, round-robin scheduler for up to 16 processors, preemptive context switching
 - **User Mode (Ring 3)**: User programs run in ring 3 with kernel/user separation via GDT and page tables
 - **CPU Exception Handling**: All 22 CPU exceptions (ISR 0-21); a faulting user program is killed, a kernel fault shows a blue-screen register dump
 - **Enhanced CPUID**: Brand string, feature flags (SSE, AVX, NX...), family/model/stepping
@@ -63,6 +63,7 @@ make test-browser         # The browser's addresses and pages
 make test-qemu # File, memory and process calls, UTF-8 files and a slow disk, in QEMU
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make test-qemu-usb # USB keyboard, mouse, sticks and hubs in QEMU, and starting from a stick
+make test-qemu-smp # 1, 2, 4 and 8 processors in QEMU
 make clean    # Clean build files
 ```
 
@@ -113,6 +114,7 @@ ao-os/
 │   ├── arch/x86_64/     # CPUID, GDT/TSS, IDT, exception handler
 │   ├── memory/          # Physical and virtual memory, kernel heap
 │   ├── process/         # Process table, creation, lifecycle, scheduler
+│   ├── smp/             # Several processors: starting them, the kernel's lock
 │   ├── syscall/         # System call dispatch and handlers
 │   ├── ipc/             # Pipes
 │   ├── fs/              # VFS, FAT12/16/32 (fat/), RAM fs, /proc and /dev, system files (system.c)
@@ -263,7 +265,7 @@ version's. The folders and the programs that come with AO OS cannot be deleted, 
 - `cd [dirname]` / `pwd` - Navigate and display the current directory
 - `mount <type> <path>` / `umount <path>` / `mounts` - Manage and list VFS mounts
 - `lsusb` - List USB devices; sticks are at `/usb`, `/usb2` and `/usb3`
-- `cat /proc/processes`, `cat /dev/null`, `cat /dev/random` - Use pseudo-filesystems and devices
+- `cat /proc/processes`, `cat /proc/cpus`, `cat /dev/null`, `cat /dev/random` - Use pseudo-filesystems and devices
 - `aode` - Start the desktop; `aode exit` leaves it, `aode boot on` or `off` sets whether it starts at boot
 - `keyb [en|bg]` - English or Bulgarian letters; Alt+Shift changes them too
 - `install` - Reinstall AO OS, on the disk or stick it started from, using FAT12, FAT16, or FAT32
@@ -313,7 +315,8 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 
 - **Kernel process (PID 0)** runs the shell in ring 0
 - **User processes (PID 1+)** execute AOB programs in ring 3 (user mode)
-- **Round-robin scheduler** with 50ms time quantum, driven by PIT timer at 100Hz
+- **Round-robin scheduler** with 50ms time quantum, at 100Hz
+- **Several processors** (up to 16): programs run on all of them at the same time; the kernel runs on one at a time (`kernel/smp/lock.c`)
 - **Background jobs**: `.aob` programs can run detached with `&`, allowing multiple isolated user processes to share CPU time
 - **waitpid/sleep**: user programs can wait for child process exit and sleep on scheduler wakeup ticks
 - **Context switching** saves/restores all 15 GPRs + CPU interrupt frame (RIP, CS, RFLAGS, RSP, SS)
@@ -322,6 +325,8 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 
 ## Limitations
 
+- One processor at a time runs in the kernel: several programs that compute get faster with more processors, several that
+  mostly read files or use the network do not. All devices interrupt the first processor
 - Programs start children (`ao_spawn`) and wait for them; there are no
   process groups, and Ctrl+C does not reach a shell pipeline. A child of a piped
   program writes to the terminal, not into the pipe

@@ -8,19 +8,22 @@
   - Stage 1 (MBR): Loads stage 2 from disk
   - Stage 2: Interactive boot menu, A20 line, 64-bit mode transition, kernel loading
 - **Kernel**: 64-bit long mode kernel written in C and Assembly
-- **Global Descriptor Table (GDT)**: 6-entry GDT in assembly
-  - Null, kernel code (0x08), kernel data (0x10), TSS (0x18, 16-byte), user data (0x28), user code (0x30)
+- **Global Descriptor Table (GDT)**: in assembly
+  - Null, kernel code (0x08), kernel data (0x10), user data (0x28), user code (0x30), and from 0x38 a TSS of 16 bytes for each processor
   - 64-bit long mode descriptors with proper flags
   - Runtime GDT reload with far return for CS and data segment refresh
 - **Task State Segment (TSS)**:
-  - TSS descriptor (0x18) in GDT, filled at runtime with actual TSS address
+  - One for each processor, filled in at runtime; its selector also says which processor this is
   - RSP0 updated on every context switch for ring 3 → ring 0 stack switching
   - IST1 with dedicated 4KB stack for Double Fault (prevents triple-fault)
 - **Preemptive Multitasking**:
   - Round-robin scheduler with 50ms time quantum
-  - Timer-driven (PIT at 100Hz) preemptive context switching
+  - Up to 16 processors, found through the ACPI table MADT. They share the queue of ready processes; one without work halts and is woken when something becomes ready
+  - One processor at a time in the kernel (`kernel/smp/lock.c`), in the order they came; a long system call lets the others in wherever it may be interrupted
+  - `process_wait_on`/`process_wake_all`: pipes, `waitpid` and the filesystem's lock sleep until something has happened
+  - Timer-driven (100Hz: the PIT, and each further processor's own timer) preemptive context switching
   - Full register save/restore (15 GPRs + iretq frame) in assembly
-  - Up to 16 concurrent processes with per-process 8KB kernel stacks
+  - Up to 16 concurrent processes with per-process 16KB kernel stacks
   - Process states: UNUSED, READY, RUNNING, BLOCKED, SLEEPING, TERMINATED
   - Detached background `.aob` jobs using shell `&`
   - `waitpid` exit-status collection and scheduler-backed sleep/wakeup ticks
@@ -157,7 +160,7 @@
 - **VFS Mount Table**:
   - Longest-prefix path dispatch for mounted filesystem backends
   - Root mount at `/`
-  - `/proc` process pseudo-filesystem with `/proc/processes`
+  - `/proc` process pseudo-filesystem with `/proc/processes` and `/proc/cpus` (each processor's clock ticks, how many it was busy, and what it runs)
   - `/dev` device pseudo-filesystem with `/dev/null`, `/dev/zero` and `/dev/random`
   - Shell `mount`, `umount`, and `mounts` commands
   - The current directory can be in any mounted filesystem that has folders
