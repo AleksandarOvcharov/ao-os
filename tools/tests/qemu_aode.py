@@ -3,13 +3,14 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|typing|install]
 """
 import os, re, shutil, subprocess, sys, time
 import qemu_files
 from qemu_files import Qemu, ROOT, SYMS
 
-qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc'})
+qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '\t': 'tab', '+': 'shift-equal', '|': 'shift-backslash'})
+qemu_files.KEYS.update({chr(c): 'shift-' + chr(c + 32) for c in range(65, 91)})
 OUT = os.path.join(ROOT, "build", "qemu-aode")
 PORT = 5711                                    # and the next ones, one for each part
 
@@ -317,6 +318,41 @@ def clipboard(q):
     q.click(*icon(1), 2); time.sleep(1); q.key("ctrl-o"); q.key("ctrl-v"); q.key("ret"); time.sleep(0.5); q.shot("field")
     q.check("a text field takes it too", q.title(1) == "b.txt - Notepad")
 
+def typing(q):
+    q.wait_boot()
+    q.type("mkdir docs\n"); q.type("write docs/inner.txt deep\n"); q.type("write other.txt one\n"); q.type("write otter.txt two\n")
+    def left(n):
+        for _ in range(n): q.key("left")
+    def line(): return q.screen().rstrip().split("\n")[-1]
+    q.type("clear\n"); q.type("ech bc"); left(3); q.type("o"); q.key("right"); q.type("a"); q.key("right"); q.key("backspace"); q.type("B\n")
+    q.check("Left and Right move in the line", q.wait_for("\naBc", 5))
+    q.type("echo two\n"); q.type("clear\n")
+    for _ in range(3): q.key("up")
+    q.check("Up goes back", line().endswith("> echo aBc"))
+    q.key("down"); q.check("and Down forward", line().endswith("> echo two"))
+    q.key("down"); q.key("down"); q.check("to an empty line", line().endswith(">"))
+
+    q.type("cat oth\t"); q.check("Tab completes a file", line().endswith("> cat other.txt")); q.type("\n")
+    q.check("which opens", q.wait_for("\none", 5))
+    q.type("cat DO\t"); q.type("i\t"); q.check("and in a folder, in any case", line().endswith("> cat docs/inner.txt")); q.type("\n")
+    q.check("which opens too", q.wait_for("\ndeep", 5))
+    q.type("pwd\n"); q.check("the folder is the same after it", q.wait_for("\n/\n", 5))
+    q.type("clear\n"); q.type("cat o\t"); q.check("Tab stops where names differ", line().endswith("> cat ot"))
+    q.type("\t"); time.sleep(0.5); seen = q.screen()
+    q.check("and then shows them", "other.txt" in seen and "otter.txt" in seen and line().endswith("> cat ot"))
+    q.type("t\t\n"); q.check("one more letter is enough", q.wait_for("\ntwo", 5))
+    q.type("nslo\t"); q.check("it completes a command", line().endswith("> nslookup"))
+    for _ in range(9): q.key("backspace")
+    q.type("echo hi | note\t"); q.check("and a program after a pipe", line().endswith("| notepad.aob"))
+    for _ in range(25): q.key("backspace")
+    q.type("cd do\t\n"); q.check("a folder's name can be used with its /", q.wait_for("AO-OS:/docs", 5) or q.wait_for("AO-OS:/DOCS", 1))
+    q.type("cd /\n"); q.type("aode\n"); time.sleep(2)
+
+    q.type("clear\n"); q.type("echo " + "0123456789" * 8); left(75); q.type("-"); q.key("backspace"); q.type("+"); q.shot("wrapped")
+    q.type("\n"); time.sleep(0.5)
+    text = q.screen().replace("\n", "")
+    q.check("a line longer than the window can be edited", text.count("01234+56789" + "0123456789" * 7) == 2 and "clear" not in text)
+
 def install(q):
     q.wait_boot()
     q.type("install\n"); time.sleep(1.5); q.shot("ask0")
@@ -340,7 +376,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, install]
+PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, typing, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)

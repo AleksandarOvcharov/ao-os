@@ -74,6 +74,10 @@ static const command_t commands[] = {
     { "kill",        cmd_kill, 0, 0 },
 };
 
+const char* shell_builtin(int i) {
+    return i < (int)(sizeof(commands) / sizeof(commands[0])) ? commands[i].name : 0;
+}
+
 int shell_is_builtin(const char* name) {
     for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++)
         if (strcmp(commands[i].name, name) == 0) return 1;

@@ -102,6 +102,8 @@ void shell_run(void) {
             line_move(-1);
         } else if (c == KEY_RIGHT) {
             line_move(1);
+        } else if (c == '\t') {
+            shell_complete();
         } else if (c == '\n') {
             line_end();
             terminal_putchar('\n');
