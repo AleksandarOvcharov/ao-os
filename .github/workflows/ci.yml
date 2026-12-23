@@ -3,7 +3,13 @@ name: CI
 on:
   push:
     branches: [main, 'aode-*']
+    paths-ignore: ['documentation/**', '**.md']
   pull_request:
+
+# A newer push makes the run of an older one pointless
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # Unit tests of the parts that also compile for the host: FAT, ramfs, the
@@ -35,42 +41,38 @@ jobs:
       - name: Crypto and TLS
         run: make test-tls
 
-  # Builds the kernel and boots it in QEMU to run a program inside it. The
+  # Builds the kernel and boots it in QEMU to use what is in it. Each group of
+  # tests has a computer of its own: they mostly wait, for keys and for disks. The
   # project uses x86_64-elf-gcc; the host gcc builds the same freestanding code
   # once its default hardening (stack protector, CET, PIE) is switched off.
   kernel:
+    strategy:
+      fail-fast: false          # the others still say what works
+      matrix:
+        include:
+          - { name: A program inside AO OS, test: test-qemu }
+          - { name: The desktop and its programs, test: test-qemu-aode }
+          - { name: USB devices, test: test-qemu-usb }
+          - { name: UEFI and eMMC, test: test-qemu-uefi }
+          - { name: The IOMMU, test: test-qemu-iommu }
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20         # installing the tools alone has taken 6
+    timeout-minutes: 15         # installing the tools alone has taken 6
     env:
       FLAGS: -march=x86-64 -fno-stack-protector -fcf-protection=none -fno-asynchronous-unwind-tables -Werror
+      AO_NM: nm
     steps:
       - uses: actions/checkout@v7
       - name: Install tools
-        run: sudo apt-get update && sudo apt-get install -y build-essential nasm qemu-system-x86 ovmf python3
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential nasm qemu-system-x86 ovmf python3
       - name: Build the boot image
-        run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy iso
+        run: make -j4 CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy iso usb host-tools
       - uses: actions/upload-artifact@v7
+        if: matrix.test == 'test-qemu'
         with:
           name: ao-os-iso
           path: ao-os.iso
-      - name: Run a program inside AO OS
+      - name: ${{ matrix.name }}
         env:
           AO_CC: gcc ${{ env.FLAGS }} -fno-pie -no-pie
-          AO_NM: nm
-        run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy test-qemu
-      - name: Use the desktop and its programs
-        env:
-          AO_NM: nm
-        run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy test-qemu-aode
-      - name: Use USB devices
-        env:
-          AO_NM: nm
-        run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy test-qemu-usb
-      - name: Start with UEFI and install on eMMC
-        env:
-          AO_NM: nm
-        run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy test-qemu-uefi
-      - name: Keep devices away from memory with the IOMMU
-        env:
-          AO_NM: nm
-        run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy test-qemu-iommu
+        run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy ${{ matrix.test }}

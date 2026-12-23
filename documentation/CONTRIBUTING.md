@@ -76,7 +76,7 @@ make run
 | `test-qemu-aode` | the desktop, its programs, the command line, several terminals, Cyrillic and the installer, by mouse and keyboard |
 | `test-qemu-usb` | USB keyboard, mouse, sticks and hubs, pulling them out, and starting from a stick |
 
-GitHub runs all of them for every push to `main` and `aode-*`, the first seven with the compiler's memory checkers.
+GitHub runs all of them for every push to `main` and `aode-*` that changes more than documents, each QEMU group on a computer of its own, the first seven with the compiler's memory checkers.
 
 `make test-fat` needs only a host C compiler (it builds `tools/mkfs-ao.c` and `tools/fsck-ao.c`). It exercises FAT12, FAT16,
 and FAT32 images, multi-cluster I/O, cluster reuse, expanding directories, and
