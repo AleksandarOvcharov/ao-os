@@ -48,6 +48,12 @@ int main(void) {
     CHECK(vfs_chdir("../../c") == 0 && cwd_is("/c"));
     CHECK(vfs_delete("/a/b/f") == 0 && vfs_rmdir("/a/b") == 0 && cwd_is("/c"));
 
+    char text[8] = "1234567";
+    strncpy(text, "a", 4);
+    CHECK(memcmp(text, "a\0\0\0" "567", 8) == 0);        /* fills up to the limit, not past it */
+    strncpy(text, "bcdefg", 4);
+    CHECK(memcmp(text, "bcde567", 8) == 0);
+
     /* page ranges: in one piece, and a freed gap too small is skipped */
     uint64_t x = pmm_alloc_pages(3), y = pmm_alloc_pages(2);
     CHECK(x && y == x + 3 * PAGE_SIZE);
