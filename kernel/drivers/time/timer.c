@@ -50,3 +50,13 @@ void timer_wait(uint32_t ticks) {
         asm volatile("hlt");
     }
 }
+
+stopwatch_t stopwatch_start(void) { return (stopwatch_t){ arch_pit_count(), 0 }; }
+
+/* The timer's counter runs down to 0 twice in a tick. */
+int stopwatch_ms(stopwatch_t* t) {
+    uint32_t now = arch_pit_count();
+    if (now > t->last) t->passes++;
+    t->last = now;
+    return t->passes * (1000 / TIMER_HZ / 2);
+}

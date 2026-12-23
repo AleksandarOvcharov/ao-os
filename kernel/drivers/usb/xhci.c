@@ -124,16 +124,12 @@ int xhci_unplugged(xhci_t* hc, int port) {
     return (*xhci_port(hc, port) & (PORT_CONNECTED | PORT_C_CONNECT)) != PORT_CONNECTED;
 }
 
-/* The time comes from the timer's counter, as interrupts may be off: it runs down to 0 twice in a tick. */
 int xhci_wait(xhci_t* hc, volatile int* flag, int ms, int port) {
-    uint32_t last = arch_pit_count();
-    for (int passes = 0; passes <= ms / (1000 / TIMER_HZ / 2) && !hc->dead; ) {
+    stopwatch_t t = stopwatch_start();
+    while (stopwatch_ms(&t) <= ms && !hc->dead) {
         xhci_poll(hc);
         if (*flag) return 0;
         if (port && xhci_unplugged(hc, port)) return -1;
-        uint32_t now = arch_pit_count();
-        if (now > last) passes++;
-        last = now;
     }
     return -1;
 }

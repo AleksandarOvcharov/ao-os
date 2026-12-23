@@ -2,6 +2,7 @@
 #include "io.h"
 #include "string.h"
 #include "klog.h"
+#include "timer.h"
 
 #define PCI_CONFIG_ADDRESS 0xCF8
 #define PCI_CONFIG_DATA    0xCFC
@@ -29,6 +30,23 @@ void pci_enable_bus_master(const pci_device_t* dev) {
     uint32_t cmd = pci_config_read32(dev->bus, dev->slot, dev->function, 0x04);
     /* Upper half is the write-one-to-clear status register: write zeros. */
     pci_config_write32(dev, 0x04, (cmd & 0xFFFFu) | 0x7u);
+}
+
+void pci_power_on(const pci_device_t* dev) {
+    if (!(pci_config_read32(dev->bus, dev->slot, dev->function, 0x04) & 1u << 20)) return;         /* no list of capabilities */
+    uint8_t at = (uint8_t)pci_config_read32(dev->bus, dev->slot, dev->function, 0x34) & 0xFC;
+    for (int i = 0; at && i < 48; i++) {
+        uint32_t cap = pci_config_read32(dev->bus, dev->slot, dev->function, at);
+        if ((cap & 0xFF) == 1) {
+            uint32_t state = pci_config_read32(dev->bus, dev->slot, dev->function, (uint8_t)(at + 4));
+            if (!(state & 3)) return;
+            pci_config_write32(dev, (uint8_t)(at + 4), state & ~(3u | 1u << 15));
+            timer_wait(2);
+            for (int b = 0; b < 6; b++) pci_config_write32(dev, (uint8_t)(0x10 + b * 4), dev->bar[b]);     /* some forget them */
+            return;
+        }
+        at = (cap >> 8) & 0xFC;
+    }
 }
 
 static void pci_read_device(uint8_t bus, uint8_t slot, uint8_t function) {

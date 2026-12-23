@@ -28,22 +28,27 @@ static int calculate_layout(const fat_format_t* f) {
     uint32_t root = ((uint32_t)f->root_entries * 32 + 511) / 512;
     if (volume <= BOOT_RESERVED_SECTORS + root + 100) return refuse(f, "small");
 
+    /* FAT32 on a big disk: larger clusters, or its tables alone take gigabytes. */
+    uint32_t per = f->sectors_per_cluster;
+    while (!f->root_entries && per < 64 && volume / per > 1u << 20) per *= 2;
+
     uint32_t fat = 1;
     for (int i = 0; i < 16; i++) {
         /* As the FAT grows the volume may stop having room for data: bail out
          * instead of letting the subtraction underflow. */
         if (BOOT_RESERVED_SECTORS + root + 2 * fat >= volume) return refuse(f, "small");
-        uint32_t clusters = (volume - BOOT_RESERVED_SECTORS - root - 2 * fat) / f->sectors_per_cluster;
+        uint32_t clusters = (volume - BOOT_RESERVED_SECTORS - root - 2 * fat) / per;
         uint32_t next = (f->fat_bytes(clusters) + 511) / 512;
         if (next == fat) break;
         fat = next;
     }
     uint32_t first_data = BOOT_RESERVED_SECTORS + 2 * fat + root;
     if (first_data >= volume) return refuse(f, "small");
-    uint32_t clusters = (volume - first_data) / f->sectors_per_cluster;
+    uint32_t clusters = (volume - first_data) / per;
     if (clusters < f->min_clusters) return refuse(f, "small");
     if (clusters > f->max_clusters) return refuse(f, "large");
 
+    layout.cluster_sectors = per;
     layout.volume_sectors = volume;
     layout.fat_sectors = fat;
     layout.root_sectors = root;
@@ -59,7 +64,7 @@ static int write_boot_sector(const fat_format_t* f) {
     if (disk_read_sector(0, b) != 0) return INSTALLER_READ_ERROR;
     b[0] = 0xEB; b[1] = 0x58; b[2] = 0x90;
     memcpy(&b[3], "AOOS2.0 ", 8);
-    put16(&b[11], 512); b[13] = f->sectors_per_cluster;
+    put16(&b[11], 512); b[13] = (uint8_t)layout.cluster_sectors;
     put16(&b[14], BOOT_RESERVED_SECTORS); b[16] = 2;
     put16(&b[17], f->root_entries);
     put16(&b[19], total < 65536 ? (uint16_t)total : 0);
@@ -100,7 +105,7 @@ int format_volume(const fat_format_t* f) {
     for (uint32_t s = 0; s < layout.root_sectors; s++)
         if (write_zero(root_area() + s) != INSTALLER_OK) return INSTALLER_WRITE_ERROR;
     if (f->root_cluster)
-        for (uint32_t s = 0; s < f->sectors_per_cluster; s++)
+        for (uint32_t s = 0; s < layout.cluster_sectors; s++)
             if (write_zero(layout.first_data_sector + s) != INSTALLER_OK) return INSTALLER_WRITE_ERROR;
     memset(sector_buffer, 0, sizeof(sector_buffer));            /* the volume's name, first in the root */
     memcpy(sector_buffer, "AO OS      \x08", 12);

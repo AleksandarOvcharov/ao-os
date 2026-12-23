@@ -11,17 +11,12 @@ static uint8_t ata_drive_select = 0xE0; /* 0xE0=master, 0xF0=slave */
 #define ATA_TIMEOUT_MS 10000    /* a disk may have to start turning, or empty its own cache */
 #define ATA_POLLS 1000000
 
-/* Until the drive is done. The ticks stand still, as interrupts are off, so time comes from the
- * timer's counter: it runs down to 0 twice in a tick. */
+/* Until the drive is done. */
 static int ata_wait_bsy(void) {
     for (int i = 0; i < 4; i++) inb(ATA_REG_STATUS);    /* 400 ns: BSY may not be up yet */
-    uint32_t last = arch_pit_count();
-    for (int passes = 0; passes < ATA_TIMEOUT_MS / (1000 / TIMER_HZ / 2); ) {
+    stopwatch_t t = stopwatch_start();
+    while (stopwatch_ms(&t) < ATA_TIMEOUT_MS)
         if (!(inb(ATA_REG_STATUS) & ATA_STATUS_BSY)) return 0;
-        uint32_t now = arch_pit_count();
-        if (now > last) passes++;
-        last = now;
-    }
     return -1;
 }
 

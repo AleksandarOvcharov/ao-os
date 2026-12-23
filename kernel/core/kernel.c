@@ -21,6 +21,7 @@
 #include "crypto.h"
 #include "aode.h"
 #include "usb.h"
+#include "mmc.h"
 
 /* Boot flag written by stage2 bootloader at physical 0x7000:
  *   0x00 = normal boot
@@ -81,6 +82,8 @@ void kernel_main(void) {
     klog_info("Scanning PCI bus...");
     pci_init();
     timer_wait(10);
+
+    mmc_init();
 
     klog_info("Looking for USB devices...");
     usb_init();

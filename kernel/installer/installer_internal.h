@@ -15,13 +15,13 @@
 #define SECTOR_SIZE 512
 
 typedef struct {
-    uint32_t volume_sectors, fat_sectors, root_sectors, first_data_sector;
+    uint32_t cluster_sectors, volume_sectors, fat_sectors, root_sectors, first_data_sector;
 } layout_t;
 
 typedef struct {
     const char* name;
     uint16_t root_entries;            /* 0: the root is a cluster chain */
-    uint8_t sectors_per_cluster;
+    uint8_t sectors_per_cluster;      /* the least */
     uint32_t min_clusters, max_clusters;
     uint32_t root_cluster;            /* 0 for a fixed root area */
     uint32_t (*fat_bytes)(uint32_t clusters);
