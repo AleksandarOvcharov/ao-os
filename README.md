@@ -19,7 +19,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **USB**: keyboards, mice, hubs, and sticks and disks that show up at `/usb` when plugged in (`lsusb`); needs a USB 3 (xHCI) controller
 - **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names, Cyrillic included
 - **AODE, an optional desktop**: windows, icons, a taskbar, a start menu and a clipboard, with a file manager, a text editor and settings (`aode` starts it)
-- **A web browser**: pages as text with links and forms, over HTTPS (`browser`, or its icon on the desktop); no pictures or scripts
+- **A web browser**: pages as text with links, forms and cookies, over HTTPS (`browser`, or its icon on the desktop); no pictures or scripts
 - **Several terminals** on the desktop, each with its own shell, history, folder and running program
 - **Cyrillic**: Bulgarian letters on the screen, in files and in file names, and a Bulgarian phonetic keyboard (Alt+Shift)
 - **AOB executables**: the only program format, written in C against `include/ao.h` (files, heap, network, graphics and mouse system calls)
@@ -129,7 +129,7 @@ ao-os/
 ├── apps/                # Programs that every installation gets
 │   ├── terminal/        #   find, fm, grep, head, more, sort, tail, wc
 │   └── window/          #   files, notepad, paint, settings, snake, and
-│       └── browser/     #   the browser: page/ (HTML to text), net/ (addresses, HTTP)
+│       └── browser/     #   the browser: page/ (HTML to text), net/ (addresses, cookies, HTTP)
 ├── examples/            # Network programs
 ├── include/             # Headers; programs use ao.h, and aoui.h for windows
 ├── documentation/
@@ -329,7 +329,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
   saved as UTF-8 again; other programs show their bytes. Other scripts are not supported
 - FAT long names use the letters of that page; a name that fits 8.3 with both small and capital letters is stored in capitals. No permissions
 - `mount` and `umount` do not last over a restart
-- Browser: 1 MB of a page at most; pages that are made by scripts stay empty. Forms work, searching for example, but without cookies one cannot log in; no files can be sent, a text area is one line, and going back empties what was typed.
+- Browser: 1 MB of a page at most; pages that are made by scripts stay empty. Forms and logging in work where a site does not need scripts for it; closing the browser logs out, and two browser windows do not share it. No files can be sent, a text area is one line, and going back empties what was typed.
 - IOMMU: Intel's only, not AMD's; without one, or if it was switched off in the firmware, devices reach all memory. The graphics processor's own IOMMU stays off.
 - UEFI: 64-bit firmware without Secure Boot, a screen with 32-bit color, and no boot menu (`install` in the shell does the same).
   Whether a laptop starts from its eMMC after `install` depends on its firmware: the disk has no partition table.
