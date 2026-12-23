@@ -2,6 +2,13 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Several terminals
+
+- "New terminal" in the desktop's start menu opens another terminal, with its own shell, history, folder and running program. Its close button ends the program there and then the shell; a second click makes a program end that does not want to.
+- A text program started from the menu goes to a terminal that waits for a command, or to a new one. Before, it did not start while the terminal was busy.
+- Every process has its own current directory, the shells too. A command is not run when its folder was removed meanwhile.
+- `edit` can be open several times; its memory is taken only while it runs.
+
 ## Unreleased - Cyrillic, and the GNU GPL
 
 - The license is the GNU General Public License, version 3. It was MIT; that notice is in `LICENSE-MIT.txt` for the code from that time.

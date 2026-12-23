@@ -15,6 +15,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **Interrupt-Driven Keyboard**: PS/2 keyboard via IRQ1 with ring buffer (no polling)
 - **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names, Cyrillic included
 - **AODE, an optional desktop**: windows, icons, a taskbar, a start menu and a clipboard, with a file manager, a text editor and settings (`aode` starts it)
+- **Several terminals** on the desktop, each with its own shell, history, folder and running program
 - **Cyrillic**: Bulgarian letters on the screen, in files and in file names, and a Bulgarian phonetic keyboard (Alt+Shift)
 - **AOB executables**: the only program format, written in C against `include/ao.h` (files, heap, network, graphics and mouse system calls)
 - **Per-Process Page Tables**: User processes run with private CR3 address spaces and isolated user pages

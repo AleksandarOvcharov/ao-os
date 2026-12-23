@@ -72,7 +72,7 @@ make run
 | `test-shell` | the shell's file commands |
 | `test-net`, `test-tls` | network messages, TCP, cryptography and TLS |
 | `test-qemu` | file, memory and process calls of a program, UTF-8 files, a slow disk |
-| `test-qemu-aode` | the desktop, its programs, the command line, Cyrillic and the installer, by mouse and keyboard |
+| `test-qemu-aode` | the desktop, its programs, the command line, several terminals, Cyrillic and the installer, by mouse and keyboard |
 
 GitHub runs all of them for every push to `main` and `aode-*`, the first seven with the compiler's memory checkers.
 

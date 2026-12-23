@@ -6,8 +6,8 @@ and the programs made for it. The plan of the whole desktop is in `AODE.md`.
 ## The desktop
 
 - **Icons**: one click selects, a double click starts the program.
-- **Start**, or Ctrl+Esc: the programs with a window, `fm` (typed into the terminal, which has to be at
-  an empty prompt), the terminal, and "Exit to shell", "Restart" and "Shut down". The arrows, Enter and
+- **Start**, or Ctrl+Esc: the programs with a window, `fm` (typed into a terminal that waits for a
+  command, or a new one), the terminal, "New terminal", and "Exit to shell", "Restart" and "Shut down". The arrows, Enter and
   Esc work in it. The programs that only print something are for the terminal: type their names there.
 - If a program does not start, the bar says why for three seconds.
 - **Window buttons**: a click brings the window to the front, or minimizes it if it is there already.
@@ -41,6 +41,10 @@ All three also work without the desktop, on the whole screen. Ctrl+Q closes them
 | `files.aob` | opens folders, programs with a window, and other files in notepad; makes folders, deletes files | Enter: open, Backspace: up, N: new folder, D: delete, R: refresh |
 | `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S; Shift with the arrows or the mouse: select, Ctrl+A: all, Ctrl+C, Ctrl+X, Ctrl+V |
 | `settings.aob` | wallpaper color, start at boot; saved at once | Space: start at boot |
+
+**Terminals.** "New terminal" opens another one, with its own shell, history and folder; there is room for eight windows in
+all. The first one's close button only puts it away. That of another one ends the program there, and then its shell; while
+`edit` is open there it waits, and a key keeps it open.
 
 Limits: `files` deletes only empty folders and does not start programs that work in the terminal. `notepad` does not wrap long lines, has no undo,
 and shows a tab as one space. Without the desktop Shift with the arrows does not select.

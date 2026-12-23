@@ -31,7 +31,7 @@ The window system is a kernel subsystem, `kernel/aode/`. Applications are ordina
 | `draw/` | `canvas.c` drawing into memory, `compose.c` changed areas and the picture on the screen |
 | `wm/` | `window.c` windows and their surfaces, `stack.c` order and focus, `queue.c` keys and events that wait, `frame.c` borders and buttons, `input.c` who gets a key or a click |
 | `desktop/` | `desktop.c` and `icons.c` wallpaper and icons, `taskbar.c` bar and clock, `menu.c` start menu |
-| `programs/` | `syscalls.c` a program's calls, `termwin.c` the terminal in a window, `termclip.c` copying from it and pasting |
+| `programs/` | `syscalls.c` a program's calls, `termwin.c` the terminals in windows, `termclip.c` copying from them and pasting |
 
 `aode_internal.h` is shared by all of them, `wm/wm.h` by those that work with windows.
 
@@ -109,7 +109,9 @@ Phases 1 to 5 are the core. After phase 6 it is a usable desktop.
 
 ## Limits of the first version
 
-- One terminal window: the shell and the terminal keep their state in global variables.
+- The first terminal cannot be closed, only put away: its shell is the machine's, process 0.
+- Commands that use the network take turns between terminals, and so do those that read or copy whole files (`cat`, `cp`...).
+  `tcp-connect` has one connection for all of them.
 - Eight windows at once, fewer if memory runs out; opening one then fails with a message.
 - 16 processes in total, the desktop included.
 - Latin and Cyrillic letters in the 8x16 font only.
@@ -126,3 +128,16 @@ Phases 1 to 5 are the core. After phase 6 it is a usable desktop.
   1920x1080 in QEMU. All at once it was 2.7 ms for a filled window, and 15 ms for resizing one.
 - **Drawing from two sides.** The shell, programs and interrupts change surfaces
   while the desktop reads them. The list of changed areas is updated with interrupts off.
+
+## Terminals
+
+A `terminal_t` (`include/terminal.h`) holds everything there is once for each terminal: its text and cursor, the keys that
+wait for it, the program in front, and the shell's line and history. Every process has one (`process_t.term`), its
+parent's, and `terminal_putchar`, `keyboard_getchar` and the like work on the caller's. The first one is the whole screen
+outside the desktop.
+
+The shell of another terminal is a kernel process of its own, and the owner of the window. When it ends, the window goes;
+what still runs in the background there prints in the first terminal from then on. A kernel command that keeps something in
+a static variable says so in the table in `kernel/shell/core/dispatch.c`, and then runs in one terminal at a time.
+
+Every process also has its own current directory. The filesystem is in it while the process holds `fs_lock()`.

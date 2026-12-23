@@ -96,7 +96,7 @@
 - Windows that move, resize, minimize and close; a taskbar with a clock; icons; a start menu, also with Ctrl+Esc
 - A clipboard: notepad, text fields and the terminal copy and paste (Ctrl+C, Ctrl+X, Ctrl+V)
 - A button on the bar for English or Bulgarian letters
-- The shell keeps running in a terminal window
+- The shell keeps running in a terminal window; "New terminal" in the start menu opens more, each with a shell of its own
 - `files.aob`, `notepad.aob`, `settings.aob`, `paint.aob` and `snake.aob`; more in `AODE.md` and `AODE_APPS.md`
 
 ### Executable Format
@@ -274,7 +274,7 @@
 - [ ] Better packet timeout tuning and interrupt diagnostics
 
 ### Medium Term
-- [ ] Multiple virtual terminals
+- [ ] Several terminals without the desktop
 - [ ] DMA for disk I/O
 - [ ] Persistent multi-disk mount configuration
 - [ ] More complete UDP sockets and multi-listener dispatch
