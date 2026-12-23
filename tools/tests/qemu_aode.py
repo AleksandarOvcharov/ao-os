@@ -129,7 +129,11 @@ def desktop(q):
     q.check("the start menu opens", max(q.at(200, BAR - 8)) < 70)
     q.click(60, BAR - 10 - 5 * 26 + 13); time.sleep(1); q.shot("snake")       # the last five: snake, sort, tail, wc, Exit
     q.check("and starts snake", q.windows() == 2 and q.at(window(3)[0] + 300, window(3)[1] + 31) == (0x55,) * 3)
-
+    q.key("up"); time.sleep(5); q.shot("snake_over")                # it runs into the wall above
+    x, y = window(3)
+    red = lambda: any(q.at(x + 104 + i, y + 16) == (0xFF, 0x55, 0x55) for i in range(200))
+    over = red(); q.key("ret"); time.sleep(0.5); q.shot("snake_again")
+    q.check("the arrows steer it, and Enter plays again", over and not red() and q.windows() == 2)
 
 def settings(q):
     q.wait_boot()

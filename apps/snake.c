@@ -1,4 +1,4 @@
-/* snake.aob: W A S D steer, Q quits. Needs a graphics mode. */
+/* snake.aob: The arrows or W A S D steer, Q quits. Needs a graphics mode. */
 #include "ao.h"
 
 #define CELL 16
@@ -35,15 +35,8 @@ static void place_food(void) {
     cell(foodx, foody, 0xFF5555);
 }
 
-void _start(void) {
-    if (ao_screen(&scr) != 0) {
-        ao_println("snake needs a graphics mode");
-        ao_exit(1);
-    }
-    gw = scr.width / CELL;
-    gh = (scr.height - TOP) / CELL;
-    seed = (unsigned)ao_uptime() * 2654435761u;
-
+/* One game. 1 if the player wants another. */
+static int play(void) {
     ao_fill_rect(0, 0, scr.width, scr.height, 0x000000);
     ao_fill_rect(0, TOP - 2, gw * CELL, 2, 0x555555);
     len = 3; dx = 1; dy = 0; score = 0;
@@ -53,18 +46,21 @@ void _start(void) {
 
     for (;;) {
         int key = ao_getkey();
-        if (key == 'q' || key == 'Q') break;
-        if ((key == 'w' || key == 'W') && dy == 0) { dx = 0; dy = -1; }
-        if ((key == 's' || key == 'S') && dy == 0) { dx = 0; dy = 1; }
-        if ((key == 'a' || key == 'A') && dx == 0) { dx = -1; dy = 0; }
-        if ((key == 'd' || key == 'D') && dx == 0) { dx = 1; dy = 0; }
+        if (key == 'q' || key == 'Q') return 0;
+        if ((key == 'w' || key == 'W' || key == AO_KEY_UP) && dy == 0) { dx = 0; dy = -1; }
+        else if ((key == 's' || key == 'S' || key == AO_KEY_DOWN) && dy == 0) { dx = 0; dy = 1; }
+        else if ((key == 'a' || key == 'A' || key == AO_KEY_LEFT) && dx == 0) { dx = -1; dy = 0; }
+        else if ((key == 'd' || key == 'D' || key == AO_KEY_RIGHT) && dx == 0) { dx = 1; dy = 0; }
 
         int nx = sx[0] + dx, ny = sy[0] + dy;
         int eat = nx == foodx && ny == foody;
         if (nx < 0 || ny < 0 || nx >= gw || ny >= gh || on_snake(nx, ny)) {
-            ao_draw_text(8, 8, "game over - press a key", 0xFF5555, 0x000000);
-            ao_getchar();
-            break;
+            ao_draw_text(8 + 12 * 8, 8, "game over - Enter: again   Q: quit", 0xFF5555, 0x000000);
+            for (;;) {
+                key = ao_getchar();
+                if (key == '\n') return 1;
+                if (key == 'q' || key == 'Q' || key == 27) return 0;
+            }
         }
         if (!eat) cell(sx[len - 1], sy[len - 1], 0x000000);
         else if (len < MAXLEN) len++;
@@ -74,5 +70,17 @@ void _start(void) {
         if (eat) { score++; show_score(); place_food(); }
         ao_sleep_ticks(8);
     }
+}
+
+void _start(void) {
+    if (ao_screen(&scr) != 0) {
+        ao_println("snake needs a graphics mode");
+        ao_exit(1);
+    }
+    gw = scr.width / CELL;
+    gh = (scr.height - TOP) / CELL;
+    seed = (unsigned)ao_uptime() * 2654435761u;
+
+    while (play()) { }
     ao_exit(0);
 }
