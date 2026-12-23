@@ -44,17 +44,9 @@ int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_
 
     aob_header_t h;
     if (fs_read_at(filename, 0, (char*)&h, sizeof h) != (int)sizeof h) return fail("Cannot read AOB file");
-    if (h.magic != AOB_MAGIC) return fail("Not an AOB file");
-    if (h.version != 1 && h.version != 2) return fail("Unsupported AOB version");
+    const char* wrong = aob_check(&h);
+    if (wrong) return fail(wrong);
     if (h.version == 1) h.text_size = 0;
-
-    /* The image must fit, and the entry point must lie in its code. */
-    uint64_t room = USER_CODE_END - USER_CODE_BASE;
-    if (h.code_size == 0 || h.code_size > room || h.bss_size > room - h.code_size)
-        return fail("AOB image too big");
-    if (h.entry_point >= h.code_size || (h.text_size & 4095) ||
-        h.text_size > ((uint64_t)h.code_size + h.bss_size + 4095) / 4096 * 4096)
-        return fail("Invalid AOB header");
 
     char pname[32];
     memcpy(pname, h.name[0] ? h.name : filename, sizeof pname - 1);

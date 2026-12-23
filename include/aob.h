@@ -29,6 +29,11 @@ typedef struct {
     uint32_t reserved[4];
 } __attribute__((packed)) aob_header_t;
 
+#define AOB_MAX_IMAGE 0x600000    /* code and variables, from USER_CODE_BASE to USER_CODE_END */
+
+/* 0, or what is wrong with a header. */
+const char* aob_check(const aob_header_t* h);
+
 /* The file that a program's name stands for: "paint" or "paint.aob", here or else in /bin. A name with a
  * folder is looked for only there. path has room for FS_MAX_FILENAME. 0, or -1 if there is none. */
 int aob_find(const char* name, char* path);

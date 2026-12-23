@@ -10,6 +10,7 @@
 #include "../../kernel/editor/editor_internal.h"
 #include "cp1251.h"
 #include "pci.h"
+#include "aob.h"
 #include "../../kernel/drivers/iommu/dmar.h"
 
 void* malloc(__SIZE_TYPE__);
@@ -24,6 +25,42 @@ char _kernel_start[1], _kernel_end[1];
 
 static int checks, failed;
 #define CHECK(x) do { checks++; if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); failed++; } } while (0)
+
+#define BAD(field, value) do { aob_header_t h = good; h.field = (value); CHECK(aob_check(&h) != 0); } while (0)
+
+/* What the loader may count on */
+static int loadable(const aob_header_t* h) {
+    uint64_t memory = (uint64_t)h->code_size + h->bss_size, text = h->version == 1 ? 0 : h->text_size;
+    return memory <= AOB_MAX_IMAGE && h->entry_point < h->code_size && text <= memory + 4095 && text % 4096 == 0;
+}
+
+static void aob_checks(void) {
+    aob_header_t good = { .magic = AOB_MAGIC, .version = 2, .entry_point = 100, .code_size = 9000, .text_size = 8192, .bss_size = 50, .name = "good" };
+    CHECK(aob_check(&good) == 0);
+    BAD(magic, 0); BAD(version, 0); BAD(version, 99); BAD(name[1], '\n');
+    BAD(code_size, 0); BAD(code_size, 0xFFFFFFFF); BAD(bss_size, 0xFFFFFFFF); BAD(bss_size, AOB_MAX_IMAGE - 8999);
+    BAD(entry_point, 9000); BAD(entry_point, 8192); BAD(text_size, 100); BAD(text_size, 0xFFFFF000); BAD(text_size, 16384);
+    aob_header_t most = good;
+    most.bss_size = AOB_MAX_IMAGE - 9000;
+    CHECK(aob_check(&most) == 0);
+    most = good; most.text_size = 12288;            /* up to the end of the last page */
+    CHECK(aob_check(&most) == 0);
+
+    /* Damaged in random places: refused, or still loadable */
+    uint32_t seed = 1;
+    int passed = 0, wrong = 0;
+    for (int i = 0; i < 300000; i++) {
+        aob_header_t h = good;
+        for (int n = 0; n < 1 + i % 3; n++) {
+            seed = seed * 1103515245 + 12345;
+            uint32_t at = (seed >> 16) % 24;
+            seed = seed * 1103515245 + 12345;
+            ((uint8_t*)&h)[at] = i % 2 ? (uint8_t)(seed >> 16) : ((uint8_t*)&h)[at] ^ (uint8_t)(1 << (seed >> 16) % 8);
+        }
+        if (aob_check(&h) == 0) { passed++; wrong += !loadable(&h); }
+    }
+    CHECK(passed > 100 && wrong == 0);
+}
 
 /* One bridge, at 0:1.0, with the buses 2 to 4 behind it. */
 uint32_t pci_config_read32(uint8_t bus, uint8_t slot, uint8_t function, uint8_t offset) {
@@ -200,6 +237,7 @@ int main(void) {
     CHECK(utf8_unfinished("\xD0\xBF", 2) == 0 && utf8_unfinished("ab", 2) == 0 && utf8_unfinished("\x80\x80\x80\x80", 4) == 0);
 
     dmar_checks();
+    aob_checks();
 
     if (failed) return 1;
     printf("PASS kernel (%d checks)\n", checks);
