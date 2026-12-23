@@ -128,6 +128,8 @@ int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) 
     cr3 &= PTE_ADDR_MASK;
     if (!cr3) return -1;
     uint64_t* pml4 = phys_to_virt(cr3);
+    /* The kernel's own tables are in every address space and must outlive them all. */
+    uint64_t owned = cr3 == kernel_pml4_phys ? 0 : PTE_PRIVATE_TABLE;
 
     /* Determine parent entry flags - propagate PTE_USER if requested */
     uint64_t parent_flags = PTE_PRESENT | PTE_WRITABLE;
@@ -139,7 +141,7 @@ int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) 
     if (!(pml4[pml4_idx] & PTE_PRESENT)) {
         uint64_t pdpt_page = alloc_table_page();
         if (pdpt_page == 0) return -1;
-        pml4[pml4_idx] = pdpt_page | parent_flags | PTE_PRIVATE_TABLE;
+        pml4[pml4_idx] = pdpt_page | parent_flags | owned;
     } else if (flags & PTE_USER) {
         pml4[pml4_idx] |= PTE_USER;
     }
@@ -151,7 +153,7 @@ int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) 
     if (!(pdpt[pdpt_idx] & PTE_PRESENT)) {
         uint64_t pd_page = alloc_table_page();
         if (pd_page == 0) return -1;
-        pdpt[pdpt_idx] = pd_page | parent_flags | PTE_PRIVATE_TABLE;
+        pdpt[pdpt_idx] = pd_page | parent_flags | owned;
     } else if (flags & PTE_USER) {
         pdpt[pdpt_idx] |= PTE_USER;
     }
@@ -175,13 +177,13 @@ int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) 
         }
 
         /* Replace the 2MB PD entry with a pointer to the new PT */
-        pd[pd_idx] = pt_page | parent_flags | PTE_PRIVATE_TABLE;
+        pd[pd_idx] = pt_page | parent_flags | owned;
     }
 
     if (!(pd[pd_idx] & PTE_PRESENT)) {
         uint64_t pt_page = alloc_table_page();
         if (pt_page == 0) return -1;
-        pd[pd_idx] = pt_page | parent_flags | PTE_PRIVATE_TABLE;
+        pd[pd_idx] = pt_page | parent_flags | owned;
     } else if (flags & PTE_USER) {
         pd[pd_idx] |= PTE_USER;
     }
