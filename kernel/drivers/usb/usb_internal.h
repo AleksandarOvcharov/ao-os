@@ -17,6 +17,7 @@
 #include "usb.h"
 #include "entropy.h"
 #include "string.h"
+#include "iommu.h"
 
 #define USB_DEVICES 16
 #define USB_SLOTS 32
@@ -91,6 +92,7 @@ typedef struct usb_device {
 } usb_device_t;
 
 typedef struct xhci {
+    const pci_device_t* pci;
     volatile uint8_t *op, *rt;
     volatile uint32_t* doorbell;
     uint32_t context;               /* bytes in one context: 32 or 64 */

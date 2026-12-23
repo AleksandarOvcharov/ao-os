@@ -35,6 +35,9 @@ int vmm_nx_supported(void);
 /* Map a 4KB virtual page to a physical page */
 int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags);
 
+/* Where the kernel can reach this physical memory, uncached if it is not RAM below 2 GiB. It stays; 0: not possible. */
+void* vmm_map_device(uint64_t phys, uint64_t bytes);
+
 /* Walk page tables to get the physical address for a virtual address.
  * Returns 0 if not mapped. */
 uint64_t vmm_get_physical(uint64_t virt);

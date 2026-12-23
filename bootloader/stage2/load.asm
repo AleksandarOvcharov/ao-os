@@ -69,6 +69,9 @@ load_kernel:
 .done_read:
     movzx eax, byte [boot_flag]
     a32   mov [fs:0x7000], al
+    xor   eax, eax                     ; BOOT_ACPI: the kernel looks for the tables itself
+    a32   mov [fs:0x7020], eax
+    a32   mov [fs:0x7024], eax
 
     call vbe_setup               ; graphics mode if the BIOS has one
 

@@ -1,5 +1,6 @@
 /* sysinfo and neofetch. */
 #include "commands_internal.h"
+#include "iommu.h"
 
 void cmd_sysinfo(void) {
     uint8_t title_color = vga_entry_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK);
@@ -50,6 +51,26 @@ void cmd_sysinfo(void) {
     if (cpu->features_ecx & CPU_FEAT_AVX) terminal_writestring("AVX ");
     if (cpu->features_edx & CPU_FEAT_APIC) terminal_writestring("APIC ");
     terminal_writestring("\n");
+
+    terminal_setcolor(label_color);
+    terminal_writestring("IOMMU:  ");
+    terminal_setcolor(value_color);
+    if (iommu_active()) {
+        uint16_t source;
+        uint32_t n = iommu_stopped(&source);
+        terminal_writestring("on, ");
+        print_uint32(n);
+        terminal_writestring(" stopped");
+        if (n) {
+            terminal_writestring(", the last: device ");
+            print_uint32(source >> 8);
+            terminal_writestring(":");
+            print_uint32(source >> 3 & 31);
+            terminal_writestring(".");
+            print_uint32(source & 7);
+        }
+        terminal_writestring("\n");
+    } else terminal_writestring("no\n");
 
     terminal_setcolor(label_color);
     terminal_writestring("RAM:    ");

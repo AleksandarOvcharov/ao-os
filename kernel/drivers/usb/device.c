@@ -29,10 +29,9 @@ static void put_endpoint(usb_device_t* d, const usb_endpoint_t* ep) {
 }
 
 int device_address(usb_device_t* d) {
-    uint64_t mem = pmm_alloc_pages(4);
+    uint64_t mem = dma_alloc(d->hc->pci, 4);
     if (!mem) return -1;
     d->page = (uint8_t*)(uintptr_t)mem;
-    memset(d->page, 0, 4 * PAGE_SIZE);
     if (xhci_command(d->hc, 0, TRB_TYPE(TRB_ENABLE_SLOT)) != CODE_SUCCESS || !d->hc->command_slot || d->hc->command_slot > USB_SLOTS) return -1;
     d->slot = (uint8_t)d->hc->command_slot;
     d->ep[0].dci = 1;
@@ -61,7 +60,7 @@ int device_add_endpoints(usb_device_t* d) {
     for (int i = 1; i < USB_ENDPOINTS; i++) {
         usb_endpoint_t* ep = &d->ep[i];
         if (!ep->dci) continue;
-        ep->page = (uint8_t*)(uintptr_t)pmm_alloc_pages(2);
+        ep->page = (uint8_t*)(uintptr_t)dma_alloc(d->hc->pci, 2);
         if (!ep->page) return -1;
         ring_init(&ep->ring, ep->page);
         add |= 1u << ep->dci;
@@ -91,8 +90,8 @@ void device_free(usb_device_t* d) {
         if (gone) d->hc->contexts[d->slot] = 0;
         arch_irq_restore(flags);
     }
-    for (int i = 1; gone && i < USB_ENDPOINTS; i++) if (d->ep[i].page) pmm_free_pages((uintptr_t)d->ep[i].page, 2);
-    if (gone && d->page) pmm_free_pages((uintptr_t)d->page, 4);
+    for (int i = 1; gone && i < USB_ENDPOINTS; i++) if (d->ep[i].page) dma_free(d->hc->pci, (uintptr_t)d->ep[i].page, 2);
+    if (gone && d->page) dma_free(d->hc->pci, (uintptr_t)d->page, 4);
     memset(d, 0, sizeof *d);
 }
 

@@ -184,6 +184,7 @@ static void take_ports(const pci_device_t* dev) {
 }
 
 static int start(xhci_t* hc, const pci_device_t* dev, volatile uint8_t* base) {
+    hc->pci = dev;
     hc->op = base + (rd(base, 0) & 0xFF);
     uint32_t params1 = rd(base, 0x04), params2 = rd(base, 0x08), caps = rd(base, 0x10);
     uint32_t doorbells = rd(base, 0x14) & ~3u, runtime = rd(base, 0x18) & ~31u;
@@ -204,9 +205,8 @@ static int start(xhci_t* hc, const pci_device_t* dev, volatile uint8_t* base) {
     /* contexts, command ring, event ring, its table with the scratchpad's list after it */
     uint32_t pads = ((params2 >> 21) & 31) << 5 | params2 >> 27;
     if (pads > 256) return -1;
-    uint64_t mem = pmm_alloc_pages(4 + pads);
+    uint64_t mem = dma_alloc(dev, 4 + pads);
     if (!mem) return -1;
-    memset((void*)(uintptr_t)mem, 0, (4 + pads) * PAGE_SIZE);
     hc->contexts = (uint64_t*)(uintptr_t)mem;
     ring_init(&hc->commands, (void*)(uintptr_t)(mem + PAGE_SIZE));
     ring_init(&hc->events, (void*)(uintptr_t)(mem + 2 * PAGE_SIZE));

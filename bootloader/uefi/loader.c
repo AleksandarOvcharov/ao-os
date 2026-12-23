@@ -44,6 +44,8 @@ typedef struct {
     text_out_t* out;
     void *err_handle, *err, *runtime;
     boot_services_t* boot;
+    uint64_t ntables;
+    struct { guid_t id; void* table; } *tables;
 } system_table_t;
 
 typedef struct { uint32_t revision, pad; void *parent, *system, *device; } loaded_image_t;
@@ -62,6 +64,7 @@ typedef struct { void *query, *set, *blt; gop_mode_t* mode; } gop_t;
 static const guid_t LOADED_IMAGE = { 0x5B1B31A1, 0x9562, 0x11D2, { 0x8E, 0x3F, 0, 0xA0, 0xC9, 0x69, 0x72, 0x3B } };
 static const guid_t BLOCK_IO = { 0x964E5B21, 0x6459, 0x11D2, { 0x8E, 0x39, 0, 0xA0, 0xC9, 0x69, 0x72, 0x3B } };
 static const guid_t GOP = { 0x9042A9DE, 0x23DC, 0x4A38, { 0x96, 0xFB, 0x7A, 0xDE, 0xD0, 0x80, 0x51, 0x6A } };
+static const guid_t ACPI2 = { 0x8868E871, 0xE4F1, 0x11D3, { 0xBC, 0x22, 0, 0x80, 0xC7, 0x3C, 0x88, 0x81 } };
 
 #define KERNEL_AT     0x100000ull
 #define KERNEL_BYTES  (BOOT_KERNEL_MAX_SECTORS * 512ull)
@@ -148,6 +151,11 @@ EFIAPI status_t efi_main(void* image, system_table_t* st) {
     }
     uint64_t fb = gop->mode->fb;
     mode_info_t info = *gop->mode->info;
+    uint64_t acpi = 0;
+    for (uint64_t i = 0; i < st->ntables; i++) {
+        const uint64_t *a = (const uint64_t*)&st->tables[i].id, *b = (const uint64_t*)&ACPI2;
+        if (a[0] == b[0] && a[1] == b[1]) acpi = (uint64_t)st->tables[i].table;
+    }
 
     uint64_t size, key, each;
     uint32_t version;
@@ -165,6 +173,7 @@ EFIAPI status_t efi_main(void* image, system_table_t* st) {
     asm volatile("cli");
     put_memory_map(size, each);
     *(volatile uint8_t*)0x7000 = 0;
+    *(volatile uint64_t*)(uintptr_t)BOOT_ACPI = acpi;
     volatile boot_video_t* v = (volatile boot_video_t*)(uintptr_t)BOOT_VIDEO;
     v->fb_addr = (uint32_t)fb;
     v->pitch = (uint16_t)(info.line * 4);

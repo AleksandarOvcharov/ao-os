@@ -22,6 +22,7 @@
 #include "aode.h"
 #include "usb.h"
 #include "mmc.h"
+#include "iommu.h"
 
 /* Boot flag written by stage2 bootloader at physical 0x7000:
  *   0x00 = normal boot
@@ -83,6 +84,7 @@ void kernel_main(void) {
     pci_init();
     timer_wait(10);
 
+    iommu_init();           /* before any driver that lets a device reach the memory */
     mmc_init();
 
     klog_info("Looking for USB devices...");

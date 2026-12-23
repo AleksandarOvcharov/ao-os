@@ -197,6 +197,21 @@ int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) 
     return 0;
 }
 
+#define DEVICE_BASE 0xFFFF800002000000ull      /* above what xhci.c and mmc.c take */
+#define DEVICE_SIZE 0x1000000ull
+
+void* vmm_map_device(uint64_t phys, uint64_t bytes) {
+    static uint64_t used;
+    if (phys + bytes <= 0x80000000ull && phys + bytes > phys) return (void*)(uintptr_t)phys;
+    uint64_t offset = phys & (PAGE_SIZE - 1), size = (offset + bytes + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1);
+    if (phys + bytes <= phys || size > DEVICE_SIZE - used) return 0;
+    uint64_t virt = DEVICE_BASE + used;
+    for (uint64_t o = 0; o < size; o += PAGE_SIZE)
+        if (vmm_map_page_in(kernel_pml4_phys, virt + o, phys + o, PTE_WRITABLE | PTE_NOCACHE | PTE_WRITETHROUGH) != 0) return 0;
+    used += size;
+    return (void*)(uintptr_t)(virt + offset);
+}
+
 /* Removes the 4 KiB mapping of virt and returns the page it pointed to (0 if none). */
 uint64_t vmm_unmap_page_in(uint64_t cr3, uint64_t virt) {
     virt &= PTE_ADDR_MASK;

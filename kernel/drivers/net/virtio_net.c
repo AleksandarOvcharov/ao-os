@@ -7,6 +7,7 @@
 #include "io.h"
 #include "string.h"
 #include "klog.h"
+#include "iommu.h"
 
 /* Registers in BAR0 (I/O space). */
 #define R_DEVICE_FEATURES 0x00
@@ -53,11 +54,12 @@ typedef struct {
     uint16_t hdr_len, gso_size, csum_start, csum_offset;
 } __attribute__((packed)) net_hdr_t;
 
-static uint8_t rx_mem[QUEUE_BYTES] __attribute__((aligned(4096)));
-static uint8_t tx_mem[QUEUE_BYTES] __attribute__((aligned(4096)));
-static net_hdr_t rx_hdr[RX_BUFFERS], tx_hdr;
-static uint8_t rx_data[RX_BUFFERS][FRAME_MAX];
-static uint8_t tx_data[FRAME_MAX];
+/* All that the device may reach: whole pages with nothing else in them. */
+static struct {
+    uint8_t rx_mem[QUEUE_BYTES], tx_mem[QUEUE_BYTES];
+    net_hdr_t rx_hdr[RX_BUFFERS], tx_hdr;
+    uint8_t rx_data[RX_BUFFERS][FRAME_MAX], tx_data[FRAME_MAX];
+} __attribute__((aligned(4096))) dma;
 static queue_t rxq, txq;
 static uint16_t io;
 
@@ -107,9 +109,9 @@ static int vio_send(const uint8_t* frame, uint16_t len) {
     /* One transmit buffer: wait until the device is done with the last frame. */
     for (uint32_t i = 0; i < 1000000 && txq.used->idx != txq.avail->idx; i++) asm volatile("pause");
     if (txq.used->idx != txq.avail->idx) { net_irq_restore(fl); return -1; }
-    memcpy(tx_data, frame, len);
-    if (out > len) memset(tx_data + len, 0, out - len);
-    set_chain(&txq, 0, &tx_hdr, tx_data, out, 0);
+    memcpy(dma.tx_data, frame, len);
+    if (out > len) memset(dma.tx_data + len, 0, out - len);
+    set_chain(&txq, 0, &dma.tx_hdr, dma.tx_data, out, 0);
     offer(&txq, 1, 0);
     net_status.packets_tx++;
     net_irq_restore(fl);
@@ -128,7 +130,7 @@ static int vio_receive(uint8_t* frame, uint16_t* len) {
     if (head < 2 * RX_BUFFERS && !(head & 1)) {
         if (total > sizeof(net_hdr_t) && total - sizeof(net_hdr_t) <= FRAME_MAX) {
             *len = (uint16_t)(total - sizeof(net_hdr_t));
-            memcpy(frame, rx_data[head / 2], *len);
+            memcpy(frame, dma.rx_data[head / 2], *len);
             net_status.packets_rx++;
             result = 1;
         }
@@ -151,6 +153,7 @@ const nic_ops_t* virtio_net_attach(const pci_device_t* dev) {
     if (dev->vendor_id != 0x1AF4 || dev->device_id != 0x1000) return 0;
     if (!(dev->bar[0] & 1)) return 0;       /* modern-only device: not supported */
     io = (uint16_t)(dev->bar[0] & ~0x3u);
+    if (iommu_allow(dev, (uintptr_t)&dma, sizeof dma) != 0) return 0;
     pci_enable_bus_master(dev);
 
     outb(io + R_STATUS, 0);                 /* reset */
@@ -159,7 +162,7 @@ const nic_ops_t* virtio_net_attach(const pci_device_t* dev) {
     uint32_t features = inl(io + R_DEVICE_FEATURES);
     outl(io + R_GUEST_FEATURES, features & F_NET_MAC);
 
-    if (queue_setup(&rxq, 0, rx_mem) != 0 || queue_setup(&txq, 1, tx_mem) != 0) {
+    if (queue_setup(&rxq, 0, dma.rx_mem) != 0 || queue_setup(&txq, 1, dma.tx_mem) != 0) {
         outb(io + R_STATUS, S_FAILED);
         klog_warn("virtio-net: unsupported queue size");
         return 0;
@@ -170,7 +173,7 @@ const nic_ops_t* virtio_net_attach(const pci_device_t* dev) {
     txq.avail->flags = 1;                   /* no interrupt after each transmit */
     outb(io + R_STATUS, S_ACKNOWLEDGE | S_DRIVER | S_DRIVER_OK);
     for (uint16_t i = 0; i < RX_BUFFERS; i++) {
-        set_chain(&rxq, (uint16_t)(2 * i), &rx_hdr[i], rx_data[i], FRAME_MAX, DESC_WRITE);
+        set_chain(&rxq, (uint16_t)(2 * i), &dma.rx_hdr[i], dma.rx_data[i], FRAME_MAX, DESC_WRITE);
         offer(&rxq, 0, (uint16_t)(2 * i));
     }
     net_status.driver = NET_DRIVER_VIRTIO;

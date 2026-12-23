@@ -14,6 +14,7 @@ typedef struct __attribute__((packed)) {
 } boot_video_t;
 
 #define BOOT_VIDEO  ((const volatile boot_video_t*)0x7010)
+#define BOOT_ACPI   ((const volatile uint64_t*)0x7020)      /* the ACPI tables' root, from the UEFI loader; 0: look for it */
 #define BOOT_FONT   ((const uint8_t*)0x70000)   /* 256 glyphs of 8x16 */
 
 #endif
