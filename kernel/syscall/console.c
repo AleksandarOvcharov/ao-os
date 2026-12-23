@@ -2,6 +2,7 @@
 #include "syscall_internal.h"
 #include "vga.h"
 #include "keyboard.h"
+#include "cp1251.h"
 #include "aode.h"
 #include "pipe.h"
 #include "ksignal.h"
@@ -63,7 +64,7 @@ int sys_readline(uint64_t addr, uint32_t maxlen) {
                 i--;
                 if (!piped) terminal_backspace();
             }
-        } else if (c >= 32 && c < 128) {
+        } else if (cp1251_is_text(c)) {
             buf[i++] = (char)c;
             if (!piped) terminal_putchar((char)c);
         }

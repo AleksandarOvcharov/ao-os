@@ -7,6 +7,7 @@
 #include "string.h"
 #include "keyboard.h"
 #include "scancode.h"
+#include "cp1251.h"
 
 void* malloc(__SIZE_TYPE__);
 void free(void*);
@@ -84,6 +85,28 @@ int main(void) {
     CHECK(translate_scancode(0xE0) == 0 && translate_scancode(0x4B) == KEY_LEFT + KEY_SHIFT);
     CHECK(translate_scancode(0xE0) == 0 && translate_scancode(0x2A) == 0 && translate_scancode(0x1E) == 'A');
     CHECK(translate_scancode(0xAA) == 0 && translate_scancode(0x1E) == 'a');
+
+    /* Alt+Shift changes the letters, in any order, but not with another key in between */
+    CHECK(translate_scancode(0x38) == 0 && translate_scancode(0x2A) == 0 && !keyboard_bulgarian());
+    CHECK(translate_scancode(0xAA) == 0 && keyboard_bulgarian() && translate_scancode(0xB8) == 0 && keyboard_bulgarian());
+    CHECK(translate_scancode(0x1E) == 0xE0 && translate_scancode(0x10) == 0xFF && translate_scancode(0x02) == '1');   /* a, q, 1 */
+    CHECK(translate_scancode(0x1D) == 0 && translate_scancode(0x2E) == 3 && translate_scancode(0x9D) == 0);          /* Ctrl+C */
+    CHECK(translate_scancode(0x2A) == 0 && translate_scancode(0x29) == 0xD7);                                       /* Shift+` */
+    CHECK(translate_scancode(0x38) == 0 && translate_scancode(0x3E) == KEY_ALT_F4);
+    CHECK(translate_scancode(0xB8) == 0 && translate_scancode(0xAA) == 0 && keyboard_bulgarian());
+    keyboard_set_bulgarian(0);
+    CHECK(translate_scancode(0x1E) == 'a');
+    CHECK(cp1251_latin(0xDF) == 'q' && cp1251_latin(0xE4) == 'd' && cp1251_latin('Y') == 'y' && cp1251_latin(0x80) == 0x80);
+
+    /* UTF-8 */
+    char line[32] = "a\xD0\xBF\xD1\x8F\xE2\x80\x9E";                /* a, small pe, small ya, low quote */
+    CHECK(utf8_to_cp1251(line, 8, 0) == 4 && memcmp(line, "a\xEF\xFF\x84", 4) == 0);
+    CHECK(cp1251_to_utf8(line, 4, 0) == 8 && cp1251_to_utf8(line, 4, out) == 8 && memcmp(out, "a\xD0\xBF\xD1\x8F\xE2\x80\x9E", 8) == 0);
+    CHECK(utf8_to_cp1251(line, 4, 1) == -1 && memcmp(line, "a\xEF\xFF\x84", 4) == 0);          /* it is not UTF-8: left alone */
+    memcpy(line, "\xD0\xBF\xE4\xB8\xAD", 5);                         /* a Chinese character */
+    CHECK(utf8_to_cp1251(line, 5, 0) == -1 && utf8_to_cp1251(line, 5, 1) == 2 && line[1] == '?');
+    CHECK(utf8_to_cp1251(line, 0, 1) == 0 && utf8_unfinished("ab\xD0", 3) == 1 && utf8_unfinished("a\xE2\x80", 3) == 2);
+    CHECK(utf8_unfinished("\xD0\xBF", 2) == 0 && utf8_unfinished("ab", 2) == 0 && utf8_unfinished("\x80\x80\x80\x80", 4) == 0);
 
     if (failed) return 1;
     printf("PASS kernel (%d checks)\n", checks);

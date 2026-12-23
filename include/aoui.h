@@ -294,12 +294,12 @@ static inline int ui_dialog(const char* text, const char* labels, char* field, i
                     if (e.key == '\b' && size) field[size - 1] = '\0';
                     if (e.key == UI_CTRL('v')) {        /* the first line of what was copied */
                         int n = ao_clip_get(field + size, (uint32_t)(max - 1 - size)), i = size;
-                        while (i < max - 1 && i < size + n && field[i] >= ' ' && field[i] < 127) i++;
+                        while (i < max - 1 && i < size + n && cp1251_is_text((unsigned char)field[i])) i++;
                         field[i] = '\0';
                     }
-                    if (e.key >= ' ' && e.key < 127 && size < max - 1) { field[size] = (char)e.key; field[size + 1] = '\0'; }
+                    if (cp1251_is_text(e.key) && size < max - 1) { field[size] = (char)e.key; field[size + 1] = '\0'; }
                 } else {
-                    for (int i = 0; i < n; i++) if ((e.key | 0x20) == (b[i].label[0] | 0x20)) answer = i;
+                    for (int i = 0; i < n; i++) if (cp1251_latin(e.key) == (b[i].label[0] | 0x20)) answer = i;
                 }
             }
             if (answer != -2) break;

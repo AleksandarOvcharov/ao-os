@@ -37,8 +37,8 @@ void _start(void) {
     int held = 0;                           /* the left button is down */
     for (;;) {
         int key = ao_getkey();
-        if (key == 'q' || key == 'Q' || key == 27) break;
-        if (key == 'c' || key == 'C') clear();
+        if (cp1251_latin(key) == 'q' || key == 27) break;
+        if (cp1251_latin(key) == 'c') clear();
 
         ao_mouse_event_t e;
         if (ao_mouse_event(&e) != 1) { ao_sleep_ticks(1); continue; }

@@ -1,6 +1,7 @@
 /* Tab: completes the name of a command, a program or a file */
 #include "shell_internal.h"
 #include "fs.h"
+#include "cp1251.h"
 
 typedef struct {
     const char* typed;
@@ -11,12 +12,10 @@ typedef struct {
     char name[FS_MAX_FILENAME];
 } match_t;
 
-static char lower(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
-
 /* How many characters a and b have in common at the start; case does not count, as on the disk. */
 static int same(const char* a, const char* b, int max) {
     int n = 0;
-    while (n < max && a[n] && lower(a[n]) == lower(b[n])) n++;
+    while (n < max && a[n] && cp1251_upper(a[n]) == cp1251_upper(b[n])) n++;
     return n;
 }
 

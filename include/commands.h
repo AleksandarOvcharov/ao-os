@@ -55,6 +55,7 @@ void cmd_wc(const char* args);
 void cmd_head(const char* args);
 void cmd_sleep(const char* args);
 void cmd_history(void);
+void cmd_keyb(const char* args);
 void cmd_neofetch(void);
 void cmd_calc(const char* args);
 void cmd_waitpid(const char* args);

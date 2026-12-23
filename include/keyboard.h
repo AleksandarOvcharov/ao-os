@@ -15,6 +15,9 @@
 #define KEY_SHIFT    0x10    /* added to an arrow or page key while Shift is down; only windows get to see it */
 
 void keyboard_init(void);
+/* Whether the letters are Bulgarian. Alt+Shift changes it too. */
+int keyboard_bulgarian(void);
+void keyboard_set_bulgarian(int on);
 void keyboard_irq_handler(void);
 unsigned char keyboard_getchar(void);       /* the next key for the terminal, or 0 */
 

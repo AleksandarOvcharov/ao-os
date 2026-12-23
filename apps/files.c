@@ -139,9 +139,9 @@ void _start(void) {
         int key = e.type == UI_KEY ? e.key | 0x20 : 0, button = -1;
         for (int i = 0; i < nbuttons; i++) if (ui_clicked(&e, &buttons[i])) button = i;
         if (button == 0 || (e.type == UI_KEY && e.key == '\b')) go("..");
-        else if (button == 1 || key == 'n') new_folder();
-        else if (button == 2 || key == 'd') delete_chosen();
-        else if (button == 3 || key == 'r') load();
+        else if (button == 1 || cp1251_latin(key) == 'n') new_folder();
+        else if (button == 2 || cp1251_latin(key) == 'd') delete_chosen();
+        else if (button == 3 || cp1251_latin(key) == 'r') load();
         else if (ui_list_event(&list, &e)) open_chosen();
     }
     ao_exit(0);

@@ -58,6 +58,7 @@ void cmd_help(void) {
     terminal_writestring("  date     - Display current date and time\n");
     terminal_writestring("  sleep    - Wait N seconds (usage: sleep <seconds>)\n");
     terminal_writestring("  history  - Show command history\n");
+    terminal_writestring("  keyb     - English or Bulgarian letters (usage: keyb [en|bg], or Alt+Shift)\n");
     terminal_writestring("  neofetch - Display system info with ASCII art\n");
     terminal_writestring("  calc     - Calculator (usage: calc 10 + 3)\n");
     terminal_writestring("  ps       - List running processes\n");

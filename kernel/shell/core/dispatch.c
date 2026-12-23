@@ -66,6 +66,7 @@ static const command_t commands[] = {
     { "head",        cmd_head, 0, 0 },
     { "sleep",       cmd_sleep, 0, 0 },
     { "history",     0, cmd_history, 0 },
+    { "keyb",        cmd_keyb, 0, 0 },
     { "neofetch",    0, cmd_neofetch, 0 },
     { "calc",        cmd_calc, 0, 0 },
     { "waitpid",     cmd_waitpid, 0, 0 },

@@ -1,6 +1,7 @@
 /* The interactive shell: prompt, line input and the main loop. */
 #include "shell_internal.h"
 #include "keyboard.h"
+#include "cp1251.h"
 #include "fs.h"
 #include "process.h"
 
@@ -118,7 +119,7 @@ void shell_run(void) {
             shell_print_prompt();
         } else if (c == '\b') {
             line_erase(1);
-        } else if (c >= ' ' && c < 0x7F) {
+        } else if (cp1251_is_text(c)) {
             line_insert((char)c);
         }
     }

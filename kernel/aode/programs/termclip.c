@@ -1,6 +1,7 @@
 /* Copying from the terminal's window and pasting into it */
 #include "../wm/wm.h"
 #include "clipboard.h"
+#include "cp1251.h"
 #include "keyboard.h"
 #include "ksignal.h"
 #include "pmm.h"
@@ -65,6 +66,6 @@ void termclip_run(void) {
             return;
         }
         if (c == '\t') c = ' ';
-        if (c >= ' ' && c < 127) keyboard_give((unsigned char)c);        /* the others would be keys like Esc */
+        if (cp1251_is_text((unsigned char)c)) keyboard_give((unsigned char)c);      /* the others would be keys like Esc */
     }
 }

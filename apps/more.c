@@ -17,9 +17,9 @@ void _start(void) {
         if (++shown < page) continue;
         ao_print("-- more (space: page, enter: line, q: quit) --");
         int c;
-        do c = ao_getchar(); while (c != ' ' && c != '\n' && c != 'q' && c != 'Q');
+        do c = ao_getchar(); while (c != ' ' && c != '\n' && cp1251_latin(c) != 'q');
         ao_print("\r                                              \r");
-        if (c == 'q' || c == 'Q') break;
+        if (cp1251_latin(c) == 'q') break;
         shown = (c == ' ') ? 0 : page - 1;
     }
     ao_exit(0);

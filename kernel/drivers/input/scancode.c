@@ -1,6 +1,7 @@
 /* PS/2 scancode tables and translation logic */
 #include "keyboard.h"
 #include "scancode.h"
+#include "cp1251.h"
 
 static const char scancode_to_ascii[] = {
     0, 27, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '\b',
@@ -23,6 +24,24 @@ static int ctrl_pressed = 0;
 static int alt_pressed = 0;
 static int extended_key = 0;
 
+static volatile int bulgarian;                  /* the letters are those of the Bulgarian phonetic keyboard */
+static int switching;                           /* Alt and Shift are down, and nothing else was pressed */
+
+int keyboard_bulgarian(void) { return bulgarian; }
+void keyboard_set_bulgarian(int on) { bulgarian = on; }
+
+static unsigned char to_bulgarian(unsigned char ch) {
+    const char* keys = shift_pressed ? CP1251_KEYS_SHIFT : CP1251_KEYS;
+    for (int i = 0; keys[i]; i++) if (keys[i] == ch) return (unsigned char)((shift_pressed ? 0xC0 : 0xE0) + i);
+    return ch;
+}
+
+/* When Alt or Shift comes up after both were down. */
+static void maybe_switch(void) {
+    if (switching) bulgarian = !bulgarian;
+    switching = 0;
+}
+
 unsigned char translate_scancode(unsigned char scancode) {
     if (scancode == 0xE0) {
         extended_key = 1;
@@ -37,10 +56,12 @@ unsigned char translate_scancode(unsigned char scancode) {
 
     if (scancode == 0x2A || scancode == 0x36) {
         shift_pressed = 1;
+        switching = alt_pressed;
         return 0;
     }
     if (scancode == 0xAA || scancode == 0xB6) {
         shift_pressed = 0;
+        maybe_switch();
         return 0;
     }
 
@@ -52,6 +73,8 @@ unsigned char translate_scancode(unsigned char scancode) {
     }
     if ((scancode & 0x7F) == 0x38) {
         alt_pressed = !(scancode & 0x80);
+        if (alt_pressed) switching = shift_pressed;
+        else maybe_switch();
         extended_key = 0;
         return 0;
     }
@@ -60,6 +83,7 @@ unsigned char translate_scancode(unsigned char scancode) {
         extended_key = 0;
         return 0;
     }
+    switching = 0;
 
     if (alt_pressed && scancode == 0x0F) return KEY_ALT_TAB;
     if (alt_pressed && scancode == 0x3E) return KEY_ALT_F4;
@@ -94,7 +118,7 @@ unsigned char translate_scancode(unsigned char scancode) {
             return ch - 'A' + 1;
         }
 
-        return ch;
+        return bulgarian ? to_bulgarian((unsigned char)ch) : (unsigned char)ch;
     }
 
     return 0;

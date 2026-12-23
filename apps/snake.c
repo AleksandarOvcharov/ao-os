@@ -53,11 +53,11 @@ void _start(void) {
 
     for (;;) {
         int key = ao_getkey();
-        if (key == 'q' || key == 'Q') break;
-        if ((key == 'w' || key == 'W') && dy == 0) { dx = 0; dy = -1; }
-        if ((key == 's' || key == 'S') && dy == 0) { dx = 0; dy = 1; }
-        if ((key == 'a' || key == 'A') && dx == 0) { dx = -1; dy = 0; }
-        if ((key == 'd' || key == 'D') && dx == 0) { dx = 1; dy = 0; }
+        if (cp1251_latin(key) == 'q') break;
+        if ((cp1251_latin(key) == 'w') && dy == 0) { dx = 0; dy = -1; }
+        if ((cp1251_latin(key) == 's') && dy == 0) { dx = 0; dy = 1; }
+        if ((cp1251_latin(key) == 'a') && dx == 0) { dx = -1; dy = 0; }
+        if ((cp1251_latin(key) == 'd') && dx == 0) { dx = 1; dy = 0; }
 
         int nx = sx[0] + dx, ny = sy[0] + dy;
         int eat = nx == foodx && ny == foody;

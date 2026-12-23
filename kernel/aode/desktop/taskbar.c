@@ -1,6 +1,7 @@
 /* The bar at the bottom: the start button, a button per window, the clock */
 #include "../aode_internal.h"
 #include "fs.h"
+#include "keyboard.h"
 #include "rtc.h"
 #include "string.h"
 #include "timer.h"
@@ -9,6 +10,7 @@ enum { MOVED = 1, PRESSED, RELEASED };
 
 #define START_W  56
 #define CLOCK_W  56
+#define KEYB_W   28                      /* which letters the keyboard has */
 #define BUTTON_H (TASKBAR_HEIGHT - 6)
 #define WINDOWS_X (START_W + 8)
 
@@ -18,13 +20,16 @@ static int nwins;
 static char clock_text[6];
 static char notice[40];                 /* shown instead of the window buttons, if not empty */
 static uint32_t noticed_at;
+static int bulgarian;                   /* what the bar shows */
 static uint32_t last_read;               /* ticks when the clock was read */
 static int pressed_here;                /* a button went down on the bar: the rest until its release is ours */
 
 static int button_w(void) {
-    int w = nwins ? (screen_w - WINDOWS_X - CLOCK_W - 8) / nwins : 0;
+    int w = nwins ? (screen_w - WINDOWS_X - CLOCK_W - KEYB_W - 8) / nwins : 0;
     return w > 160 ? 160 : w;
 }
+
+static int keyb_x(void) { return screen_w - CLOCK_W - KEYB_W - 6; }
 
 void taskbar_init(int width, int height) {
     screen_w = width;
@@ -52,6 +57,8 @@ void taskbar_draw(canvas_t* c) {
 
     canvas_text(c, WINDOWS_X + 6, y + 3, notice, C_TEXT, NO_COLOR);
 
+    canvas_box(c, keyb_x(), y, KEYB_W, BUTTON_H, 0);
+    canvas_text(c, keyb_x() + 6, y + 3, bulgarian ? "\xC1\xC3" : "EN", C_TEXT, NO_COLOR);      /* BG in Cyrillic */
     canvas_box(c, screen_w - CLOCK_W - 3, y, CLOCK_W, BUTTON_H, 1);
     canvas_text(c, screen_w - CLOCK_W - 3 + (CLOCK_W - 5 * 8) / 2, y + 3, clock_text, C_TEXT, NO_COLOR);
     menu_draw(c);
@@ -68,6 +75,7 @@ void taskbar_say(const char* text) {
 static void press_bar(int x) {
     if (x < 3 + START_W) { menu_show(!menu_is_open()); return; }
     menu_show(0);
+    if (x >= keyb_x() && x < keyb_x() + KEYB_W) { keyboard_set_bulgarian(!bulgarian); return; }
     if (notice[0]) { notice[0] = '\0'; damage_bar(); return; }     /* the buttons are under it */
     int w = button_w(), i = x >= WINDOWS_X && w ? (x - WINDOWS_X) / w : nwins;
     if (i >= nwins) return;
@@ -122,6 +130,7 @@ void taskbar_tick(void) {
         nwins = n;
         damage_bar();
     }
+    if (bulgarian != keyboard_bulgarian()) { bulgarian = !bulgarian; damage_bar(); }
     if (notice[0] && timer_get_ticks() - noticed_at >= 3 * TIMER_HZ) { notice[0] = '\0'; damage_bar(); }
     if (timer_get_ticks() - last_read >= TIMER_HZ) {
         last_read = timer_get_ticks();

@@ -77,7 +77,7 @@ static void view(const char* name) {
         row_text(rows - 1, " Up/Down: scroll   Q: back", BAR);
 
         int key = ao_getchar();
-        if (key == 'q' || key == 'Q' || key == '\b') return;
+        if (cp1251_latin(key) == 'q' || key == '\b') return;
         if (key == AO_KEY_DOWN || key == ' ') {
             int q = first;
             while (q < size && text[q] != '\n') q++;
@@ -136,15 +136,15 @@ void _start(void) {
             ao_sleep_ticks(2);
         }
 
-        if (key == 'q' || key == 'Q') break;
+        if (cp1251_latin(key) == 'q') break;
         if (key == AO_KEY_UP && at > 0) at--;
         if (key == AO_KEY_DOWN && at < count - 1) at++;
         if (key == '\n') { const char* why = open_chosen(); if (why) status = why; }
         if (key == '\b' && ao_chdir("..") == 0) { at = top = 0; load(); }
-        if ((key == 'd' || key == 'D') && count) {
+        if ((cp1251_latin(key) == 'd') && count) {
             draw(" Delete the chosen one? Y: yes, any other key: no");
             int answer = ao_getchar();
-            if (answer == 'y' || answer == 'Y') {
+            if (cp1251_latin(answer) == 'y') {
                 if (ao_unlink(files[at].name) != 0) status = " Could not delete it";
                 load();
             }

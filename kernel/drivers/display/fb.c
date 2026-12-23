@@ -1,5 +1,6 @@
 /* The terminal on the framebuffer: a grid of 8x16 cells with a status bar under it */
 #include "vga.h"
+#include "keyboard.h"
 #include "gfx.h"
 #include "timer.h"
 #include "pmm.h"
@@ -115,7 +116,8 @@ void terminal_status_update(void) {
     p = put_number(p, (uint32_t)(pmm_get_free_pages() * 4096 >> 20), 0);
     p = put_text(p, " of ");
     p = put_number(p, (uint32_t)(pmm_get_total_memory() >> 20), 0);
-    p = put_text(p, " MB");
+    p = put_text(p, " MB  |  ");
+    p = put_text(p, keyboard_bulgarian() ? "\xC1\xC3" : "EN");         /* the keyboard; the letters are BG in Cyrillic */
     while (p - line < term_cols) *p++ = ' ';
     *p = 0;
     line[term_cols] = 0;

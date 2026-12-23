@@ -12,6 +12,8 @@ typedef int int32_t;
 typedef unsigned long size_t;
 typedef unsigned long uintptr_t;
 
+#include "cp1251.h"     // what a character is; cp1251_latin() for letters that are commands
+
 // Syscall numbers (must match kernel/syscall.c)
 #define SYS_PRINT       1
 #define SYS_PUTCHAR     2

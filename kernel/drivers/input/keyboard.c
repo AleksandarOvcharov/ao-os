@@ -4,6 +4,7 @@
 #include "scancode.h"
 #include "entropy.h"
 #include "ksignal.h"
+#include "vga.h"
 
 /* Ring buffer for interrupt-driven keyboard input */
 #define KB_BUFFER_SIZE 256
@@ -90,7 +91,9 @@ void keyboard_irq_handler(void) {
     if ((inb(0x64) & 0x21) == 0x21) return;    /* a mouse byte: IRQ12 takes it */
     unsigned char scancode = inb(0x60);
     entropy_event(ENTROPY_KEYBOARD);
+    int bulgarian = keyboard_bulgarian();
     unsigned char ch = translate_scancode(scancode);
+    if (keyboard_bulgarian() != bulgarian) terminal_status_update();
     if (ch == 3 && !redirected && signal_interrupt_foreground()) return;   /* Ctrl+C */
     if (ch != 0) {
         int next = (kb_head + 1) % KB_BUFFER_SIZE;

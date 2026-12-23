@@ -41,6 +41,9 @@ int fs_create(const char* name, const char* data, uint32_t size) {
     return 0;
 }
 uint32_t timer_get_ticks(void) { return ticks; }
+static int bg;
+int keyboard_bulgarian(void) { return bg; }
+void keyboard_set_bulgarian(int on) { bg = on; }
 void rtc_read(rtc_time_t* t) { memset(t, 0, sizeof *t); t->hour = 9; t->minute = 41; }
 const uint8_t* gfx_font(void) { return font; }
 static const aob_header_t window = { .flags = AOB_FLAG_WINDOW }, text;
