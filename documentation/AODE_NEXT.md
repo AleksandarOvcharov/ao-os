@@ -347,7 +347,7 @@ Each one is small and its own commit. Do them in this order, and stop when the u
 ## Not in this part
 
 Do not start these, even if they look easy. Each needs its own plan, and the user decides:
-Cyrillic and a Bulgarian keyboard, copy and paste, several terminal windows, USB, image files,
+Cyrillic and a Bulgarian keyboard, several terminal windows, USB, image files,
 themes, sound, SMEP and SMAP.
 
 ---

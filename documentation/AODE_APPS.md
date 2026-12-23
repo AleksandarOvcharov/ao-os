@@ -39,11 +39,11 @@ All three also work without the desktop, on the whole screen. Ctrl+Q closes them
 | Program | What it does | Keys |
 |---------|--------------|------|
 | `files.aob` | opens folders, programs with a window, and other files in notepad; makes folders, deletes files | Enter: open, Backspace: up, N: new folder, D: delete, R: refresh |
-| `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S |
+| `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S; Shift with the arrows or the mouse: select, Ctrl+A: all, Ctrl+C, Ctrl+X, Ctrl+V |
 | `settings.aob` | wallpaper color, start at boot; saved at once | Space: start at boot |
 
-Limits: `files` deletes only empty folders and does not start programs that work in the terminal. `notepad` does not wrap long lines, has no selection or
-clipboard, and shows a tab as one space. If the disk is too full to save, the file keeps
+Limits: `files` deletes only empty folders and does not start programs that work in the terminal. `notepad` does not wrap long lines, has no undo,
+and shows a tab as one space. Without the desktop Shift with the arrows does not select. If the disk is too full to save, the file keeps
 its old text and the new text stays in the window: a save needs room for both at once.
 
 ## Writing a program with a window
@@ -85,6 +85,8 @@ void _start(void) {
   It leaves out moves of the mouse: a program that needs them calls `ao_mouse_event` itself.
 - `ui_message("Delete it?", "Yes|No")` returns the button's number, or -1 for Esc.
   `ui_ask("Name:", text, sizeof text)` asks for a line of text.
+- `ao_clip_set(text, length)` and `ao_clip_get(buffer, max)` are the clipboard. `ui_drags = 1` makes `ui_wait` give
+  the mouse's moves with the left button down, for selecting.
 - `ao_window_title(text)` changes the title, `ao_write_file(name, data, length)` saves a whole file and
   keeps the old one if the new one does not fit, and `ao_spawn("\"/my docs/x.aob\" \"a b\"")` takes
   names with spaces in quotes.

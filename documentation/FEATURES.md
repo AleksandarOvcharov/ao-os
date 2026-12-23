@@ -181,6 +181,7 @@
 - **Interactive Shell**: Command-line interface with prompt
 - **Command Parsing**: Parse commands and arguments with flag support
 - **Command History**: Navigate through last 10 commands with Up/Down arrows
+- **Line Editing**: Left/Right move in the line; Tab completes commands, programs, files and folders
 - **Colored Prompt**: Green prompt for better visibility
 - **Error Handling**: Red error messages for invalid commands
 - **Command Buffer**: 256-character command buffer

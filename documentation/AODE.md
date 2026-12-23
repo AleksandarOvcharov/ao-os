@@ -64,6 +64,7 @@ New system calls:
 - `ao_window(title, width, height)`: opens the window with a chosen size, or -1 outside AODE.
 - `ao_window_size(&w, &h)`: the size now, after the user resized it.
 - `ao_window_title(title)`: another title.
+- `ao_clip_set(text, length)`, `ao_clip_get(buffer, max)`: the clipboard, `kernel/lib/clipboard.c`.
 
 ## What has to change first
 
@@ -112,7 +113,8 @@ Phases 1 to 5 are the core. After phase 6 it is a usable desktop.
 - Eight windows at once, fewer if memory runs out; opening one then fails with a message.
 - 16 processes in total, the desktop included.
 - ASCII and the 8x16 font only. No Cyrillic.
-- No clipboard, no drag and drop, no image files.
+- No drag and drop, no image files. The clipboard holds text only. In the terminal the mouse selects while the shell
+  or the editor is in front, not while a program is: its mouse events are the program's.
 - A program that is busy without sleeping holds the processor for 50 ms at a
   time. The desktop does not wait for that: it runs as soon as it wakes.
 

@@ -20,7 +20,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **PCI + Networking**: PCI scan, IRQ-driven NE2000 and virtio-net drivers, DHCP with lease renewal, ARP, IPv4 routing via gateway, ICMP ping, UDP, DNS resolver, TCP with a sliding window, congestion control and fast retransmit, and an HTTP/1.1 client (`wget`) that reaches the real internet through QEMU user-mode networking
 - **HTTPS**: an own TLS 1.3 client with certificate verification (X25519, ChaCha20-Poly1305 / AES-128-GCM, RSA and ECDSA signatures, built-in root authorities) - see *TLS* below
 - **40+ Shell Commands**: File operations, directory navigation, text editor, system tools, process management (`ps`, `kill`)
-- **Interactive Shell**: Command history, colored prompts, working directory display
+- **Interactive Shell**: Command history, line editing, Tab completion, colored prompts, working directory display
 - Serial console output for debugging (COM1)
 
 ## Requirements

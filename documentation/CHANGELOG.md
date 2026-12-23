@@ -2,6 +2,15 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Copy and paste, a better command line
+
+- A clipboard for all programs: up to 256 KB of text (`ao_clip_set`, `ao_clip_get`, system calls 56 and 57). It stays when the program that copied ends.
+- Notepad selects with the mouse, Shift with the arrows and Ctrl+A; Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes. Text fields of windows take Ctrl+V.
+- The desktop's terminal: a drag selects, Ctrl+C copies while something is selected (and stops the program otherwise), Ctrl+V pastes. At the prompt only the first line is pasted and it waits for Enter, so pasted text never runs by itself; the editor gets all of it.
+- The command line: Left and Right move in it, Tab completes commands, programs, files and folders, and shows what fits when there are several. Lines longer than the screen can be edited.
+- `AO_KEY_SHIFT` is added to the arrow and page keys while Shift is down, in windows. Shift codes that keyboards send around the arrows no longer count as Shift.
+- Without the desktop, Ctrl+C no longer ends a program made with `aoui.h`, which lost unsaved text in notepad; Ctrl+Q closes it.
+
 ## Unreleased - AODE, part 2: safer, sorted and polished
 
 - `install` does not run inside the desktop, where it froze the system. Esc in the first second keeps the desktop from starting at boot.
