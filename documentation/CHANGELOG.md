@@ -2,6 +2,16 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - System folders
+
+- The disk has folders with a purpose: `/bin` for programs, `/etc` for settings, `/dev` for devices, `/proc` for what is running, `/tmp` for files until the restart, `/usb` for sticks and `/user` for your files. Shells and the desktop's programs start in `/user`.
+- Programs run by name from any folder: `paint` instead of `/paint.aob`. The current folder comes first, then `/bin`. Tab, `which` and pipes know them too.
+- AO OS makes the folders on any FAT disk that it uses as its own, also one that was empty, and renews the programs when they are another version's.
+- The system's folders and programs cannot be deleted, moved or written over.
+- `ls` takes a folder, `cd` alone goes to `/user`, and `cd /dev` and `cd /proc/net` work. New: `/dev/random`.
+- Short names keep their small letters, as on Windows; they were always shown in capitals.
+- `aode.cfg` moved to `/etc/aode.cfg`. On a disk from before, programs and files in `/` stay there and can be deleted or moved by hand.
+
 ## Unreleased - USB
 
 - USB keyboards, mice and hubs work, also when plugged in later. `lsusb` lists the devices.

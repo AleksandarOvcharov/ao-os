@@ -22,7 +22,7 @@ and the programs made for it. The plan of the whole desktop is in `AODE.md`.
 
 To give a program an icon, draw it in `icons.c` and add its name in `desktop.c` (both in `kernel/aode/desktop/`).
 
-## Settings: `/aode.cfg`
+## Settings: `/etc/aode.cfg`
 
     boot=1
     color=008080

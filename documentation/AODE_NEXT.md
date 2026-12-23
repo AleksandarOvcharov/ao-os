@@ -75,7 +75,7 @@ Stop only the QEMU processes you started.
 
 **What happens:** start `aode`, type `install`, answer `y`. Within a second everything stands still.
 `cmd_install()` (`kernel/shell/commands/fs/mount.c`) takes `fs_lock()` and then asks questions. The
-desktop reads `/aode.cfg` every second and waits for that lock. But only the desktop passes keys on to
+desktop reads `/etc/aode.cfg` every second and waits for that lock. But only the desktop passes keys on to
 the terminal, so the installer never gets its answer. Both wait for each other.
 
 **Do:**
@@ -236,7 +236,7 @@ job. AODE gets the same:
         aode.c               start, main loop, active, abandon
         quit.c               aode_quit, may_quit, end_programs, sweep
         launch.c             aode_launch
-        config.c             /aode.cfg, aode_boot_wanted, aode_set_boot
+        config.c             /etc/aode.cfg, aode_boot_wanted, aode_set_boot
       draw/
         canvas.c             rectangles, text and pictures in memory
         compose.c            what changed, and copying it to the screen

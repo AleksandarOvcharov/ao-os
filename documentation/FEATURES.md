@@ -105,7 +105,7 @@
   - Magic number validation: `0x00424F41` ("AOB\0")
   - Program metadata: name, version, entry point, code size
   - Direct execution from shell by typing filename
-  - Example: `hello.aob` runs the program
+  - Example: `hello` or `hello.aob` runs the program, from the current folder or `/bin`
 
 ### Storage
 - FAT long file names, read and written, with Cyrillic letters too
@@ -142,17 +142,18 @@
   - AO OS starts from a stick, keeps its files there, and installs to it
 - **RAM Filesystem (ramfs)**:
   - In-memory filesystem (data is lost on reboot)
-  - Maximum of 32 files and folders
+  - Maximum of 64 files and folders; also mounted at `/tmp`
   - Maximum file size: 256 KiB
   - Maximum filename length: 31 characters + null terminator
   - Supports basic operations: create, write, read, list, delete
   - Automatic null terminator for text files
   - Fallback when no disk filesystem detected
+- **System folders** (`kernel/fs/system.c`): `/bin`, `/etc`, `/user` and `/tmp`, made at the first start, renewed with a new version, and protected
 - **VFS Mount Table**:
   - Longest-prefix path dispatch for mounted filesystem backends
   - Root mount at `/`
   - `/proc` process pseudo-filesystem with `/proc/processes`
-  - `/dev` device pseudo-filesystem with `/dev/null` and `/dev/zero`
+  - `/dev` device pseudo-filesystem with `/dev/null`, `/dev/zero` and `/dev/random`
   - Shell `mount`, `umount`, and `mounts` commands
   - The current directory can be in any mounted filesystem that has folders
 - **PCI + Network Bootstrap**:

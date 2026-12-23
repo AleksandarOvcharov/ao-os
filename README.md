@@ -13,6 +13,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **Enhanced CPUID**: Brand string, feature flags (SSE, AVX, NX...), family/model/stepping
 - **VESA graphics**: 1024x768 framebuffer text (128x48 cells, 16 colors, BIOS font), 80x25 VGA text mode when the BIOS has no such mode; 1000-line scrollback (PageUp/PageDown)
 - **Interrupt-Driven Keyboard**: PS/2 keyboard via IRQ1 with ring buffer (no polling)
+- **System folders**: `/bin`, `/etc`, `/dev`, `/proc`, `/tmp`, `/usb` and `/user` (see *Folders* below); system files cannot be deleted by mistake
 - **USB**: keyboards, mice, hubs, and sticks and disks that show up at `/usb` when plugged in (`lsusb`); needs a USB 3 (xHCI) controller
 - **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names, Cyrillic included
 - **AODE, an optional desktop**: windows, icons, a taskbar, a start menu and a clipboard, with a file manager, a text editor and settings (`aode` starts it)
@@ -109,7 +110,7 @@ ao-os/
 │   ├── process/         # Process table, creation, lifecycle, scheduler
 │   ├── syscall/         # System call dispatch and handlers
 │   ├── ipc/             # Pipes
-│   ├── fs/              # VFS, FAT12/16/32 (fat/), RAM fs, /proc and /dev
+│   ├── fs/              # VFS, FAT12/16/32 (fat/), RAM fs, /proc and /dev, system files (system.c)
 │   ├── drivers/         # display, input, storage, usb, pci, serial, time, net
 │   ├── net/             # core, link, ip, transport (udp, tcp/), dhcp, dns,
 │   │                    # http/, tls/
@@ -184,6 +185,22 @@ To reach the server from the host in QEMU, forward a port by adding
 At most 8 TCP connections, 4 listening ports, 8 UDP sockets and 4 TLS
 connections exist at once, shared with the kernel.
 
+## Folders
+
+| Folder | What is in it |
+|--------|---------------|
+| `/user` | your files; a shell starts here, and `cd` alone comes back |
+| `/bin` | programs. Type a name without `.aob` to run one from any folder; copy your own here too |
+| `/etc` | settings (`aode.cfg`) and the version of the system files |
+| `/dev` | devices: `null`, `zero`, `random` |
+| `/proc` | what is running (`processes`), and the network (`net`) |
+| `/tmp` | in memory: empty after every restart |
+| `/usb` | a USB stick, while it is plugged in (`/usb2`, `/usb3`) |
+
+AO OS makes them on the disk it uses at the first start, and renews the programs in `/bin` when they are another
+version's. The folders and the programs that come with AO OS cannot be deleted, moved or written over; the files in
+`/user` are never touched. A program is looked for in the current folder first, then in `/bin`.
+
 ## Available Commands
 
 - `help` - Display available commands
@@ -201,7 +218,7 @@ connections exist at once, shared with the kernel.
 - `wget <url> [file]` - Fetch over HTTP or HTTPS
 - `tcp-connect <ip> <port>`, `tcp-send <text>`, `tcp-recv`, `tcp-status`, `tcp-close` - Try a TCP connection by hand
 - `sconsole --status` - Display serial console status
-- `ls` - List files and directories in the active filesystem
+- `ls [folder]` - List files and folders
 - `cat <filename>` - Display file contents
 - `edit <filename>` - Edit file with simple text editor (ESC to save)
 - `write <filename> <content>` - Create or modify a file
@@ -211,14 +228,14 @@ connections exist at once, shared with the kernel.
 - `head <filename> [N]`, `wc <filename>`, `hexdump <filename>` - The first lines, the counts or the bytes of a file
 - `tree` / `which <name>` / `checkfs` - Show all folders, find a command or file, name the filesystem
 - `mkdir <dirname>` / `rmdir <dirname>` - Create or remove an empty directory
-- `cd <dirname>` / `pwd` - Navigate and display the current directory
+- `cd [dirname]` / `pwd` - Navigate and display the current directory
 - `mount <type> <path>` / `umount <path>` / `mounts` - Manage and list VFS mounts
 - `lsusb` - List USB devices; sticks are at `/usb`, `/usb2` and `/usb3`
-- `cat /proc/processes`, `cat /dev/null`, `cat /dev/zero` - Use pseudo-filesystems and devices
+- `cat /proc/processes`, `cat /dev/null`, `cat /dev/random` - Use pseudo-filesystems and devices
 - `aode` - Start the desktop; `aode exit` leaves it, `aode boot on` or `off` sets whether it starts at boot
 - `keyb [en|bg]` - English or Bulgarian letters; Alt+Shift changes them too
 - `install` - Reinstall AO OS, on the disk or stick it started from, using FAT12, FAT16, or FAT32
-- `*.aob` - Run an AOB program; append `&` for background execution
+- `<name>` or `<name>.aob` - Run a program from here or from `/bin`; append `&` for background execution
 - `mem` - Display memory usage statistics
 - `uptime` / `date` - Display system uptime, or the date and time
 - `ps`, `kill <pid>`, `waitpid <pid>`, `reap` - List, end, wait for and clear away processes
@@ -278,7 +295,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
   program writes to the terminal, not into the pipe
 - Text has one byte per character (code page Windows-1251). UTF-8 files are converted by `cat`, `edit` and notepad, and
   saved as UTF-8 again; other programs show their bytes. Other scripts are not supported
-- FAT long names use the letters of that page; a name that fits 8.3 is stored upper case. No permissions
+- FAT long names use the letters of that page; a name that fits 8.3 with both small and capital letters is stored in capitals. No permissions
 - `mount` and `umount` do not last over a restart
 - USB: only xHCI controllers (computers since about 2012). Sticks need FAT12/16/32, not exFAT, NTFS or GPT, and
   512-byte sectors; only the first FAT partition is used. Pulling a stick out during a write can damage its files.

@@ -27,7 +27,7 @@ The window system is a kernel subsystem, `kernel/aode/`. Applications are ordina
 
 | Folder | Job |
 |--------|-----|
-| `core/` | `aode.c` start and main loop, `quit.c` leaving, `launch.c` starting programs, `config.c` `/aode.cfg` |
+| `core/` | `aode.c` start and main loop, `quit.c` leaving, `launch.c` starting programs, `config.c` `/etc/aode.cfg` |
 | `draw/` | `canvas.c` drawing into memory, `compose.c` changed areas and the picture on the screen |
 | `wm/` | `window.c` windows and their surfaces, `stack.c` order and focus, `queue.c` keys and events that wait, `frame.c` borders and buttons, `input.c` who gets a key or a click |
 | `desktop/` | `desktop.c` and `icons.c` wallpaper and icons, `taskbar.c` bar and clock, `menu.c` start menu |
@@ -88,7 +88,7 @@ All eight are done. The programs and how to write one: `AODE_APPS.md`.
 Each phase ends with something that runs, is checked in QEMU, and is its own commit(s).
 
 1. **Ground work.** Page ranges, paths in the VFS, the kernel process, Alt.
-   Done when: `/apps/x.aob` starts from any directory; the host and QEMU tests pass.
+   Done when: `/bin/x.aob` starts from any directory; the host and QEMU tests pass.
 2. **Empty desktop.** `aode` shows a wallpaper and a taskbar with a clock; exit
    returns to the shell; a panic is still readable.
    Done when: 20 starts and exits leave the same amount of free memory.
