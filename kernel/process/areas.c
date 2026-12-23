@@ -12,6 +12,7 @@
 /* Far above everything of the kernel, each somewhere in a range of 1 TiB: an attacker cannot know where. */
 #define HEAP_AT    0x100000000000ull
 #define MAPS_AT    0x300000000000ull
+#define CODE_AT    0x500000000000ull
 #define STACK_AT   0x700000000000ull
 
 static uint64_t page_up(uint64_t v) { return (v + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1); }
@@ -21,6 +22,8 @@ static uint64_t somewhere(uint64_t from) {
     if (random_bytes(&r, sizeof r) != 0) r = arch_cycles() * 0x9E3779B97F4A7C15ull >> 20;     /* no good randomness: better than none */
     return from + (r & 0xFFFFFFF) * PAGE_SIZE;
 }
+
+uint64_t process_code_address(void) { return somewhere(CODE_AT); }
 
 void process_areas_init(process_t* p) {
     memset(p->areas, 0, sizeof p->areas);

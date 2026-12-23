@@ -1,9 +1,10 @@
 /* aobcompile: turns a compiled program into an .aob, the executable format of AO OS.
  *
- * The input is what the C compiler links for address 0x200000 (an ELF file;
- * it never reaches AO OS) or a raw flat binary that starts at 0x200000:
- *   x86_64-elf-gcc -std=gnu99 -ffreestanding -nostdlib -O2 -mno-red-zone -mno-sse -Iinclude \
- *       -e _start -Wl,-Ttext-segment=0x200000 -Wl,-z,max-page-size=4096 prog.c -o prog.out
+ * The input is what the C compiler links (an ELF file; it never reaches AO OS):
+ *   x86_64-elf-gcc -std=gnu99 -ffreestanding -nostdlib -O2 -mno-red-zone -mno-sse -Iinclude -fpie -pie \
+ *       -fvisibility=hidden -Wl,--no-dynamic-linker -e _start -Wl,-z,max-page-size=4096 prog.c -o prog.out
+ * That runs at any address (version 3). One linked for address 0x200000 with
+ * -fno-pie -no-pie -Wl,-Ttext-segment=0x200000 still works (version 2), and so does a raw flat binary for it.
  *   aobcompile [-w] prog.out prog.aob [name]
  * -w: the program opens a window, so the desktop does not run it in the terminal.
  */
@@ -12,23 +13,9 @@
 #include <stdint.h>
 #include <string.h>
 
-#define AOB_MAGIC   0x00424F41
-#define AOB_VERSION 2
-#define AOB_FLAG_WINDOW 1
-#define BASE        0x200000ULL
-#define MAX_IMAGE   (0x800000ULL - BASE)    /* up to USER_CODE_END */
+#include "../include/aob.h"
 
-typedef struct {
-    uint32_t magic;
-    uint16_t version;
-    uint16_t flags;
-    uint32_t entry_point;
-    uint32_t code_size;
-    uint32_t text_size;
-    uint32_t bss_size;
-    char name[32];
-    uint32_t reserved[4];
-} __attribute__((packed)) aob_header_t;
+#define BASE 0x200000ULL        /* USER_CODE_BASE */
 
 typedef struct {
     uint8_t ident[16];
@@ -51,51 +38,88 @@ static int die(const char* msg) {
 
 static uint64_t page_up(uint64_t v) { return (v + 4095) & ~4095ULL; }
 
-/* Lays the loadable segments out flat from BASE. */
-static int from_elf(const uint8_t* in, size_t len, aob_header_t* h, uint8_t** image) {
+static int by_value(const void* a, const void* b) {
+    uint32_t x = *(const uint32_t*)a, y = *(const uint32_t*)b;
+    return x < y ? -1 : x > y;
+}
+
+/* The words that hold an address, from the linker's table: their offsets go to *relocs, and what is there
+ * without the program's address into the image. */
+static int relocations(const elf_phdr_t* dynamic, const uint8_t* in, uint8_t* image, aob_header_t* h, uint32_t** relocs) {
+    const uint64_t* d = (const uint64_t*)(in + dynamic->offset);
+    uint64_t at = 0, size = 0;
+    for (uint64_t i = 0; i + 1 < dynamic->filesz / 8 && d[i]; i += 2) {
+        if (d[i] == 7) at = d[i + 1];                                   /* DT_RELA */
+        else if (d[i] == 8) size = d[i + 1];                            /* DT_RELASZ */
+        else if (d[i] == 1) return die("it needs a shared library");    /* DT_NEEDED */
+        else if ((d[i] == 2 || d[i] == 35) && d[i + 1]) return die("unknown relocations (link with -Wl,-z,nopack-relative-relocs)");   /* DT_PLTRELSZ, DT_RELRSZ */
+    }
+    if (at > h->code_size || size > h->code_size - at) return die("broken relocations");
+    const uint64_t* r = (const uint64_t*)(image + at);
+    uint32_t count = (uint32_t)(size / 24);
+    *relocs = malloc(count * 4 + 1);
+    if (!*relocs) return die("out of memory");
+    for (uint32_t i = 0; i < count; i++) {
+        if ((uint32_t)r[3 * i + 1] != 8) return die("something in it is not defined, or it was not compiled with -fpie -fvisibility=hidden");      /* R_X86_64_RELATIVE */
+        uint64_t where = r[3 * i];
+        if (where % 8) return die("a pointer that is not at a multiple of 8 (a packed structure?)");
+        if (where + 8 > h->code_size) return die("broken relocations");
+        (*relocs)[i] = (uint32_t)where;
+    }
+    for (uint32_t i = 0; i < count; i++) memcpy(image + (*relocs)[i], &r[3 * i + 2], 8);
+    qsort(*relocs, count, 4, by_value);
+    h->reloc_count = count;
+    return 0;
+}
+
+/* Lays the loadable segments out flat. */
+static int from_elf(const uint8_t* in, size_t len, aob_header_t* h, uint8_t** image, uint32_t** relocs) {
     const elf_header_t* e = (const elf_header_t*)in;
-    if (len < sizeof *e || e->ident[4] != 2 || e->machine != 62 || e->type != 2)
+    if (len < sizeof *e || e->ident[4] != 2 || e->machine != 62 || (e->type != 2 && e->type != 3))
         return die("not a 64-bit x86-64 executable");
     if (e->phentsize != sizeof(elf_phdr_t) || e->phoff + (uint64_t)e->phnum * sizeof(elf_phdr_t) > len)
         return die("broken program headers");
 
-    const elf_phdr_t* ph = (const elf_phdr_t*)(in + e->phoff);
+    h->version = e->type;                                    /* 3: linked with -pie, for any address */
+    const uint64_t base = e->type == 3 ? 0 : BASE;
+    const elf_phdr_t *ph = (const elf_phdr_t*)(in + e->phoff), *dynamic = 0;
     uint64_t file_end = 0, mem_end = 0, text_end = 0, data_start = ~0ULL;
     for (int i = 0; i < e->phnum; i++) {
+        if (ph[i].type == 2 && ph[i].offset + ph[i].filesz <= len) dynamic = &ph[i];     /* PT_DYNAMIC */
         if (ph[i].type != 1) continue;                       /* PT_LOAD */
-        if (ph[i].vaddr < BASE || ph[i].memsz < ph[i].filesz || ph[i].offset + ph[i].filesz > len)
-            return die("a segment is not linked at 0x200000 or above (link with -Wl,-Ttext-segment=0x200000)");
-        uint64_t f = ph[i].vaddr + ph[i].filesz - BASE, m = ph[i].vaddr + ph[i].memsz - BASE;
+        if (ph[i].vaddr < base || ph[i].memsz < ph[i].filesz || ph[i].offset + ph[i].filesz > len)
+            return die("a segment is not linked at 0x200000 or above (link with -pie, or with -Wl,-Ttext-segment=0x200000)");
+        uint64_t f = ph[i].vaddr + ph[i].filesz - base, m = ph[i].vaddr + ph[i].memsz - base;
         if (f > file_end) file_end = f;
         if (m > mem_end) mem_end = m;
         if (ph[i].flags & 2) {                               /* PF_W */
-            if (ph[i].vaddr - BASE < data_start) data_start = ph[i].vaddr - BASE;
+            if (ph[i].vaddr - base < data_start) data_start = ph[i].vaddr - base;
         } else if (page_up(m) > text_end) {
             text_end = page_up(m);
         }
     }
     if (mem_end == 0) return die("nothing to load");
-    if (mem_end > MAX_IMAGE) return die("the program is bigger than the 6 MiB user area");
-    if (e->entry < BASE || e->entry - BASE >= file_end) return die("the entry point is outside the code");
+    if (mem_end > (e->type == 3 ? AOB_MAX_IMAGE : AOB_MAX_FIXED)) return die("the program is too big (64 MiB, or 6 for a fixed address)");
+    if (e->entry < base || e->entry - base >= file_end) return die("the entry point is outside the code");
 
     *image = calloc(1, file_end);
     if (!*image) return die("out of memory");
     for (int i = 0; i < e->phnum; i++)
-        if (ph[i].type == 1) memcpy(*image + ph[i].vaddr - BASE, in + ph[i].offset, ph[i].filesz);
+        if (ph[i].type == 1) memcpy(*image + ph[i].vaddr - base, in + ph[i].offset, ph[i].filesz);
 
-    h->entry_point = (uint32_t)(e->entry - BASE);
+    h->entry_point = (uint32_t)(e->entry - base);
     h->code_size = (uint32_t)file_end;
     h->bss_size = (uint32_t)(mem_end - file_end);
     /* Read-only only if no writable byte shares its pages. */
     h->text_size = text_end <= data_start ? (uint32_t)text_end : 0;
-    return 0;
+    return e->type == 3 && dynamic ? relocations(dynamic, in, *image, h, relocs) : 0;
 }
 
 int main(int argc, char** argv) {
     int window = argc > 1 && strcmp(argv[1], "-w") == 0;
     if (window) { argv++; argc--; }
     if (argc < 3) {
-        fprintf(stderr, "Usage: aobcompile [-w] <program linked at 0x200000> <output.aob> [name]\n");
+        fprintf(stderr, "Usage: aobcompile [-w] <linked program> <output.aob> [name]\n");
         return 1;
     }
 
@@ -111,13 +135,14 @@ int main(int argc, char** argv) {
     aob_header_t h;
     memset(&h, 0, sizeof h);
     h.magic = AOB_MAGIC;
-    h.version = AOB_VERSION;
     h.flags = window ? AOB_FLAG_WINDOW : 0;
     uint8_t* image = in;
+    uint32_t* relocs = 0;
     if (len >= 4 && memcmp(in, "\x7f" "ELF", 4) == 0) {
-        if (from_elf(in, len, &h, &image)) return 1;
+        if (from_elf(in, len, &h, &image, &relocs)) return 1;
     } else {                                    /* flat binary: all of it writable */
-        if ((uint64_t)len > MAX_IMAGE) return die("the program is bigger than the 6 MiB user area");
+        if ((uint64_t)len > AOB_MAX_FIXED) return die("the program is bigger than 6 MiB");
+        h.version = 2;
         h.code_size = (uint32_t)len;
     }
 
@@ -127,9 +152,10 @@ int main(int argc, char** argv) {
     strncpy(h.name, name, sizeof h.name - 1);
 
     FILE* out = fopen(argv[2], "wb");
-    if (!out || fwrite(&h, sizeof h, 1, out) != 1 || fwrite(image, 1, h.code_size, out) != h.code_size || fclose(out) != 0)
+    if (!out || fwrite(&h, sizeof h, 1, out) != 1 || fwrite(image, 1, h.code_size, out) != h.code_size ||
+        (relocs && fwrite(relocs, 4, h.reloc_count, out) != h.reloc_count) || fclose(out) != 0)
         return die("cannot write the output");
-    printf("%s: %u bytes of code (%u read-only), %u of bss, entry +0x%x\n",
-           argv[2], h.code_size, h.text_size, h.bss_size, h.entry_point);
+    printf("%s: version %u, %u bytes of code (%u read-only), %u of bss, entry +0x%x, %u relocations\n",
+           argv[2], h.version, h.code_size, h.text_size, h.bss_size, h.entry_point, h.reloc_count);
     return 0;
 }

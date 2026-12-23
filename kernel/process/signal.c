@@ -5,7 +5,7 @@
 #define BIT(sig)    (1u << (sig))
 #define USER_FLAGS  0xCD5ULL        /* the status flags and DF, nothing else */
 
-static int user_code(uint64_t a) { return a >= USER_CODE_BASE && a < USER_CODE_END; }
+static int user_code(uint64_t a) { return a >= current_process->image_start && a < current_process->image_end; }
 
 /* Whether a context fits on the stack there, with memory under it. */
 static int user_frame(uint64_t a) {

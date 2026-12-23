@@ -19,7 +19,7 @@
 #define SEL_USER_DS    0x2B   /* 0x28 | RPL 3 */
 #define SEL_USER_CS    0x33   /* 0x30 | RPL 3 */
 
-/* User memory layout */
+/* User memory layout. Programs that are linked for one address (aob.h): */
 #define USER_CODE_BASE  0x00200000
 #define USER_CODE_END   0x00800000   /* with its variables; the stack and the heap are elsewhere (areas.c) */
 #define USER_API_BASE   0x00090000
@@ -92,6 +92,7 @@ typedef struct {
     int in_signal;              /* a handler is running: others wait */
 
     char cwd[256];              /* current directory (absolute path), starts as the parent's */
+    uint64_t image_start, image_end;    /* code and variables */
     area_t areas[AREAS];
 } process_t;
 
@@ -128,6 +129,7 @@ int process_setup_user_args(process_t* p, const char* full_cmd);
 
 /* areas.c */
 void process_areas_init(process_t* p);
+uint64_t process_code_address(void);    /* somewhere for a program that runs anywhere */
 /* The current program touched this address: 0 if it has memory now, else why it may not. */
 #define FAULT_FORBIDDEN 1
 #define FAULT_NO_MEMORY 2

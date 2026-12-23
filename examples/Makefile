@@ -2,7 +2,7 @@
 
 CC = x86_64-elf-gcc
 CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -O2 -nostdlib -mno-red-zone -mno-sse -I../include \
-         -e _start -Wl,-Ttext-segment=0x200000 -Wl,-z,max-page-size=4096
+         -fpie -pie -fvisibility=hidden -e _start -Wl,--no-dynamic-linker -Wl,-z,max-page-size=4096
 AOBCOMPILE = ../build/aobcompile
 
 AOBS = $(patsubst %.c,%.aob,$(wildcard *.c))

@@ -1,8 +1,6 @@
 /* Hostile user program: hands the kernel pointers it must refuse.
  * Build as an .aob with read-only text (it matters for the output-buffer checks):
- *   x86_64-elf-gcc -ffreestanding -nostdlib -O2 -mno-red-zone -mno-sse -Iinclude -e _start \
- *       -Wl,-Ttext-segment=0x200000 -Wl,-z,max-page-size=4096 tools/tests/user/badptr.c -o badptr.out
- *   build/aobcompile badptr.out badptr.aob
+ * (tools/tests/qemu_memory.py does).
  * Every line it prints must end in "ok". */
 #include "ao.h"
 

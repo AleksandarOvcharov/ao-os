@@ -31,17 +31,23 @@ static int checks, failed;
 /* What the loader may count on */
 static int loadable(const aob_header_t* h) {
     uint64_t memory = (uint64_t)h->code_size + h->bss_size, text = h->version == 1 ? 0 : h->text_size;
-    return memory <= AOB_MAX_IMAGE && h->entry_point < h->code_size && text <= memory + 4095 && text % 4096 == 0;
+    return memory <= (h->version == 3 ? AOB_MAX_IMAGE : AOB_MAX_FIXED) && h->entry_point < h->code_size && text <= memory + 4095 && text % 4096 == 0 &&
+        (h->version != 3 || (uint64_t)h->reloc_count * 8 <= h->code_size);
 }
 
 static void aob_checks(void) {
-    aob_header_t good = { .magic = AOB_MAGIC, .version = 2, .entry_point = 100, .code_size = 9000, .text_size = 8192, .bss_size = 50, .name = "good" };
+    aob_header_t good = { .magic = AOB_MAGIC, .version = 3, .entry_point = 100, .code_size = 9000, .text_size = 8192, .bss_size = 50, .name = "good", .reloc_count = 5 };
     CHECK(aob_check(&good) == 0);
     BAD(magic, 0); BAD(version, 0); BAD(version, 99); BAD(name[1], '\n');
     BAD(code_size, 0); BAD(code_size, 0xFFFFFFFF); BAD(bss_size, 0xFFFFFFFF); BAD(bss_size, AOB_MAX_IMAGE - 8999);
     BAD(entry_point, 9000); BAD(entry_point, 8192); BAD(text_size, 100); BAD(text_size, 0xFFFFF000); BAD(text_size, 16384);
+    BAD(flags, 2); BAD(reloc_count, 1126); BAD(reserved[0], 1); BAD(reserved[2], 1);
     aob_header_t most = good;
     most.bss_size = AOB_MAX_IMAGE - 9000;
+    CHECK(aob_check(&most) == 0);
+    most.version = 2;
+    CHECK(aob_check(&most) != 0);
+    most.bss_size = AOB_MAX_FIXED - 9000;
     CHECK(aob_check(&most) == 0);
     most = good; most.text_size = 12288;            /* up to the end of the last page */
     CHECK(aob_check(&most) == 0);
@@ -53,7 +59,7 @@ static void aob_checks(void) {
         aob_header_t h = good;
         for (int n = 0; n < 1 + i % 3; n++) {
             seed = seed * 1103515245 + 12345;
-            uint32_t at = (seed >> 16) % 24;
+            uint32_t at = (seed >> 16) % sizeof h;
             seed = seed * 1103515245 + 12345;
             ((uint8_t*)&h)[at] = i % 2 ? (uint8_t)(seed >> 16) : ((uint8_t*)&h)[at] ^ (uint8_t)(1 << (seed >> 16) % 8);
         }

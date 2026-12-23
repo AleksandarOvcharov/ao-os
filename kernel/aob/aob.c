@@ -18,6 +18,23 @@ static void discard(uint64_t pid) {
     process_waitpid(pid, 0, 1);
 }
 
+/* The words of version 3 that hold an address, in order. */
+static int relocate(process_t* proc, const char* filename, const aob_header_t* h, uint64_t base) {
+    uint32_t at[CHUNK / 4];
+    int64_t last = -8;
+    for (uint32_t done = 0; done < h->reloc_count; ) {
+        uint32_t n = h->reloc_count - done < CHUNK / 4 ? h->reloc_count - done : CHUNK / 4;
+        if (fs_read_at(filename, sizeof *h + h->code_size + done * 4, (char*)at, n * 4) != (int)(n * 4)) return -1;
+        for (uint32_t i = 0; i < n; i++) {
+            if (at[i] % 8 || at[i] <= last || (uint64_t)at[i] + 8 > h->code_size) return -1;
+            last = at[i];
+            *(uint64_t*)(uintptr_t)vmm_get_physical_in(proc->cr3, base + at[i]) += base;      /* aligned: in one page */
+        }
+        done += n;
+    }
+    return 0;
+}
+
 static int fail(const char* why) {
     klog_error(why);
     return -1;
@@ -52,17 +69,20 @@ int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_
     memcpy(pname, h.name[0] ? h.name : filename, sizeof pname - 1);
     pname[sizeof pname - 1] = '\0';
 
-    process_t* proc = process_create(pname, USER_CODE_BASE + h.entry_point, 1);
+    uint64_t base = h.version == 3 ? process_code_address() : USER_CODE_BASE;
+    process_t* proc = process_create(pname, base + h.entry_point, 1);
     if (!proc) return -1;
+    proc->image_start = base;
+    proc->image_end = base + (uint64_t)h.code_size + h.bss_size;
     proc->stdin_pipe = stdin_pipe;
     proc->stdout_pipe = stdout_pipe;
 
     /* Text: user, read-only. The rest: writable and, where the CPU can, not executable. */
     uint64_t data_flags = PTE_WRITABLE | ((h.text_size && vmm_nx_supported()) ? PTE_NX : 0);
-    uint64_t end = USER_CODE_BASE + (h.code_size > h.text_size ? ((uint64_t)h.code_size + 4095) / 4096 * 4096 : h.text_size);
-    proc->areas[AREA_BSS] = (area_t){ .start = end, .end = USER_CODE_BASE + (uint64_t)h.code_size + h.bss_size, .flags = data_flags };      /* the rest, all zero */
-    for (uint64_t va = USER_CODE_BASE; va < end; va += 4096) {
-        uint64_t flags = va < USER_CODE_BASE + h.text_size ? 0 : data_flags;
+    uint64_t end = base + (h.code_size > h.text_size ? ((uint64_t)h.code_size + 4095) / 4096 * 4096 : h.text_size);
+    proc->areas[AREA_BSS] = (area_t){ .start = end, .end = proc->image_end, .flags = data_flags };      /* the rest, all zero */
+    for (uint64_t va = base; va < end; va += 4096) {
+        uint64_t flags = va < base + h.text_size ? 0 : data_flags;
         if (process_map_user_page(proc, va, flags) != 0) { discard(proc->pid); return fail("Out of memory for AOB"); }
     }
 
@@ -70,11 +90,15 @@ int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_
     for (uint32_t done = 0; done < h.code_size; ) {
         uint32_t want = h.code_size - done < CHUNK ? h.code_size - done : CHUNK;
         if (fs_read_at(filename, sizeof h + done, buf, want) != (int)want ||
-            process_write_user(proc, USER_CODE_BASE + done, buf, want) != 0) {
+            process_write_user(proc, base + done, buf, want) != 0) {
             discard(proc->pid);
             return fail("AOB file is shorter than its header says");
         }
         done += want;
+    }
+    if (h.version == 3 && relocate(proc, filename, &h, base) != 0) {
+        discard(proc->pid);
+        return fail("Invalid addresses in AOB file");
     }
 
     uint64_t api[8] = { AO_API_MAGIC };

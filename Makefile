@@ -36,8 +36,8 @@ KERNEL_OBJS = $(C_SRCS:%.c=$(BUILD_DIR)/%.o) $(BUILD_DIR)/apps_data.o
 # The programs every installation gets, built into .aob files and carried inside the kernel. Those in
 # apps/window/ open a window on the desktop, those in apps/terminal/ run in its terminal. A program is
 # NAME.c, or a folder NAME/ with a main.c; all .c files there and one folder below belong to it.
-APP_CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -O2 -nostdlib -mno-red-zone -mno-sse -fno-pie -no-pie \
-             -Iinclude -e _start -Wl,-Ttext-segment=0x200000 -Wl,-z,max-page-size=4096
+APP_CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -O2 -nostdlib -mno-red-zone -mno-sse -fpie -pie -fvisibility=hidden \
+             -Iinclude -e _start -Wl,--no-dynamic-linker -Wl,-z,max-page-size=4096
 APP_NAMES = $(basename $(notdir $(wildcard apps/*/*.c))) $(notdir $(patsubst %/main.c,%,$(wildcard apps/*/*/main.c)))
 APP_AOBS = $(patsubst %,$(BUILD_DIR)/apps/%.aob,$(sort $(APP_NAMES)))
 app_srcs = $(wildcard apps/*/$1.c apps/*/$1/*.c apps/*/$1/*/*.c) $(SRCS_$1)
@@ -152,7 +152,7 @@ $(BUILD_DIR)/mkfs-ao: tools/mkfs-ao.c tools/hostio.h | $(BUILD_DIR)
 $(BUILD_DIR)/fsck-ao: tools/fsck-ao.c tools/hostio.h | $(BUILD_DIR)
 	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
 
-$(BUILD_DIR)/aobcompile: tools/aobcompile.c | $(BUILD_DIR)
+$(BUILD_DIR)/aobcompile: tools/aobcompile.c include/aob.h | $(BUILD_DIR)
 	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
 
 $(BUILD_DIR)/mkapps: tools/mkapps.c | $(BUILD_DIR)

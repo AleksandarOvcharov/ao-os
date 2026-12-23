@@ -13,13 +13,16 @@ MKFS = os.path.join(ROOT, "build", "mkfs-ao" + EXE)
 PORT = 5611
 KEYS = {' ': 'spc', '.': 'dot', '-': 'minus', '/': 'slash', '\n': 'ret'}
 
-def program(name):
+ANYWHERE = ["-fpie", "-pie", "-fvisibility=hidden", "-Wl,--no-dynamic-linker"]
+FIXED = ["-fno-pie", "-no-pie", "-Wl,-Ttext-segment=0x200000"]
+
+def program(name, how=ANYWHERE):
     """tools/tests/user/<name>.c as an executable of AO OS."""
     os.makedirs(OUT, exist_ok=True)
     linked = os.path.join(OUT, name + ".out")
     aob = os.path.join(OUT, name + ".aob")
     subprocess.check_call(os.environ.get("AO_CC", "x86_64-elf-gcc").split() + ["-std=gnu99", "-ffreestanding", "-O2", "-nostdlib", "-mno-red-zone",
-                           "-mno-sse", "-I" + os.path.join(ROOT, "include"), "-e", "_start", "-Wl,-Ttext-segment=0x200000",
+                           "-mno-sse", "-I" + os.path.join(ROOT, "include"), "-e", "_start"] + how + [
                            "-Wl,-z,max-page-size=4096", os.path.join(ROOT, "tools/tests/user", name + ".c"), "-o", linked])
     subprocess.check_call([os.path.join(ROOT, "build", "aobcompile" + EXE), linked, aob, name])
     return open(aob, "rb").read()

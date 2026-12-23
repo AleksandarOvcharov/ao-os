@@ -78,6 +78,11 @@ static void kill_faulting_process(registers_t* regs, const char* why) {
     terminal_writestring(why);
     terminal_writestring("\n  RIP=");
     print_hex(regs->rip);
+    if (regs->rip >= p->image_start && regs->rip < p->image_end) {     /* it starts somewhere else each time */
+        terminal_writestring(" (program+");
+        print_hex(regs->rip - p->image_start);
+        terminal_writestring(")");
+    }
     if (regs->int_no == 14) {
         terminal_writestring((regs->err_code & 16) ? "  executing " :
                              (regs->err_code & 2) ? "  writing " : "  reading ");

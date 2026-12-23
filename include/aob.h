@@ -3,33 +3,35 @@
 
 #include <stdint.h>
 
-/* AOB, the only executable format of AO OS. A program is written in C
- * against include/ao.h and turned into an .aob by tools/aobcompile.
+/* AOB, the only executable format of AO OS: documentation/AOB.md. A program is written in C against
+ * include/ao.h and turned into an .aob by tools/aobcompile.
  *
- * The file is this header followed by code_size bytes, loaded at
- * USER_CODE_BASE (0x200000), then bss_size zeroed bytes. Version 2 splits
- * the image: the first text_size bytes (page aligned: code and read-only
- * data; it may run past code_size into the last page) are not writable, the
- * rest (data, bss) is not executable. Version 1
- * files have no split and the whole image is writable and executable. */
+ * The file is this header, code_size bytes, then (version 3) reloc_count offsets of 4 bytes. The image is
+ * code_size bytes from the file and bss_size zeros. Its first text_size bytes (whole pages: code and
+ * read-only data) are not writable, the rest is not executable.
+ * Version 3 runs at any address: each offset names an 8-byte word of the image that the address is added
+ * to. Versions 1 and 2 are linked for USER_CODE_BASE; in version 1 all of the image is writable and
+ * executable. */
 
 #define AOB_MAGIC 0x00424F41      /* "AOB\0" */
-#define AOB_VERSION 2
+#define AOB_VERSION 3
 #define AOB_FLAG_WINDOW 1         /* opens a window; without it the desktop runs the program in the terminal */
 
 typedef struct {
     uint32_t magic;
-    uint16_t version;         /* 1 or 2 */
+    uint16_t version;         /* 1, 2 or 3 */
     uint16_t flags;           /* AOB_FLAG_WINDOW */
-    uint32_t entry_point;     /* offset from the start of the code */
+    uint32_t entry_point;     /* offset from the start of the image */
     uint32_t code_size;       /* bytes in the file after the header */
-    uint32_t text_size;       /* v2: read-only executable part, a multiple of 4096 */
+    uint32_t text_size;       /* since 2: read-only executable part, a multiple of 4096 */
     uint32_t bss_size;        /* zeroed bytes after the code */
     char name[32];            /* program name */
-    uint32_t reserved[4];
+    uint32_t reloc_count;     /* since 3: words to add the address to */
+    uint32_t reserved[3];     /* 0 */
 } __attribute__((packed)) aob_header_t;
 
-#define AOB_MAX_IMAGE 0x600000    /* code and variables, from USER_CODE_BASE to USER_CODE_END */
+#define AOB_MAX_FIXED 0x600000    /* code and variables of versions 1 and 2, from USER_CODE_BASE to USER_CODE_END */
+#define AOB_MAX_IMAGE 0x4000000   /* of version 3: 64 MiB */
 
 /* 0, or what is wrong with a header. */
 const char* aob_check(const aob_header_t* h);
