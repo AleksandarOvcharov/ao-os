@@ -31,7 +31,7 @@ The window system is a kernel subsystem, `kernel/aode/`. Applications are ordina
 | `draw/` | `canvas.c` drawing into memory, `compose.c` changed areas and the picture on the screen |
 | `wm/` | `window.c` windows and their surfaces, `stack.c` order and focus, `queue.c` keys and events that wait, `frame.c` borders and buttons, `input.c` who gets a key or a click |
 | `desktop/` | `desktop.c` and `icons.c` wallpaper and icons, `taskbar.c` bar and clock, `menu.c` start menu |
-| `programs/` | `syscalls.c` a program's calls, `termwin.c` the terminal in a window |
+| `programs/` | `syscalls.c` a program's calls, `termwin.c` the terminal in a window, `termclip.c` copying from it and pasting |
 
 `aode_internal.h` is shared by all of them, `wm/wm.h` by those that work with windows.
 
@@ -112,7 +112,7 @@ Phases 1 to 5 are the core. After phase 6 it is a usable desktop.
 - One terminal window: the shell and the terminal keep their state in global variables.
 - Eight windows at once, fewer if memory runs out; opening one then fails with a message.
 - 16 processes in total, the desktop included.
-- ASCII and the 8x16 font only. No Cyrillic.
+- Latin and Cyrillic letters in the 8x16 font only.
 - No drag and drop, no image files. The clipboard holds text only. In the terminal the mouse selects while the shell
   or the editor is in front, not while a program is: its mouse events are the program's.
 - A program that is busy without sleeping holds the processor for 50 ms at a

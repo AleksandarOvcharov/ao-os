@@ -43,7 +43,9 @@ All three also work without the desktop, on the whole screen. Ctrl+Q closes them
 | `settings.aob` | wallpaper color, start at boot; saved at once | Space: start at boot |
 
 Limits: `files` deletes only empty folders and does not start programs that work in the terminal. `notepad` does not wrap long lines, has no undo,
-and shows a tab as one space. Without the desktop Shift with the arrows does not select. If the disk is too full to save, the file keeps
+and shows a tab as one space. Without the desktop Shift with the arrows does not select.
+New files have one byte per letter (Windows-1251); a UTF-8 file stays UTF-8. One with characters that the page does not
+have is shown byte by byte, so that saving it loses nothing. If the disk is too full to save, the file keeps
 its old text and the new text stays in the window: a save needs room for both at once.
 
 ## Writing a program with a window
@@ -90,6 +92,9 @@ void _start(void) {
 - `ao_window_title(text)` changes the title, `ao_write_file(name, data, length)` saves a whole file and
   keeps the old one if the new one does not fit, and `ao_spawn("\"/my docs/x.aob\" \"a b\"")` takes
   names with spaces in quotes.
+- Text has one byte per character, in code page 1251 (`include/cp1251.h`). `cp1251_is_text(key)` is true for what can be
+  typed, `cp1251_latin(key)` gives the Latin letter on a key, for letters that are commands, and `utf8_to_cp1251` and
+  `cp1251_to_utf8` convert.
 - `ui_list_t` is a list with a scroll bar; see `apps/files.c`.
 - `ao_print` goes to the terminal, not to the window.
 

@@ -66,13 +66,13 @@ make run
 
 | Test | What it covers |
 |------|----------------|
-| `test-kernel` | paths, strings and page ranges |
+| `test-kernel` | paths, strings, page ranges, the keyboard and UTF-8 |
 | `test-aode` | the desktop's windows, menu, taskbar and settings file |
 | `test-fat`, `test-ramfs` | the filesystems |
 | `test-shell` | the shell's file commands |
 | `test-net`, `test-tls` | network messages, TCP, cryptography and TLS |
-| `test-qemu` | file, memory and process calls of a program |
-| `test-qemu-aode` | the desktop, its programs and the installer, by mouse and keyboard |
+| `test-qemu` | file, memory and process calls of a program, UTF-8 files, a slow disk |
+| `test-qemu-aode` | the desktop, its programs, the command line, Cyrillic and the installer, by mouse and keyboard |
 
 GitHub runs all of them for every push to `main` and `aode-*`, the first seven with the compiler's memory checkers.
 
@@ -92,6 +92,11 @@ Test in QEMU and at least one other virtualization platform if possible.
 - Test all affected functionality
 - Keep README, BUILD, FEATURES, and CHANGELOG synchronized with user-visible changes
 - Keep commits atomic and well-described
+
+## License
+
+AO OS is under the GNU General Public License, version 3 (see `LICENSE`). By sending a contribution you agree that it is
+published under that license.
 
 ## Questions?
 

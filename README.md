@@ -13,13 +13,15 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **Enhanced CPUID**: Brand string, feature flags (SSE, AVX, NX...), family/model/stepping
 - **VESA graphics**: 1024x768 framebuffer text (128x48 cells, 16 colors, BIOS font), 80x25 VGA text mode when the BIOS has no such mode; 1000-line scrollback (PageUp/PageDown)
 - **Interrupt-Driven Keyboard**: PS/2 keyboard via IRQ1 with ring buffer (no polling)
-- **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectory support
+- **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names, Cyrillic included
+- **AODE, an optional desktop**: windows, icons, a taskbar, a start menu and a clipboard, with a file manager, a text editor and settings (`aode` starts it)
+- **Cyrillic**: Bulgarian letters on the screen, in files and in file names, and a Bulgarian phonetic keyboard (Alt+Shift)
 - **AOB executables**: the only program format, written in C against `include/ao.h` (files, heap, network, graphics and mouse system calls)
 - **Per-Process Page Tables**: User processes run with private CR3 address spaces and isolated user pages
 - **VFS + Block Cache**: FAT/RAMFS are mounted through a VFS mount table with cached sector I/O for FAT
 - **PCI + Networking**: PCI scan, IRQ-driven NE2000 and virtio-net drivers, DHCP with lease renewal, ARP, IPv4 routing via gateway, ICMP ping, UDP, DNS resolver, TCP with a sliding window, congestion control and fast retransmit, and an HTTP/1.1 client (`wget`) that reaches the real internet through QEMU user-mode networking
 - **HTTPS**: an own TLS 1.3 client with certificate verification (X25519, ChaCha20-Poly1305 / AES-128-GCM, RSA and ECDSA signatures, built-in root authorities) - see *TLS* below
-- **40+ Shell Commands**: File operations, directory navigation, text editor, system tools, process management (`ps`, `kill`)
+- **60 Shell Commands**: File operations, directory navigation, text editor, system tools, process management (`ps`, `kill`)
 - **Interactive Shell**: Command history, line editing, Tab completion, colored prompts, working directory display
 - Serial console output for debugging (COM1)
 
@@ -51,6 +53,7 @@ make test-net # Host unit tests for checksums, DNS, HTTP, DHCP and TCP
 make test-tls # Crypto test vectors and TLS handshakes against openssl
 make test-ramfs # RAM filesystem unit tests
 make test-kernel test-aode # Paths, strings and memory; the desktop's windows, menu, taskbar and settings
+make test-qemu # File, memory and process calls, UTF-8 files and a slow disk, in QEMU
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make clean    # Clean build files
 ```
@@ -110,10 +113,13 @@ ao-os/
 │   ├── crypto/          # Hashes, HKDF, AEAD ciphers, X25519, RSA, ECDSA
 │   ├── shell/           # core/ (line editing, dispatch, pipes) and commands/
 │   ├── aob/             # AOB loader
+│   ├── aode/            # The desktop: core, draw, wm, desktop, programs
 │   ├── editor/          # Text editor
 │   ├── installer/       # OS installer
 │   └── lib/             # String and memory functions
-├── include/             # Headers
+├── apps/                # Programs that every installation gets
+├── examples/            # Network programs
+├── include/             # Headers; programs use ao.h, and aoui.h for windows
 ├── documentation/
 ├── tools/               # FAT formatter/checker, root certificate generator
 │   └── tests/           # Host tests and hostile user programs
@@ -158,7 +164,7 @@ Programs are C files built into `.aob` files (`make host-tools` once, then):
 make -C examples
 ```
 
-Programs that every installation gets are in `apps/` (`fm.aob`, `more.aob`, `grep.aob`, `sort.aob`, `head.aob`, `tail.aob`, `wc.aob`, `find.aob`, `snake.aob`, `paint.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file there.
+Programs that every installation gets are in `apps/` (`files.aob`, `notepad.aob`, `settings.aob`, `fm.aob`, `more.aob`, `grep.aob`, `sort.aob`, `head.aob`, `tail.aob`, `wc.aob`, `find.aob`, `snake.aob`, `paint.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file there; `documentation/AODE_APPS.md` shows how to give it a window.
 
 The network examples in `examples/` (copy their `.aob` files to a disk AO OS can read):
 
@@ -187,6 +193,10 @@ connections exist at once, shared with the kernel.
 - `netstat` - Display PCI/network stack status
 - `ping <ipv4>` - Send an ARP request or ICMP echo packet through the network stack
 - `udp-send <ip> <port> <text>` / `udp-listen` - Send UDP text and display the last received UDP packet
+- `netconf` / `dhcp` - Show the network settings, or ask for them again
+- `nslookup <host>` - Look a name up
+- `wget <url> [file]` - Fetch over HTTP or HTTPS
+- `tcp-connect <ip> <port>`, `tcp-send <text>`, `tcp-recv`, `tcp-status`, `tcp-close` - Try a TCP connection by hand
 - `sconsole --status` - Display serial console status
 - `ls` - List files and directories in the active filesystem
 - `cat <filename>` - Display file contents
@@ -194,18 +204,39 @@ connections exist at once, shared with the kernel.
 - `write <filename> <content>` - Create or modify a file
 - `rm <filename>` - Remove a file
 - `touch <filename>` - Create an empty file
+- `cp <from> <to>` / `mv <from> <to>` / `rename <old> <new>` - Copy, move or rename a file
+- `head <filename> [N]`, `wc <filename>`, `hexdump <filename>` - The first lines, the counts or the bytes of a file
+- `tree` / `which <name>` / `checkfs` - Show all folders, find a command or file, name the filesystem
 - `mkdir <dirname>` / `rmdir <dirname>` - Create or remove an empty directory
 - `cd <dirname>` / `pwd` - Navigate and display the current directory
 - `mount <type> <path>` / `umount <path>` / `mounts` - Manage and list VFS mounts
 - `cat /proc/processes`, `cat /dev/null`, `cat /dev/zero` - Use pseudo-filesystems and devices
 - `aode` - Start the desktop; `aode exit` leaves it, `aode boot on` or `off` sets whether it starts at boot
+- `keyb [en|bg]` - English or Bulgarian letters; Alt+Shift changes them too
 - `install` - Reinstall AO OS using FAT12, FAT16, or FAT32
 - `*.aob` - Run an AOB program; append `&` for background execution
 - `mem` - Display memory usage statistics
-- `uptime` - Display system uptime
+- `uptime` / `date` - Display system uptime, or the date and time
+- `ps`, `kill <pid>`, `waitpid <pid>`, `reap` - List, end, wait for and clear away processes
+- `sleep <seconds>`, `calc 10 + 3`, `history`, `neofetch`
 - `color <fg>` - Change text color (e.g., `color light_green`)
 - `reboot` - Reboot the system
 - `shutdown` - Shutdown the system
+
+### Keys
+
+| Key | At the prompt |
+|-----|---------------|
+| Left, Right | move in the line |
+| Up, Down | the last 10 commands |
+| Tab | completes commands, programs, files and folders; shows what fits when there are several |
+| PageUp, PageDown | earlier output |
+| Ctrl+C | ends the running program; in the desktop it copies while text is selected |
+| Ctrl+V | pastes, in the desktop |
+| Alt+Shift | English or Bulgarian letters |
+
+The Bulgarian keyboard is the traditional phonetic one: `q` is я, `w` в, `y` ъ, `v` ж, `x` ь, `` ` `` ч, `[` ш, `]` щ and
+`\` ю. Commands are typed with English letters.
 
 ### Available Colors
 
@@ -240,7 +271,9 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - Programs start children (`ao_spawn`) and wait for them; there are no
   process groups, and Ctrl+C does not reach a shell pipeline. A child of a piped
   program writes to the terminal, not into the pipe
-- FAT long names are ASCII; a name that fits 8.3 is stored upper case. No permissions
+- Text has one byte per character (code page Windows-1251). UTF-8 files are converted by `cat`, `edit` and notepad, and
+  saved as UTF-8 again; other programs show their bytes. Other scripts are not supported
+- FAT long names use the letters of that page; a name that fits 8.3 is stored upper case. No permissions
 - VFS has mount/umount commands, `/proc`, and `/dev`, but lacks per-mount CWD tracking and persistent multi-disk mount configuration
 - Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)
 - Programs are position-dependent flat images linked at 0x200000 (no relocation or dynamic linking); there is no ELF support, by design
@@ -263,12 +296,21 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 For detailed documentation, see the `documentation/` folder:
 - **BUILD.md** - Detailed build instructions and toolchain setup
 - **FEATURES.md** - Comprehensive feature list and roadmap
+- **AODE.md** - The desktop: how it works, its decisions and limits
+- **AODE_APPS.md** - The desktop's programs, and how to write one
 - **CHANGELOG.md** - Version history and changes
 - **CONTRIBUTING.md** - Guidelines for contributing
 
 ## License
 
-MIT License - Feel free to use and modify.
+Copyright (C) 2026 Aleksandar Ovcharov and contributors
+
+AO OS is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License,
+version 3, as published by the Free Software Foundation. It comes without any warranty. The full text is in
+[LICENSE](LICENSE).
+
+It was under the MIT License until December 2026. Code from that time keeps its notice, which is in
+[documentation/LICENSE-MIT.txt](documentation/LICENSE-MIT.txt).
 
 ## Author
 

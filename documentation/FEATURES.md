@@ -78,7 +78,8 @@
   - Feature detection: FPU, SSE, SSE2, SSE3, SSE4.1, SSE4.2, AVX, APIC, NX, Long Mode
 
 ### Display
-- **VESA graphics**: 32-bit linear framebuffer picked by the bootloader (1920x1080 down to 640x480, chosen in the boot menu; 1024x768 by default), a status bar, `gfx.h` for pixel drawing drawing text with the BIOS 8x16 font; falls back to the 80x25 VGA text mode
+- **VESA graphics**: 32-bit linear framebuffer picked by the bootloader (1920x1080 down to 640x480, chosen in the boot menu; 1024x768 by default), a status bar, `gfx.h` for drawing pixels and text with the BIOS 8x16 font; falls back to the 80x25 VGA text mode
+- **Cyrillic**: the 64 letters and the common signs of code page 1251, drawn to match the BIOS font (graphics modes only)
 - **Color Support**: 16 foreground and 16 background colors
 - **Hardware Cursor**: Blinking cursor that follows typing in real-time
 - **Scrolling**: Automatic screen scrolling when text reaches bottom
@@ -93,6 +94,8 @@
 ### Desktop (AODE, optional)
 - `aode` starts it, `aode exit` leaves it, `aode boot on` starts it at every boot (Esc within a second stays in the shell)
 - Windows that move, resize, minimize and close; a taskbar with a clock; icons; a start menu, also with Ctrl+Esc
+- A clipboard: notepad, text fields and the terminal copy and paste (Ctrl+C, Ctrl+X, Ctrl+V)
+- A button on the bar for English or Bulgarian letters
 - The shell keeps running in a terminal window
 - `files.aob`, `notepad.aob`, `settings.aob`, `paint.aob` and `snake.aob`; more in `AODE.md` and `AODE_APPS.md`
 
@@ -105,7 +108,7 @@
   - Example: `hello.aob` runs the program
 
 ### Storage
-- FAT long file names (ASCII), read and written
+- FAT long file names, read and written, with Cyrillic letters too
 - **Filesystem Abstraction Layer**:
   - Generic filesystem interface (`fs_init()`, `fs_create()`, `fs_read()`, `fs_delete()`, `fs_list()`)
   - Decouples applications from filesystem implementations
@@ -131,13 +134,13 @@
 - **ATA PIO Driver**: Primary ATA controller support
   - Read/write sectors using PIO mode
   - LBA28 addressing (up to 128GB disks)
-  - Timeout-protected wait functions (no infinite hangs)
+  - Waits up to 10 seconds of real time for a slow disk, then gives up
   - Error detection and status checking
   - Graceful fallback when no disk is attached
 - **RAM Filesystem (ramfs)**:
   - In-memory filesystem (data is lost on reboot)
-  - Maximum of 16 files
-  - Maximum file size: 16 KiB (contents are heap-allocated)
+  - Maximum of 32 files and folders
+  - Maximum file size: 256 KiB
   - Maximum filename length: 31 characters + null terminator
   - Supports basic operations: create, write, read, list, delete
   - Automatic null terminator for text files
@@ -176,6 +179,7 @@
 - **Arrow Keys**: Detection of arrow keys for navigation
 - **Extended Keys**: PageUp, PageDown for scrollback
 - **Scancode Translation**: ASCII conversion from keyboard scancodes
+- **Bulgarian Keyboard**: the traditional phonetic layout; Alt+Shift or `keyb bg` / `keyb en`
 
 ### Shell/Terminal
 - **Interactive Shell**: Command-line interface with prompt
@@ -202,6 +206,7 @@
 #### Display Commands
 - **clear**: Clear the screen
 - **echo**: Print text to the screen
+- **keyb**: English or Bulgarian letters (usage: `keyb [en|bg]`)
 - **color**: Change text foreground color (16 colors available)
 
 #### Filesystem Commands
@@ -215,11 +220,10 @@
   - Save indicator - shows "SAVED" when file is saved
   - Ctrl+S to save without exiting
   - ESC to save and exit
-  - Beautiful box-drawing UI with borders
   - Type text, Enter for newline, Backspace to delete
   - PageUp/PageDown to scroll through content
   - Real-time position tracking
-  - 4KB buffer (supports multi-cluster files)
+  - Files up to 256 KB; UTF-8 files stay UTF-8
 - **write**: Create or modify files (usage: `write <filename> <content>`)
 - **rm**: Remove files (usage: `rm <filename>`)
 - **touch**: Create empty files (usage: `touch <filename>`)
@@ -265,7 +269,6 @@
 ## Planned Features
 
 ### Short Term
-- [ ] Tab completion
 - [ ] Shell redirection (`>`, `<`)
 - [ ] Shell scripting / batch files
 - [ ] Better packet timeout tuning and interrupt diagnostics

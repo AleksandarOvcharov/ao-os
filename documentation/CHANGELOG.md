@@ -2,6 +2,14 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Cyrillic, and the GNU GPL
+
+- The license is the GNU General Public License, version 3. It was MIT; that notice is in `LICENSE-MIT.txt` for the code from that time.
+- Bulgarian letters on the screen in every graphics mode, in the shell, the editor and all programs. Text has one byte per character, in code page Windows-1251 (`include/cp1251.h`).
+- A Bulgarian phonetic keyboard: Alt+Shift, `keyb bg` / `keyb en`, or the button on the desktop's bar, which shows the one in use. Letters that are commands in a program (`q`, `n`, `y`...) work with both.
+- File names can be Cyrillic on FAT disks, stored in Unicode as other systems do; case does not count.
+- `cat`, `edit` and notepad read UTF-8 files; the last two save them as UTF-8 again. Large files work too.
+
 ## Unreleased - Copy and paste, a better command line
 
 - A clipboard for all programs: up to 256 KB of text (`ao_clip_set`, `ao_clip_get`, system calls 56 and 57). It stays when the program that copied ends.
