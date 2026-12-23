@@ -21,8 +21,6 @@ int installer_detect_disk(void);
 int installer_prepare_disk(void);
 int installer_format_filesystem(void);
 int installer_format_filesystem_as(installer_fs_t type);
-int installer_install_kernel(void);
-int installer_install_bootloader(void);
 int installer_run(void);
 
 #endif

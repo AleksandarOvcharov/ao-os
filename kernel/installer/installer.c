@@ -5,6 +5,8 @@
 #include "klog.h"
 #include "apps.h"
 #include "fat.h"
+#include "system.h"
+#include "timer.h"
 
 static installer_fs_t selected_fs = INSTALLER_FS_FAT16;
 
@@ -39,12 +41,21 @@ int installer_format_filesystem_as(installer_fs_t fs) {
 
 int installer_format_filesystem(void) { return installer_format_filesystem_as(selected_fs); }
 
-int installer_install_kernel(void) { terminal_writestring("Kernel preserved in reserved area.\n"); return INSTALLER_OK; }
-int installer_install_bootloader(void) { terminal_writestring("Bootloader preserved and BPB installed.\n"); return INSTALLER_OK; }
-
 static installer_fs_t choose_filesystem(void) {
-    terminal_writestring("\nChoose filesystem:\n  1. FAT12 (compatibility)\n  2. FAT16 (recommended)\n  3. FAT32 (large volumes)\nSelection [1-3]: ");
-    for (;;) { unsigned char c=keyboard_getchar(); if (c>='1'&&c<='3') { terminal_putchar(c); terminal_writestring("\n"); return c=='1'?INSTALLER_FS_FAT12:(c=='2'?INSTALLER_FS_FAT16:INSTALLER_FS_FAT32); } asm volatile("hlt"); }
+    terminal_writestring("\nChoose filesystem:\n"
+                         "  1. FAT12 (compatibility)\n"
+                         "  2. FAT16 (recommended)\n"
+                         "  3. FAT32 (large volumes)\n"
+                         "Selection [1-3]: ");
+    for (;;) {
+        unsigned char c = keyboard_getchar();
+        if (c >= '1' && c <= '3') {
+            terminal_putchar((char)c);
+            terminal_writestring("\n");
+            return c == '1' ? INSTALLER_FS_FAT12 : (c == '2' ? INSTALLER_FS_FAT16 : INSTALLER_FS_FAT32);
+        }
+        asm volatile("hlt");
+    }
 }
 
 static int ask_desktop(void) {
@@ -70,19 +81,36 @@ static int write_desktop_config(int boot) {
     return fat_create("aode.cfg", text, (uint32_t)strlen(text)) == 0 ? INSTALLER_OK : INSTALLER_WRITE_ERROR;
 }
 
+static int failed(const char* why) {
+    klog_error(why);
+    return INSTALLER_WRITE_ERROR;
+}
+
 static int run_install(void) {
     terminal_writestring("\n================ AO OS Installer ================\n");
-    if (installer_detect_disk()!=INSTALLER_OK) return INSTALLER_NO_DISK;
-    selected_fs=choose_filesystem();
-    int desktop=ask_desktop();
-    if (installer_prepare_disk()!=INSTALLER_OK) { klog_error("Installer disk preparation failed"); return INSTALLER_WRITE_ERROR; }
-    if (installer_format_filesystem()!=INSTALLER_OK) { klog_error("Installer filesystem format failed"); return INSTALLER_WRITE_ERROR; }
-    if (write_welcome_files()!=INSTALLER_OK) { klog_error("Installer welcome file creation failed"); return INSTALLER_WRITE_ERROR; }
-    if (install_apps()!=INSTALLER_OK) { klog_error("Installer could not copy the programs"); fat_init(); return INSTALLER_WRITE_ERROR; }
-    if (write_desktop_config(desktop)!=INSTALLER_OK) { klog_error("Installer could not write aode.cfg"); fat_init(); return INSTALLER_WRITE_ERROR; }
-    installer_install_kernel(); installer_install_bootloader();
-    terminal_writestring("Installation complete. Rebooting in 3 seconds...\n"); klog_info("Installation completed successfully");
-    extern void timer_wait(uint32_t); extern void system_reboot(void); timer_wait(300); system_reboot(); return INSTALLER_OK;
+    if (installer_detect_disk() != INSTALLER_OK) return INSTALLER_NO_DISK;
+    selected_fs = choose_filesystem();
+    int desktop = ask_desktop();
+
+    if (installer_prepare_disk() != INSTALLER_OK) return failed("Installer disk preparation failed");
+    if (installer_format_filesystem() != INSTALLER_OK) return failed("Installer filesystem format failed");
+    if (write_welcome_files() != INSTALLER_OK) return failed("Installer welcome file creation failed");
+    if (install_apps() != INSTALLER_OK) {
+        fat_init();
+        return failed("Installer could not copy the programs");
+    }
+    if (write_desktop_config(desktop) != INSTALLER_OK) {
+        fat_init();
+        return failed("Installer could not write aode.cfg");
+    }
+
+    terminal_writestring("Kernel preserved in reserved area.\n");
+    terminal_writestring("Bootloader preserved and BPB installed.\n");
+    terminal_writestring("Installation complete. Rebooting in 3 seconds...\n");
+    klog_info("Installation completed successfully");
+    timer_wait(300);
+    system_reboot();
+    return INSTALLER_OK;
 }
 
 /* The installer works on the primary master with raw ATA I/O. When it returns
