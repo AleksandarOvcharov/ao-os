@@ -498,11 +498,11 @@ def run(part):
         q.close()
     return 1 if q.failed else 0
 
-def main():
+def main(parts, run, script):
     if len(sys.argv) > 1:
-        return run({p.__name__: p for p in PARTS}[sys.argv[1]])
-    children = [(p.__name__, subprocess.Popen([sys.executable, os.path.abspath(__file__), p.__name__],
-                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)) for p in PARTS]
+        return run({p.__name__: p for p in parts}[sys.argv[1]])
+    children = [(p.__name__, subprocess.Popen([sys.executable, os.path.abspath(script), p.__name__],
+                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)) for p in parts]
     bad = 0
     for name, child in children:
         print("== " + name); print(child.communicate()[0].decode(errors="replace"), end="")
@@ -510,4 +510,4 @@ def main():
     return 1 if bad else 0
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(PARTS, run, __file__))

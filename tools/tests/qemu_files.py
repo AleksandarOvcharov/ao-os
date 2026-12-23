@@ -64,9 +64,10 @@ SYMS = {}
 STRIDE = 240                                   # TERM_MAX_WIDTH in include/vga.h
 
 class Qemu:
+    """img: the second IDE disk, or the arguments for all disks as a list."""
     def __init__(self, img):
-        args = ["qemu-system-x86_64", "-drive", "file=%s,format=raw,index=0,media=disk" % os.path.join(ROOT, "ao-os.iso"),
-                "-drive", "file=%s,format=raw,if=ide,index=1" % img, "-m", "32", "-display", "none",
+        args = ["qemu-system-x86_64"] + (img if isinstance(img, list) else ["-drive", "file=%s,format=raw,index=0,media=disk" % os.path.join(ROOT, "ao-os.iso"),
+                "-drive", "file=%s,format=raw,if=ide,index=1" % img]) + ["-m", "32", "-display", "none",
                 "-monitor", "tcp:127.0.0.1:%d,server,nowait" % PORT]
         self.p = subprocess.Popen(args)
         for _ in range(50):

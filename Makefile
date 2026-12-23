@@ -49,7 +49,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso test-fat test-net test-kernel test-aode test-ramfs test-shell test-tls test-qemu test-qemu-aode host-tools
+.PHONY: all clean run run-disk iso test-fat test-net test-kernel test-aode test-ramfs test-shell test-tls test-qemu test-qemu-aode test-qemu-usb host-tools
 
 all: iso
 
@@ -182,6 +182,10 @@ test-qemu: iso host-tools
 # The desktop and its programs, used with the mouse and the keyboard under QEMU
 test-qemu-aode: iso
 	$$(command -v python3 || echo python) tools/tests/qemu_aode.py
+
+# USB keyboard, mouse, sticks and hubs under QEMU, and AO OS started from a stick
+test-qemu-usb: iso host-tools
+	$$(command -v python3 || echo python) tools/tests/qemu_usb.py
 
 test-net:
 	sh tools/tests/test-net.sh

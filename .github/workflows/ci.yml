@@ -60,3 +60,7 @@ jobs:
         env:
           AO_NM: nm
         run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy test-qemu-aode
+      - name: Use USB devices
+        env:
+          AO_NM: nm
+        run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy test-qemu-usb
