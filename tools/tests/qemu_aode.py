@@ -9,7 +9,7 @@ import http.server, os, re, shutil, subprocess, sys, threading, time
 import qemu_files
 from qemu_files import Qemu, ROOT, SYMS
 
-qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '\t': 'tab', '+': 'shift-equal', '|': 'shift-backslash', ':': 'shift-semicolon'})
+qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '\t': 'tab', '+': 'shift-equal', '|': 'shift-backslash', ':': 'shift-semicolon', '&': 'shift-7'})
 qemu_files.KEYS.update({chr(c): 'shift-' + chr(c + 32) for c in range(65, 91)})
 OUT = os.path.join(ROOT, "build", "qemu-aode")
 PORT = 5711                                    # and the next ones, one for each part
@@ -481,16 +481,23 @@ def folders(q):
     q.say("cat a.txt", "\none")
 
 class Site(http.server.BaseHTTPRequestHandler):
-    """What the browser is shown: links of every kind, a redirect, a page in chunks, a long one and one that is cut off."""
+    """What the browser is shown: links of every kind, forms, a redirect, a page in chunks, a long one and one that is cut off."""
     protocol_version = "HTTP/1.1"
     asked = []
     pages = {
         "/": b"<title>Start</title><h1>Hello</h1><p><a href='sub/next.html?a=1&amp;b=2'>next</a> <b>bold</b> <a href=/old>old</a> <a href='/long#there'>long</a>"
              b" <a href=/cut>cut</a> <a href=/file>file</a> <a href=/none>none</a> <a href='mailto:x'>mail</a><script>document.title='bad'</script>",
         "/sub/next.html?a=1&b=2": "<title>\u0421\u0442\u0440\u0430\u043d\u0438\u0446\u0430</title><p><a href='../'>up</a>".encode(),
+        "/form": b"<title>Form</title><form action=/find><input name=q><input type=checkbox name=c><select name=s><option>one<option>two</select>"
+                 b"<input type=submit value=Find></form><form action=/form method=post><input type=password name=p><button name=b value=1>Go</button></form>",
         "/new": b"<title>Moved here</title>x", "/cut": b"<title>Cut</title>x",
         "/long": b"<title>Long</title>" + b"<p>line" * 500 + b"<h2 id=there>There</h2>" + b"<p>line" * 500, "/file": b"\0\1\2",
     }
+    def do_POST(self):
+        self.asked.append((self.path, self.headers["Content-Type"], self.rfile.read(int(self.headers["Content-Length"]))))
+        self.send_response(303 if len(self.asked) % 2 else 200)       # a redirect the second time
+        self.send_header("Location", "/new"); self.send_header("Content-Length", "21"); self.send_header("Connection", "close"); self.end_headers()
+        self.wfile.write(b"<title>Thanks</title>"); self.close_connection = True
     def do_GET(self):
         self.asked.append((self.path, self.headers["Host"]))
         body = self.pages.get(self.path, b"<title>404</title>no")
@@ -538,6 +545,18 @@ def browser(q):
     q.key("backspace"); titled("Start"); follow(6); q.check("a page that is not there", titled("404"))
     q.key("backspace"); titled("Start"); n = len(Site.asked); follow(7); time.sleep(1)
     q.check("a mail address is not opened", q.title(1) == "Start" and len(Site.asked) == n)
+    q.key("ctrl-l"); q.type("http://" + home + "/form\n"); titled("Form"); del Site.asked[:]
+    q.key("tab"); q.type("a bc\b+"); q.key("tab"); q.type(" "); q.key("tab"); q.type("t"); q.point(5, 5); q.shot("form"); q.key("tab"); q.key("ret")
+    q.check("a form is filled in and sent", titled("404") and Site.asked == [("/find?q=a+b%2B&c=on&s=two", home)])
+    q.key("backspace"); titled("Form"); del Site.asked[:]
+    [q.key("tab") for _ in range(5)]; q.type("x&y\n")
+    form = ("/form", "application/x-www-form-urlencoded", b"p=x%26y&b=1")
+    q.check("Enter sends one with POST, and a redirect is followed", titled("Moved here") and Site.asked == [form, ("/new", home)])
+    q.key("ctrl-r"); time.sleep(1); q.check("loading that page again sends nothing", Site.asked[2:] == [("/new", home)])
+    q.key("backspace"); titled("Form"); Site.asked[:] = [0]
+    [q.key("tab") for _ in range(5)]; q.type("x&y\n"); q.check("the answer to it", titled("Thanks") and Site.asked == [0, form])
+    q.key("ctrl-r"); time.sleep(1); q.check("it is not sent again without asking", len(Site.asked) == 2); q.type("n")
+    q.key("backspace"); q.check("back to the form", titled("Form"))
     q.key("ctrl-l"); q.type("http://10.0.2.2:1/\n"); q.check("a server that is not there", titled("Not found", 40))
     q.key("ctrl-q"); time.sleep(1); q.check("Ctrl+Q ends it", q.windows() == 1)
     site.shutdown()

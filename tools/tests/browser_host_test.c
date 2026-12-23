@@ -32,9 +32,69 @@ static int reads(const char* html, const char* text) {
 
 static int sound(void) {
     if (page.size < 0 || page.size > TEXT_MAX || page.nlinks > LINK_MAX || page.nhrefs > HREF_MAX || page.target > page.size) return 0;
-    for (int i = 1; i <= page.nlinks; i++) if (page.link_at[i] < 0 || page.link_at[i] > page.size || page.link_href[i] >= page.nhrefs) return 0;
+    for (int i = 1; i <= page.nlinks; i++) if (page.link_at[i] < 0 || page.link_at[i] > page.size || page.link_href[i] >= page.nhrefs || -1 - page.link_href[i] >= page.ncontrols) return 0;
+    if (page.ncontrols > CONTROL_MAX || page.nforms > FORM_MAX) return 0;
+    for (int i = 0; i < page.ncontrols; i++) {
+        control_t* c = &page.controls[i];
+        char data[300];
+        if (c->name >= page.nhrefs || c->value >= page.nhrefs || c->typed + c->room > page.nhrefs || c->form > page.nforms || (c->link && page.link_href[c->link] != -1 - i) || (c->count && c->at >= c->count)) return 0;
+        control_press(&page, c, 0);
+        if (form_data(&page, c->form, 0, data, sizeof data) >= (int)sizeof data) return 0;
+    }
     for (int i = 0; i < page.size; i++) if ((page.attr[i] & A_LINK) > page.nlinks || ((unsigned char)page.text[i] < ' ' && page.text[i] != '\n')) return 0;
     return 1;
+}
+
+static control_t* named(const char* name) {
+    for (int i = 0; i < page.ncontrols; i++) if (ao_strcmp(page.hrefs + page.controls[i].name, name) == 0) return &page.controls[i];
+    return 0;
+}
+
+static int sends(int form, const control_t* button, const char* expect) {
+    char data[1024];
+    int n = form_data(&page, form, button, data, sizeof data);
+    if (n == (int)strlen(expect) && strcmp(data, expect) == 0) return 1;
+    printf("[%s]\n", data);
+    return 0;
+}
+
+static void type(const char* name, const char* text) {
+    control_t* c = named(name);
+    ao_strcpy(page.hrefs + c->typed, text);
+    c->edited = 1;
+    control_show(&page, c, (int)ao_strlen(text));
+}
+
+static void form_checks(void) {
+    static const char html[] = "<form action='/s?old=1'>Find <input name=q placeholder='What?'><input type=hidden name=t value='&#1078;&amp;\xE4\xB8\xAD'>"
+        "<input type=checkbox name=c><input type=checkbox name=d value=2 checked><input type=radio name=r value=1 checked><input type=radio name=r value=2>"
+        "<select name=s><option value=''>All<option selected>B b </option><option value=x&amp;y>Bc</select><input type=submit><input type=submit name=go value='Go!'>"
+        "<input name=off value=1 disabled><input type=file name=f></form><form method=POST action=p><input type=password name=p value=ab>"
+        "<textarea name=a>1\n2</textarea><button name=b value=v>Press <b>me</b></button><button type=button>no</button><button><svg></svg></button></form><input name=alone>";
+    read_page(html, (int)sizeof html - 1, "");
+    page.text[page.size] = '\0';
+    CHECK(sound());                                         /* this presses every control once: read it again */
+    read_page(html, (int)sizeof html - 1, "");
+    CHECK(page.nforms == 2 && !page.forms[1].post && page.forms[2].post && strcmp(page.hrefs + page.forms[1].action, "/s?old=1") == 0);
+    CHECK(!named("off") && !named("f") && !named("alone") && !named("t")->link && strcmp(page.hrefs + named("q")->hint, "What?") == 0);
+    CHECK(sends(1, 0, "q=&t=%D0%B6%26%E4%B8%AD&d=2&r=1&s=B+b"));
+    CHECK(sends(1, named("go"), "q=&t=%D0%B6%26%E4%B8%AD&d=2&r=1&s=B+b&go=Go%21"));
+    CHECK(sends(2, 0, "p=ab&a=1%0D%0A2&b=v"));
+
+    type("q", "a \xE6+");
+    int at = page.link_at[named("q")->link];
+    CHECK(memcmp(page.text + at, "a\xA0\xE6+\xA0", 5) == 0 && (page.attr[at + 29] & A_LINK) == named("q")->link);
+    CHECK(memcmp(page.text + page.link_at[named("p")->link], "**\xA0", 3) == 0);
+    type("q", "0123456789012345678901234567890123456789");      /* longer than its place: the end is seen */
+    CHECK(memcmp(page.text + at, "12345678901234567890123456789\xA0", 30) == 0);
+    type("q", "a \xE6+");
+    control_t *c = named("c"), *r = named("r"), *s = named("s");
+    CHECK(control_press(&page, c, 0) && page.text[page.link_at[c->link] + 1] == 'x');
+    CHECK(control_press(&page, r + 1, 0) && !r->on && page.text[page.link_at[r->link + 1] + 1] == '*');
+    CHECK(control_press(&page, s, 'b') && s->at == 2 && memcmp(page.text + page.link_at[s->link], "Bc", 2) == 0);
+    CHECK(sends(1, 0, "q=a+%D0%B6%2B&t=%D0%B6%26%E4%B8%AD&c=on&d=2&r=2&s=x%26y"));
+    CHECK(control_press(&page, s, 'z') && s->at == 2 && control_press(&page, s, 0) && s->at == 0 && !control_press(&page, named("q"), 0));
+    for (int max = 1; max < 50; max++) { char data[50]; CHECK(form_data(&page, 1, 0, data, max) == -1); }
 }
 
 int main(void) {
@@ -87,9 +147,11 @@ int main(void) {
     page.text[page.size] = '\0';
     CHECK(ao_strcmp(page.text, "a &amp; <b>\n\nc") == 0);
 
+    form_checks();
+
     /* Every beginning of a page, and pages with some bytes changed. */
     static const char all[] = "<!DOCTYPE html><title>T&eacute;</title><base href=\"/q\"><h2 id='b'>H</h2><!-- c --><ul><li><a href=\"x&#38;y\" id=b>l\xD0\xB6</a><ol><li>"
-                              "<img alt='a&lt;' src=x></ol></ul><blockquote><pre> x\n\n y</pre></blockquote><svg></svg><table><tr><td>1</td><th>2</table><script>1</script><hr/>&#x10FFFF;&#99999999999;";
+                              "<img alt='a&lt;' src=x></ol></ul><blockquote><pre> x\n\n y</pre></blockquote><svg></svg><table><tr><td>1</td><th>2</table><script>1</script><form action=a method=post><input name=x value='&#x20AC;'><input type=radio><select name=s><option value=1>a<option selected>b</select><textarea>t</textarea><button>b</button></form><hr/>&#x10FFFF;&#99999999999;";
     int n = (int)sizeof all - 1, bad = 0;
     for (int i = 0; i <= n; i++) { read_page(all, i, "b"); bad += !sound(); }
     CHECK(!bad);
@@ -115,6 +177,10 @@ int main(void) {
     ao_memset(large, 'x', sizeof large);
     html_read(&page, large, RAW_MAX, "");
     CHECK(sound() && page.size == TEXT_MAX);
+    for (int i = 0; i + 10 <= RAW_MAX; i += 10) ao_memcpy(large + i, "<input a> ", 10);
+    ao_memcpy(large, "<form>    ", 10);
+    html_read(&page, large, RAW_MAX, "");
+    CHECK(page.ncontrols > 900 && page.ncontrols <= CONTROL_MAX && page.nhrefs <= HREF_MAX);
     for (int i = 0; i + 5 <= RAW_MAX; i += 5) ao_memcpy(large + i, "<svg>", 5);
     html_read(&page, large, RAW_MAX, "");                    /* must not take minutes */
     CHECK(sound());
