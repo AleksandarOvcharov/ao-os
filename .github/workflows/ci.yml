@@ -26,6 +26,8 @@ jobs:
         run: make test-kernel
       - name: Desktop, taskbar and its settings
         run: make test-aode
+      - name: The browser's addresses and pages
+        run: make test-browser
       - name: Shell file commands
         run: make test-shell
       - name: Network parsers

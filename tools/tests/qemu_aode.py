@@ -3,13 +3,13 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|typing|terminals|cyrillic|folders|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|typing|terminals|cyrillic|folders|browser|install]
 """
-import os, re, shutil, subprocess, sys, time
+import http.server, os, re, shutil, subprocess, sys, threading, time
 import qemu_files
 from qemu_files import Qemu, ROOT, SYMS
 
-qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '\t': 'tab', '+': 'shift-equal', '|': 'shift-backslash'})
+qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '\t': 'tab', '+': 'shift-equal', '|': 'shift-backslash', ':': 'shift-semicolon'})
 qemu_files.KEYS.update({chr(c): 'shift-' + chr(c + 32) for c in range(65, 91)})
 OUT = os.path.join(ROOT, "build", "qemu-aode")
 PORT = 5711                                    # and the next ones, one for each part
@@ -74,7 +74,7 @@ class Desktop(Qemu):
     def title(self, i):
         """The i-th button on the bar."""
         found = re.findall(r"0x([0-9a-f]{2})\b", self.cmd("xp /32xb 0x%x" % (SYMS["wins"] + i * 44 + 4)).split("\n", 1)[1])
-        return bytes(int(b, 16) for b in found).split(b"\0")[0].decode()
+        return bytes(int(b, 16) for b in found).split(b"\0")[0].decode("cp1251")
     def windows(self):
         return self.word("nwins")
     def say(self, command, expect, seconds=15):
@@ -480,6 +480,68 @@ def folders(q):
     q.say("ls /bin", "paint.aob"); q.check("another version's programs are renewed", "wc.aob (3 bytes)" not in q.screen())
     q.say("cat a.txt", "\none")
 
+class Site(http.server.BaseHTTPRequestHandler):
+    """What the browser is shown: links of every kind, a redirect, a page in chunks, a long one and one that is cut off."""
+    protocol_version = "HTTP/1.1"
+    asked = []
+    pages = {
+        "/": b"<title>Start</title><h1>Hello</h1><p><a href='sub/next.html?a=1&amp;b=2'>next</a> <b>bold</b> <a href=/old>old</a> <a href='/long#there'>long</a>"
+             b" <a href=/cut>cut</a> <a href=/file>file</a> <a href=/none>none</a> <a href='mailto:x'>mail</a><script>document.title='bad'</script>",
+        "/sub/next.html?a=1&b=2": "<title>\u0421\u0442\u0440\u0430\u043d\u0438\u0446\u0430</title><p><a href='../'>up</a>".encode(),
+        "/new": b"<title>Moved here</title>x", "/cut": b"<title>Cut</title>x",
+        "/long": b"<title>Long</title>" + b"<p>line" * 500 + b"<h2 id=there>There</h2>" + b"<p>line" * 500, "/file": b"\0\1\2",
+    }
+    def do_GET(self):
+        self.asked.append((self.path, self.headers["Host"]))
+        body = self.pages.get(self.path, b"<title>404</title>no")
+        self.send_response(302 if self.path == "/old" else 200 if self.path in self.pages else 404)
+        if self.path == "/old": self.send_header("Location", "/new")
+        self.send_header("Content-Type", "image/png" if self.path == "/file" else "text/html; charset=utf-8")
+        self.send_header("Connection", "close")
+        if self.path == "/long": self.send_header("Transfer-Encoding", "chunked")
+        else: self.send_header("Content-Length", str(len(body) + 1000 * (self.path == "/cut")))
+        self.end_headers()
+        if self.path == "/long":
+            for i in range(0, len(body), 700): self.wfile.write(b"%x\r\n%s\r\n" % (len(body[i:i + 700]), body[i:i + 700]))
+            body = b"0\r\n\r\n"
+        self.wfile.write(body)
+        self.close_connection = True
+    def log_message(self, *a): pass
+
+def browser(q):
+    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    home = "10.0.2.2:%d" % site.server_port
+    def titled(name, seconds=15):
+        end = time.time() + seconds
+        while time.time() < end and q.title(1) != name: time.sleep(0.3)
+        return q.title(1) == name
+    def follow(n):                                          # the n-th link, from the top of the page
+        q.key("home"); [q.key("tab") for _ in range(n)]; q.key("ret")
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(5), 2); time.sleep(1); q.shot("empty")
+    q.check("its icon opens the browser", q.windows() == 2 and q.title(1) == "Browser")
+    q.type("http://" + home + "\n")
+    q.check("it shows a page", titled("Start")); q.shot("start")
+    x, y = window(2)
+    q.check("with links", any(q.at(x + 6 + i, y + 36 + 6 + 32 + 15) == (0, 0, 0xE0) for i in range(8)))
+    follow(1); q.check("Tab and Enter follow a link", titled("\u0421\u0442\u0440\u0430\u043d\u0438\u0446\u0430"))
+    follow(1); q.check("up from its folder", titled("Start"))
+    q.check("the server was asked properly", Site.asked == [("/", home), ("/sub/next.html?a=1&b=2", home), ("/", home)])
+    q.key("backspace"); q.key("backspace"); q.check("Backspace goes back", titled("Start"))
+    q.click(x + 6 + 8 * 11 - 4 + 8, y + 36 + 6 + 32 + 8); q.check("a click follows a redirect", titled("Moved here"))
+    q.key("backspace"); titled("Start"); follow(3); q.check("a page in chunks", titled("Long")); q.point(5, 5); q.shot("there")
+    q.check("at the place the link names", any(q.at(x + 6 + i, y + 36 + 6 + j) == (0x80, 0, 0) for i in range(8) for j in range(16)))
+    q.key("backspace"); titled("Start"); follow(4); q.check("what came of a page that was cut off", titled("Cut"))
+    q.key("backspace"); titled("Start"); follow(5); q.check("a picture is not a page", titled("Browser"))
+    q.key("backspace"); titled("Start"); follow(6); q.check("a page that is not there", titled("404"))
+    q.key("backspace"); titled("Start"); n = len(Site.asked); follow(7); time.sleep(1)
+    q.check("a mail address is not opened", q.title(1) == "Start" and len(Site.asked) == n)
+    q.key("ctrl-l"); q.type("http://10.0.2.2:1/\n"); q.check("a server that is not there", titled("Not found", 40))
+    q.key("ctrl-q"); time.sleep(1); q.check("Ctrl+Q ends it", q.windows() == 1)
+    site.shutdown()
+
 def install(q):
     q.wait_boot()
     q.type("install\n"); time.sleep(1.5); q.shot("ask0")
@@ -503,7 +565,7 @@ def install(q):
     q.say("cat /etc/aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, typing, terminals, cyrillic, folders, install]
+PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, typing, terminals, cyrillic, folders, browser, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
@@ -518,7 +580,8 @@ def run(part):
     if part is cyrillic:
         text = "\u0437\u0434\u0440\u0430\u0432\u0435\u0439 \u201e\u4e2d\u201c\n".encode()
         qemu_files.make_disk(empty, {"ODD     TXT": text, "UTF8    TXT": text[:15]})
-    q = Desktop(empty)
+    q = Desktop(empty if part is not browser else ["-drive", "file=%s,format=raw,index=0,media=disk" % os.path.join(here, "ao-os.iso"),
+                                                     "-netdev", "user,id=n", "-device", "ne2k_pci,netdev=n"])
     q.disk = empty
     q.dir = here
     try:
