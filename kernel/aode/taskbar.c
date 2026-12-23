@@ -4,7 +4,6 @@
 #include "string.h"
 #include "timer.h"
 
-#define START_W   48
 #define WINDOWS_X (SEARCH_X + SEARCH_W + 8)
 #define BUTTON_W  168
 
@@ -66,7 +65,8 @@ void taskbar_draw(canvas_t* c) {
     menu_draw(c);
     canvas_tint(c, 0, bar_y, screen_w, TASKBAR_HEIGHT, C_BAR, BAR_CLEAR);
     if (menu_is_open()) canvas_fill(c, 4, bar_y + 4, START_W - 8, TASKBAR_HEIGHT - 8, C_BAR_LIT);
-    icon_draw(c, (START_W - 24) / 2, bar_y + 8, "start", 24);
+    canvas_letters(c, (START_W - 18) / 2, bar_y + 3, "AO", 0x6CC7FF);
+    canvas_letters(c, (START_W - 18) / 2, bar_y + 18, "OS", 0xFF7FB0);
     draw_search(c);
 
     int w = button_w();

@@ -5,7 +5,7 @@
 #include <string.h>
 #include "aode_internal.h"
 #include "bar.h"
-#include "apps.h"
+#include "fs.h"
 #include "battery.h"
 #include "keyboard.h"
 #include "net.h"
@@ -45,8 +45,10 @@ int fs_create(const char* name, const char* data, uint32_t size) {
 uint32_t timer_get_ticks(void) { return ticks; }
 void rtc_read(rtc_time_t* t) { memset(t, 0, sizeof *t); t->hour = 9; t->minute = 41; t->day = 24; t->month = 12; t->year = 2026; }
 const uint8_t* gfx_font(void) { return font; }
-const app_t apps[] = { { "fm.aob", 0, 0 }, { "paint.aob", 0, 0 }, { "snake.aob", 0, 0 } };
-const int app_count = 3;
+static fs_file_info_t disk[80] = { { "snake.aob", 1, 1, 0 }, { "fm.aob", 1, 1, 0 }, { "note.txt", 1, 1, 0 }, { "dir.aob", 0, 1, 1 },
+    { ".aob", 1, 1, 0 }, { "a-name-that-is-much-too-long.aob", 1, 1, 0 }, { "paint.aob", 1, 1, 0 } };
+static int disk_files = 7;
+int fs_list(fs_file_info_t** files, int* count) { *files = disk; *count = disk_files; return 0; }
 
 static int battery;
 static net_status_t net_status;
@@ -253,6 +255,46 @@ static void test_search(void) {
     CHECK(!menu_is_open() && !launched[0] && !taskbar_key('x'));
 }
 
+static void test_hover(void) {
+    int bar = H - TASKBAR_HEIGHT + 10;
+    mouse(1, 300, 200);
+    mouse(1, 20, bar);
+    CHECK(menu_is_open());
+    mouse(1, 60, bar - 30);                             /* over the gap into the menu */
+    CHECK(menu_is_open());
+    mouse(1, 400, 200);
+    CHECK(!menu_is_open());
+    mouse(1, 20, bar);
+    click(20, bar);                                     /* a click makes it stay */
+    mouse(1, 400, 200);
+    CHECK(menu_is_open());
+    mouse(1, 20, bar);
+    click(20, bar);
+    mouse(1, 21, bar);                                  /* closed, and the pointer is still there */
+    CHECK(!menu_is_open());
+    mouse(1, 400, 200);
+    mouse(1, 20, bar);
+    type("s");                                          /* a key too */
+    mouse(1, 400, 200);
+    CHECK(menu_is_open());
+    type("\x1B");
+
+    strcpy(disk[1].name, "MyGame.AOB");                 /* a new program on the disk */
+    click(100, bar);
+    type("mygame\n");
+    CHECK(strcmp(launched, "/MyGame.AOB") == 0);
+    for (disk_files = 0; disk_files < 80; disk_files++) {
+        disk[disk_files] = (fs_file_info_t){ "p00.aob", 1, 1, 0 };
+        disk[disk_files].name[1] = (char)('0' + disk_files / 10);
+        disk[disk_files].name[2] = (char)('0' + disk_files % 10);
+    }
+    click(20, bar);                                     /* more than fit: the last item is still Exit */
+    draw();
+    int before = quits;
+    click(50, H - TASKBAR_HEIGHT - 4 - 6 - 13);
+    CHECK(quits == before + 1 && !menu_is_open());
+}
+
 /* What the click on a sign says is seen as a dark box over the desktop. */
 static int tip_seen(void) { draw(); return screen[(H - TASKBAR_HEIGHT - 10) * W + W - 10] == mix_color(tip_under, C_BAR, 244); }
 
@@ -295,6 +337,7 @@ int main(void) {
     test_desktop();
     test_taskbar();
     test_search();
+    test_hover();
     test_tray();
     if (failed) return 1;
     printf("PASS aode (%d checks)\n", checks);

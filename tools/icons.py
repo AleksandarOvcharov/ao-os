@@ -256,12 +256,6 @@ def program():
 # The bar's signs: light, one color, thick lines that stay sharp when small
 LIGHT, DIM, WARN = 0xE6E9F0, 0x8A90A2, 0xFF7B72
 
-def start():
-    i = Icon()
-    for x, y, color in ((5, 5, 0x6CA8FF), (26, 5, 0x9A8CFF), (5, 26, 0xC878E8), (26, 26, 0xFF6A9A)):
-        i.paint(rounded(x, y, x + 17, y + 17, 3), mix((X + Y - x - y) / 34, color, color))
-    return i
-
 def search():
     i = Icon()
     i.paint(cut(ellipse(20, 20, 14, 14), ellipse(20, 20, 9.6, 9.6)), LIGHT)
@@ -311,7 +305,7 @@ def mains():
 def main():
     out = ['/* The desktop\'s icons. Made by tools/icons.py: change the drawings there. */', '#include "icons.h"', ""]
     apps, signs = (files, notepad, paint, snake, settings, browser), (search, net_on, net_off, sound_off, battery, mains)
-    wanted = [(d, 48) for d in apps] + [(d, 24) for d in apps + (terminal, program, start)] + [(d, 20) for d in signs]
+    wanted = [(d, 48) for d in apps] + [(d, 24) for d in apps + (terminal, program)] + [(d, 20) for d in signs]
     table, sheet, place = [], Image.new("RGBA", (6 * 240, 620), (26, 29, 40, 255)), [0, 0]
     for draw, size in wanted:
         name, tag = draw.__name__, "%s_%d" % (draw.__name__, size)

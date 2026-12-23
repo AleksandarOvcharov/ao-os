@@ -5,7 +5,7 @@ All notable changes to AO OS will be documented in this file.
 ## Unreleased - Desktop look
 
 - New icons, 48x48 with real colors, light and shadow. `tools/icons.py` draws them into `kernel/aode/icons_data.c`.
-- A new bar: search for programs or on the web, icons on the window buttons, date under the clock, and signs for language, battery, network and sound that show only what the system knows. `make run` gives QEMU the local time.
+- A new bar: a start menu that opens under the pointer with every program on the disk, search for programs or on the web, icons on the window buttons, date under the clock, and signs for language, battery, network and sound that show only what the system knows. `make run` gives QEMU the local time.
 - The terminal's window has sharp 9x18 letters (DejaVu Sans Mono), softer colors on dark blue, room around the text and a dark frame. The text screen without the desktop is as before.
 - The wallpaper is a dark sky with waves in two colors that follow the one chosen in the settings; the default is a bright blue (2458E8) instead of teal.
 

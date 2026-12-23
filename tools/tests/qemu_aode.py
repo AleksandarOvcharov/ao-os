@@ -288,6 +288,7 @@ def bar(q):
     site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
     threading.Thread(target=site.serve_forever, daemon=True).start()
     q.wait_boot()
+    q.type("cp snake.aob mygame.aob\n"); time.sleep(2)
     q.type("aode\n"); time.sleep(2.5)
     q.check("the network is connected", q.word("online") == 1)
     q.check("the battery is found", q.word("has_battery") == 1)
@@ -303,6 +304,14 @@ def bar(q):
     q.key("ret"); time.sleep(3); q.shot("web")
     q.check("what is no program goes to the browser", q.windows() == 3 and seen == ["/from-search"])
     site.shutdown()
+
+    q.click(*close_box(3, 800)); time.sleep(1)
+    q.point(20, BAR + 20); time.sleep(0.4); q.shot("hover")
+    q.check("the menu opens under the pointer", q.word("is_open") == 1)
+    q.point(700, 600); time.sleep(0.4)
+    q.check("and closes when it leaves", q.word("is_open") == 0)
+    q.point(20, BAR + 20); time.sleep(0.3); q.type("mygame\n"); time.sleep(1.5); q.shot("mygame")
+    q.check("a program that was added to the disk is there", q.windows() == 3)
 
 def memory(q):
     q.wait_boot()

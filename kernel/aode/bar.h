@@ -15,6 +15,7 @@ enum { MOVED = 1, PRESSED, RELEASED };
 #define C_BAR_LINE  0x6CA8FF    /* under the button of the window in front */
 #define BAR_CLEAR   228         /* of 255: how much of the bar's own color */
 
+#define START_W     48
 #define SEARCH_X    52
 #define SEARCH_W    190
 
@@ -24,7 +25,7 @@ void menu_close(void);
 int  menu_is_open(void);
 const char* menu_query(void);           /* what was typed in the search */
 void menu_draw(canvas_t* c);
-int  menu_mouse(const mouse_event_t* e);        /* 1 if it was for the open menu */
+int  menu_mouse(const mouse_event_t* e);        /* gets every event; 1 if it was for the open menu */
 int  menu_key(uint8_t key);                     /* the same */
 
 void tray_init(int screen_w, int bar_y);

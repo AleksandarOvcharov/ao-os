@@ -21,8 +21,10 @@ the made file `icons_data.c` and does not need Python for it.
 
 ## The bar
 
-From the left: start, search, a button for each open window, then language, battery, network,
-sound, and the clock with the date. Typing while the start menu or the search is open finds
+From the left: start ("AO OS"), search, a button for each open window, then language, battery, network,
+sound, and the clock with the date. The start menu opens under the pointer and lists every
+`.aob` in `/` of the disk, also those you downloaded or copied; it closes when the pointer leaves,
+unless it was clicked. Typing while the start menu or the search is open finds
 programs by name; Enter starts the chosen one, or searches the web if no program has that name.
 Up and Down choose, Esc closes.
 

@@ -1,6 +1,6 @@
-/* The start menu and its search: the programs whose name has what was typed */
+/* The start menu and its search: the programs on the disk whose name has what was typed */
 #include "bar.h"
-#include "apps.h"
+#include "fs.h"
 #include "keyboard.h"
 #include "string.h"
 
@@ -8,13 +8,18 @@
 #define MENU_W 250
 #define ITEM_H 26
 #define EDGE   6
-#define MAX_ITEMS 32
+#define MAX_PROGRAMS 100
+#define MAX_NAME 28                     /* with ".aob" */
 #define MAX_QUERY 40
 
 enum { EXIT = -1, WEB = -2 };           /* items that are not a program */
 
+static char programs[MAX_PROGRAMS][MAX_NAME + 1];       /* "snake.aob", sorted */
+static int program_count;
 static int bar_y, is_open, hot;         /* hot: the chosen item, or -1 */
-static int items[MAX_ITEMS], count;     /* numbers in apps[], EXIT or WEB */
+static int items[MAX_PROGRAMS + 1], count;      /* numbers in programs[], EXIT or WEB */
+static int pinned;                      /* opened by a click or used by a key: it stays when the pointer leaves */
+static int was_over;                    /* the pointer was over the start button */
 static char query[MAX_QUERY + 1];
 
 static int menu_h(void) { return count * ITEM_H + 2 * EDGE; }
@@ -30,11 +35,27 @@ static int has(const char* s, const char* part) {
     return *s || !*part;
 }
 
-static void app_name(char* out, int size, int item) {
-    int len = (int)strlen(apps[item].name) - 4;         /* without ".aob" */
-    if (len > size - 1) len = size - 1;
-    memcpy(out, apps[item].name, (size_t)len);
-    out[len] = '\0';
+/* Reads which programs the disk has now: what was downloaded or copied is there too. */
+static void read_programs(void) {
+    fs_file_info_t* files;
+    int n;
+    if (!fs_try_lock()) return;                 /* the disk is busy: those of the last time, then */
+    if (fs_list(&files, &n) == 0) {
+        program_count = 0;
+        for (int i = 0; i < n && program_count < MAX_PROGRAMS; i++) {
+            int len = (int)strlen(files[i].name), at = program_count;
+            if (files[i].is_directory || len < 5 || len > MAX_NAME || !begins(files[i].name + len - 4, ".aob")) continue;
+            for (; at > 0 && strcmp(programs[at - 1], files[i].name) > 0; at--) strcpy(programs[at], programs[at - 1]);
+            strcpy(programs[at], files[i].name);
+            program_count++;
+        }
+    }
+    fs_unlock();
+}
+
+static void short_name(char out[MAX_NAME + 1], int item) {
+    strcpy(out, programs[item]);
+    out[strlen(out) - 4] = '\0';                /* without ".aob" */
 }
 
 static void damage(void) {              /* from the old or new top of the menu to the end of the search field */
@@ -46,9 +67,9 @@ static void find(void) {
     if (is_open) damage();
     count = 0;
     for (int first = 1; first >= 0; first--)    /* those that begin with it are first */
-        for (int i = 0; i < app_count && count < MAX_ITEMS - 1; i++) {
-            char name[32];
-            app_name(name, sizeof name, i);
+        for (int i = 0; i < program_count && (count + 2) * ITEM_H + 2 * EDGE + 4 <= bar_y; i++) {
+            char name[MAX_NAME + 1];
+            short_name(name, i);
             if (has(name, query) && begins(name, query) == first) items[count++] = i;
         }
     if (has("Exit to shell", query)) items[count++] = EXIT;
@@ -57,7 +78,7 @@ static void find(void) {
     damage();
 }
 
-void menu_init(int y) { bar_y = y; is_open = 0; query[0] = '\0'; }
+void menu_init(int y) { bar_y = y; is_open = was_over = 0; query[0] = '\0'; }
 int menu_is_open(void) { return is_open; }
 const char* menu_query(void) { return query; }
 
@@ -68,10 +89,25 @@ void menu_close(void) {
     query[0] = '\0';
 }
 
-void menu_toggle(void) {
-    if (is_open) { menu_close(); return; }
+static void open(int stays) {
+    read_programs();
     find();
     is_open = 1;
+    pinned = stays;
+}
+
+void menu_toggle(void) {
+    if (!is_open) open(1);
+    else if (pinned) menu_close();
+    else pinned = 1;                            /* the pointer had opened it: now it stays */
+}
+
+/* The pointer over the start button opens the menu, and it closes when the pointer leaves both. */
+static void hover(int x, int y) {
+    int over = x < START_W && y >= bar_y;
+    if (over && !was_over && !is_open) open(0);
+    was_over = over;
+    if (is_open && !pinned && !over && (x >= MENU_X + MENU_W || y < menu_y() || (y >= bar_y && x >= SEARCH_X + SEARCH_W))) menu_close();
 }
 
 void menu_draw(canvas_t* c) {
@@ -79,7 +115,7 @@ void menu_draw(canvas_t* c) {
     canvas_tint(c, MENU_X, menu_y(), MENU_W, menu_h(), C_BAR, 244);
     for (int i = 0; i < count; i++) {
         int y = menu_y() + EDGE + i * ITEM_H;
-        char name[32];
+        char name[MAX_NAME + 1];
         if (i == hot) canvas_fill(c, MENU_X + EDGE, y, MENU_W - 2 * EDGE, ITEM_H, C_BAR_LIT);
         if (items[i] == EXIT) {
             if (i) canvas_fill(c, MENU_X + EDGE, y, MENU_W - 2 * EDGE, 1, C_BAR_LIT);
@@ -88,7 +124,7 @@ void menu_draw(canvas_t* c) {
             icon_draw(c, MENU_X + 12, y + 1, "browser", 24);
             strcpy(name, "Search the web");
         } else {
-            app_name(name, sizeof name, items[i]);
+            short_name(name, items[i]);
             if (!icon_draw(c, MENU_X + 12, y + 1, name, 24)) icon_draw(c, MENU_X + 12, y + 1, "terminal", 24);
         }
         canvas_letters(c, MENU_X + 46, y + 4, name, C_BAR_TEXT);
@@ -105,8 +141,7 @@ static void choose(int i) {
         aode_launch(line);
     } else {
         line[0] = '/';
-        strncpy(line + 1, apps[item].name, sizeof line - 2);
-        line[sizeof line - 1] = '\0';
+        strcpy(line + 1, programs[item]);
         aode_launch(line);
     }
     menu_close();
@@ -118,6 +153,7 @@ static int item_at(int x, int y) {
 }
 
 int menu_mouse(const mouse_event_t* e) {
+    if (e->type == MOVED) hover(e->x, e->y);
     if (!is_open || e->y >= bar_y) return 0;
     int i = item_at(e->x, e->y), inside = e->x >= MENU_X && e->x < MENU_X + MENU_W && e->y >= menu_y();
     if (e->type == MOVED && i >= 0 && i != hot) { hot = i; damage(); }
@@ -128,6 +164,7 @@ int menu_mouse(const mouse_event_t* e) {
 
 int menu_key(uint8_t key) {
     if (!is_open) return 0;
+    pinned = 1;
     size_t n = strlen(query);
     if (key == 27) menu_close();
     else if (key == '\n' || key == '\r') choose(hot < 0 ? 0 : hot);
