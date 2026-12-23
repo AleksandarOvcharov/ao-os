@@ -20,7 +20,7 @@
   - Round-robin scheduler with 50ms time quantum
   - Timer-driven (PIT at 100Hz) preemptive context switching
   - Full register save/restore (15 GPRs + iretq frame) in assembly
-  - Up to 8 concurrent processes with per-process 8KB kernel stacks
+  - Up to 16 concurrent processes with per-process 8KB kernel stacks
   - Process states: UNUSED, READY, RUNNING, BLOCKED, SLEEPING, TERMINATED
   - Detached background `.aob` jobs using shell `&`
   - `waitpid` exit-status collection and scheduler-backed sleep/wakeup ticks
@@ -89,6 +89,12 @@
   - Color preservation in history
 - **Special Characters**: Support for newline, tab, and backspace
 - **Serial Console**: COM1 serial port output for debugging (use with `qemu -serial stdio`)
+
+### Desktop (AODE, optional)
+- `aode` starts it, `aode exit` leaves it, `aode boot on` starts it at every boot (Esc within a second stays in the shell)
+- Windows that move, resize, minimize and close; a taskbar with a clock; icons; a start menu, also with Ctrl+Esc
+- The shell keeps running in a terminal window
+- `files.aob`, `notepad.aob`, `settings.aob`, `paint.aob` and `snake.aob`; more in `AODE.md` and `AODE_APPS.md`
 
 ### Executable Format
 - **AOB (Aleksandar Ovcharov's Binary) Format**:
@@ -259,7 +265,7 @@
 
 ### Short Term
 - [ ] Tab completion
-- [ ] Shell piping and redirection (`|`, `>`, `<`)
+- [ ] Shell redirection (`>`, `<`)
 - [ ] Shell scripting / batch files
 - [ ] Better packet timeout tuning and interrupt diagnostics
 
@@ -270,8 +276,7 @@
 - [ ] More complete UDP sockets and multi-listener dispatch
 
 ### Long Term
-- [ ] IPC mechanisms (pipes, shared memory)
-- [ ] Graphics mode support (VESA framebuffer)
+- [ ] Shared memory
 - [ ] EXT2 or another second on-disk filesystem backend
 
 ## Technical Specifications
@@ -279,7 +284,7 @@
 - **Architecture**: x86-64 (64-bit long mode)
 - **Boot Protocol**: Custom 2-stage bootloader (no GRUB)
 - **Display**: VESA framebuffer (32 bpp), VGA Text Mode 3 (80x25) as fallback
-- **Input**: PS/2 Keyboard (IRQ1 interrupt-driven, Port 0x60/0x64)
+- **Input**: PS/2 mouse and keyboard (IRQ1 interrupt-driven, Port 0x60/0x64)
 - **Language**: C (kernel) and Assembly (bootloader, interrupts, GDT)
 - **Compiler**: GCC cross-compiler (x86_64-elf-gcc)
 - **Assembler**: NASM

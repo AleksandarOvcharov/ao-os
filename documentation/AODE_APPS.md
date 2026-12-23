@@ -1,21 +1,26 @@
 # AODE: the desktop's programs
 
-What the user sees of AODE (`kernel/aode/desktop.c`, `taskbar.c`, `icons.c`, `config.c`)
+What the user sees of AODE (`kernel/aode/desktop/`)
 and the programs made for it. The plan of the whole desktop is in `AODE.md`.
 
 ## The desktop
 
 - **Icons**: one click selects, a double click starts the program.
-- **Start**: every program from `apps/`, and "Exit to shell". Programs without a window
-  are typed into the terminal, which has to be at an empty prompt.
+- **Start**, or Ctrl+Esc: the programs with a window, `fm` (typed into the terminal, which has to be at
+  an empty prompt), the terminal, and "Exit to shell", "Restart" and "Shut down". The arrows, Enter and
+  Esc work in it. The programs that only print something are for the terminal: type their names there.
+- If a program does not start, the bar says why for three seconds.
 - **Window buttons**: a click brings the window to the front, or minimizes it if it is there already.
+- **Moving**: some of the title always stays on the screen, above the bar.
 - **Closing**: the close button and Alt+F4 ask a program to end. Closing again ends it by force,
   unless it took a key or a click in between.
 - **Exit to shell** closes every program first. If one stays, for example to ask about unsaved
-  text, the desktop stays too. `reboot` and `shutdown` do the same first.
+  text, the desktop stays too. `reboot`, `shutdown`, "Restart" and
+  "Shut down" do the same first, and the last two do nothing while
+  something runs in the terminal.
 - **Clock**: the time of the CMOS clock, as the computer keeps it.
 
-To give a program an icon, draw it in `icons.c` and add its name in `desktop.c`.
+To give a program an icon, draw it in `icons.c` and add its name in `desktop.c` (both in `kernel/aode/desktop/`).
 
 ## Settings: `/aode.cfg`
 
@@ -80,12 +85,15 @@ void _start(void) {
   It leaves out moves of the mouse: a program that needs them calls `ao_mouse_event` itself.
 - `ui_message("Delete it?", "Yes|No")` returns the button's number, or -1 for Esc.
   `ui_ask("Name:", text, sizeof text)` asks for a line of text.
+- `ao_window_title(text)` changes the title, `ao_write_file(name, data, length)` saves a whole file and
+  keeps the old one if the new one does not fit, and `ao_spawn("\"/my docs/x.aob\" \"a b\"")` takes
+  names with spaces in quotes.
 - `ui_list_t` is a list with a scroll bar; see `apps/files.c`.
 - `ao_print` goes to the terminal, not to the window.
 
 ## Tests
 
-- `make test-aode`: the settings file, icons and taskbar on the host. The picture is in
+- `make test-aode`: the settings file, icons, taskbar and menu, and the list of windows, on the host. The picture is in
   `build/aode-host-test.ppm`.
 - `make test-qemu-aode`: uses the desktop and the programs with the mouse and the keyboard in
-  QEMU, five parts at the same time. Pictures are in `build/qemu-aode/`.
+  QEMU, seven parts at the same time. Pictures are in `build/qemu-aode/`.

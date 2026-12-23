@@ -1,5 +1,7 @@
 # AODE, part 2: make it safe, put it in order, polish it
 
+Status: all three stages are done. "Not in this part" near the end lists what is still open.
+
 Instructions for **agent 2**. Part 1 (the desktop itself) is finished and in `main`.
 This part adds little that is new. It has three stages, always in this order:
 

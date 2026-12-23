@@ -50,7 +50,7 @@ make test-fat # FAT12/16/32 boundary, multi-cluster, reuse and corruption tests
 make test-net # Host unit tests for checksums, DNS, HTTP, DHCP and TCP
 make test-tls # Crypto test vectors and TLS handshakes against openssl
 make test-ramfs # RAM filesystem unit tests
-make test-kernel test-aode # Paths and memory; the desktop's icons, taskbar and settings
+make test-kernel test-aode # Paths, strings and memory; the desktop's windows, menu, taskbar and settings
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make clean    # Clean build files
 ```
@@ -198,6 +198,7 @@ connections exist at once, shared with the kernel.
 - `cd <dirname>` / `pwd` - Navigate and display the current directory
 - `mount <type> <path>` / `umount <path>` / `mounts` - Manage and list VFS mounts
 - `cat /proc/processes`, `cat /dev/null`, `cat /dev/zero` - Use pseudo-filesystems and devices
+- `aode` - Start the desktop; `aode exit` leaves it, `aode boot on` or `off` sets whether it starts at boot
 - `install` - Reinstall AO OS using FAT12, FAT16, or FAT32
 - `*.aob` - Run an AOB program; append `&` for background execution
 - `mem` - Display memory usage statistics
@@ -254,7 +255,6 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - [ ] Better packet timeout tuning and interrupt diagnostics
 - [ ] Multiple physical block-device mounting under `/mnt`
 - [ ] FAT write optimizations
-- [ ] Graphics mode (VESA framebuffer)
 - [ ] Shared memory
 - [ ] Certificate revocation checks
 

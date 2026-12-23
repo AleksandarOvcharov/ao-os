@@ -2,6 +2,18 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - AODE, part 2: safer, sorted and polished
+
+- `install` does not run inside the desktop, where it froze the system. Esc in the first second keeps the desktop from starting at boot.
+- `reboot` and `shutdown` ask open programs to close first. A save that does not fit keeps the old file (`ao_write_file`, system call 54).
+- A kernel stack that overflows stops the system with a message. One program can hold 8 of the 32 file handles.
+- The start menu shows the programs that can be used from it, the terminal, "Restart" and "Shut down", and works with Ctrl+Esc and the arrows.
+- The bar says why a program did not start. Notepad's title has the file's name (`ao_window_title`, 55). A window cannot be moved out of reach.
+- `ao_spawn` and a program's arguments take double quotes around words with spaces; `files` opens files in such folders.
+- The shell no longer prints "Process created" before a program; the line goes to the serial log.
+- `strncpy` in the kernel wrote one byte past its limit when the text was shorter.
+- `kernel/aode/` has a folder for each job. The host tests run with memory checkers in CI, and a compiler warning fails it.
+
 ## Unreleased - AODE, the optional desktop
 
 - `aode` starts a desktop with windows, icons, a taskbar and the shell in a terminal window; `aode exit` or "Exit to shell" leaves it. AO OS still starts in the shell: `aode boot on`, the settings program or the installer's question make the desktop start at boot (`/aode.cfg`).

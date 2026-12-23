@@ -42,9 +42,8 @@ Thank you for your interest in contributing to AO OS!
 ### Adding a New Driver
 
 1. Create header file in `include/`
-2. Create implementation in `kernel/drivers/`
-3. Update Makefile to compile the new driver
-4. Include and initialize in `kernel/core/kernel.c`
+2. Create implementation in a folder of `kernel/drivers/`; the Makefile finds new `.c` files by itself
+3. Include and initialize it in `kernel/core/kernel.c`
 
 ### Changing Storage or Filesystems
 
@@ -59,11 +58,23 @@ Thank you for your interest in contributing to AO OS!
 Always test your changes with:
 
 ```bash
-make clean
-make
-make test-fat
+make iso
+make test-kernel test-aode test-fat test-ramfs test-shell test-net test-tls   # on this computer
+make test-qemu test-qemu-aode                                                 # inside AO OS, in QEMU
 make run
 ```
+
+| Test | What it covers |
+|------|----------------|
+| `test-kernel` | paths, strings and page ranges |
+| `test-aode` | the desktop's windows, menu, taskbar and settings file |
+| `test-fat`, `test-ramfs` | the filesystems |
+| `test-shell` | the shell's file commands |
+| `test-net`, `test-tls` | network messages, TCP, cryptography and TLS |
+| `test-qemu` | file, memory and process calls of a program |
+| `test-qemu-aode` | the desktop, its programs and the installer, by mouse and keyboard |
+
+GitHub runs all of them for every push to `main` and `aode-*`, the first seven with the compiler's memory checkers.
 
 `make test-fat` needs only a host C compiler (it builds `tools/mkfs-ao.c` and `tools/fsck-ao.c`). It exercises FAT12, FAT16,
 and FAT32 images, multi-cluster I/O, cluster reuse, expanding directories, and

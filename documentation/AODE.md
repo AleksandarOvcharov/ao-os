@@ -1,6 +1,6 @@
 # AODE - Aleksandar Ovcharov Desktop Environment
 
-Status: plan, nothing is implemented yet. Branch: `aode`.
+Status: done. What was made safe, sorted and polished afterwards: `AODE_NEXT.md`.
 
 AODE is an optional desktop for AO OS: windows, icons, a taskbar and the mouse.
 AO OS still boots to the shell and stays complete without it.
@@ -25,17 +25,15 @@ The window system is a kernel subsystem, `kernel/aode/`. Applications are ordina
          |
     gfx.c  mouse.c  keyboard.c  process/  fs/
 
-| File | Job |
-|------|-----|
-| `aode.c` | start, stop, the main loop |
-| `window.c` | window list, stacking order, focus, surfaces |
-| `compose.c` | changed areas, putting the picture together |
-| `frame.c` | title bars, borders, buttons; move and resize |
-| `input.c` | sends keys and mouse events to the right window |
-| `desktop.c` | wallpaper and icons, starting programs |
-| `taskbar.c` | menu, window buttons, clock |
-| `termwin.c` | the terminal in a window |
-| `aode_internal.h` | shared only inside the subsystem |
+| Folder | Job |
+|--------|-----|
+| `core/` | `aode.c` start and main loop, `quit.c` leaving, `launch.c` starting programs, `config.c` `/aode.cfg` |
+| `draw/` | `canvas.c` drawing into memory, `compose.c` changed areas and the picture on the screen |
+| `wm/` | `window.c` windows and their surfaces, `stack.c` order and focus, `queue.c` keys and events that wait, `frame.c` borders and buttons, `input.c` who gets a key or a click |
+| `desktop/` | `desktop.c` and `icons.c` wallpaper and icons, `taskbar.c` bar and clock, `menu.c` start menu |
+| `programs/` | `syscalls.c` a program's calls, `termwin.c` the terminal in a window |
+
+`aode_internal.h` is shared by all of them, `wm/wm.h` by those that work with windows.
 
 Public header: `include/aode.h`. The rest of the kernel asks only `aode_active()`
 and calls a few hooks.
@@ -65,6 +63,7 @@ New system calls:
 
 - `ao_window(title, width, height)`: opens the window with a chosen size, or -1 outside AODE.
 - `ao_window_size(&w, &h)`: the size now, after the user resized it.
+- `ao_window_title(title)`: another title.
 
 ## What has to change first
 
