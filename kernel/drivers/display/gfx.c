@@ -1,6 +1,7 @@
 /* Pixels, rectangles and 8x16 glyphs on the linear framebuffer */
 #include "gfx.h"
 #include "bootinfo.h"
+#include "display_internal.h"
 #include "string.h"
 #include "entropy.h"
 
@@ -41,6 +42,7 @@ int gfx_init(void) {
     if (!v->graphics || v->bpp != 32) return 0;
 
     memcpy(font, BOOT_FONT, sizeof font);
+    add_cyrillic(font);
     if (v->fb_addr >= 0x80000000u) write_combine();
     fb = (volatile uint8_t*)(uintptr_t)v->fb_addr;
     pitch = v->pitch;

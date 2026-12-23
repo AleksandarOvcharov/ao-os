@@ -30,6 +30,9 @@ void fb_cell_at(int x, int y, int* col, int* row);   /* the cell under a pixel; 
 
 int first_visible_line(void);                   /* the line of the history in the top row */
 
+/* cyrillic.c */
+void add_cyrillic(uint8_t font[256 * 16]);
+
 /* select.c */
 #define SELECTED_COLOR 0x70                     /* black on light grey */
 int terminal_is_selected(int line, int col);
