@@ -22,7 +22,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **A web browser**: pages as text with links, forms and cookies, over HTTPS (`browser`, or its icon on the desktop); no pictures or scripts
 - **Several terminals** on the desktop, each with its own shell, history, folder and running program
 - **Cyrillic**: Bulgarian letters on the screen, in files and in file names, and a Bulgarian phonetic keyboard (Alt+Shift)
-- **AOB executables**: the only program format, written in C against `include/ao.h` (files, heap, network, graphics and mouse system calls)
+- **AOB executables**: the only program format, written in C against `include/ao.h` (files, heap, network, graphics and mouse system calls); each says what it needs and may do nothing else
 - **Per-Process Page Tables**: User processes run with private CR3 address spaces and isolated user pages
 - **VFS + Block Cache**: FAT/RAMFS are mounted through a VFS mount table with cached sector I/O for FAT
 - **PCI + Networking**: PCI scan, IRQ-driven NE2000 and virtio-net drivers, DHCP with lease renewal, ARP, IPv4 routing via gateway, ICMP ping, UDP, DNS resolver, TCP with a sliding window, congestion control and fast retransmit, and an HTTP/1.1 client (`wget`) that reaches the real internet through QEMU user-mode networking
@@ -344,7 +344,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
   It is slower than the hardware allows, and a hub works at USB 2 speed
 - When the computer's own disk has AO OS too, one started from a stick uses, and installs to, the computer's disk
 - Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)
-- Programs are position-dependent flat images linked at 0x200000 (no relocation or dynamic linking), so their code is always at the same address; there is no ELF support, by design
+- Programs are flat images without dynamic linking or shared libraries; there is no ELF support, by design. What a program may do is what it says itself (`AO_NEEDS`): that protects from its mistakes, not from its author
 - Inter-process communication is limited to pipes: one `|` per line, from a program or a printing command (`cat`, `ls`, ...) into a program
 - Memory: the first 2 GB are used. There is no swapping, and memory that programs were promised can run out when they touch it. A mapped file is a copy: changes are not saved
 - Signals: SIGINT (Ctrl+C), SIGKILL, SIGTERM, SIGUSR1/2 and SIGCHLD. Handlers run
@@ -365,6 +365,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 For detailed documentation, see the `documentation/` folder:
 - **BUILD.md** - Detailed build instructions and toolchain setup
 - **FEATURES.md** - Comprehensive feature list and roadmap
+- **AOB.md** - The program format, and what a program may do
 - **AODE.md** - The desktop: how it works, its decisions and limits
 - **AODE_APPS.md** - The desktop's programs, and how to write one
 - **CHANGELOG.md** - Version history and changes

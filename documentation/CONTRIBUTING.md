@@ -66,7 +66,7 @@ make run
 
 | Test | What it covers |
 |------|----------------|
-| `test-kernel` | paths, strings, page ranges, the keyboard, UTF-8 and the editor's text |
+| `test-kernel` | paths, strings, page ranges, the keyboard, UTF-8, the editor's text and the headers of programs |
 | `test-browser` | the browser's addresses and pages, also damaged ones |
 | `test-aode` | the desktop's windows, menu, taskbar and settings file |
 | `test-fat`, `test-ramfs` | the filesystems |
@@ -75,7 +75,7 @@ make run
 | `test-qemu` | file, memory and process calls of a program, UTF-8 files, a slow disk |
 | `test-qemu-aode` | the desktop, its programs, the command line, several terminals, Cyrillic and the installer, by mouse and keyboard |
 | `test-qemu-smp` | 1, 2, 4 and 8 processors: speed, many processes at once, killing one that runs elsewhere |
-| `test-qemu-memory` | memory at the first touch, mappings, what ends a program, running out, and the kernel's own protection |
+| `test-qemu-memory` | program files, also damaged ones, and what a program may do; memory at the first touch, mappings, what ends a program, running out, and the kernel's own protection |
 | `test-qemu-usb` | USB keyboard, mouse, sticks and hubs, pulling them out, and starting from a stick |
 
 GitHub runs all of them for every push to `main` and `aode-*` that changes more than documents, each QEMU group on a computer of its own, the first seven with the compiler's memory checkers.

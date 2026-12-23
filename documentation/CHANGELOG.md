@@ -2,10 +2,19 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Programs
+
+- AOB version 3: programs run at any address, another one at each start, and may have 64 MB. Those of versions 1 and 2 still work.
+- `AO_NEEDS(...)`: a program says whether it needs to read files, change them, start programs or use the network, and may do nothing else. All programs in `apps/` say so; the browser cannot open files.
+- The header of a program is checked in one place, and damaged files are refused with a reason.
+- A program that is ended for a mistake shows where in the program it was (`program+0x...`).
+- The format is described in `AOB.md`.
+- Tests: `make test-kernel` and `make test-qemu-memory`.
+
 ## Unreleased - Memory
 
 - A program gets a page of memory when it first touches it, not when it asks. The limit of 4 MB for each program is gone: a heap may have 1 GB, if the computer has it. The stack may have 1 MB instead of 16 KB. 1 MB always stays free for the kernel; a program that finds nothing left is ended with "Out of memory".
-- The stack, the heap and the mappings are at other addresses each time a program starts. The code is not: programs are linked for one address.
+- The stack, the heap and the mappings are at other addresses each time a program starts. The code too, since AOB version 3.
 - `ao_mmap(file, size)` and `ao_munmap`: up to eight pieces of memory apart from the heap, empty or with what is in a file, which is read only where it is touched.
 - Running over an end of the stack or the heap ends the program at once.
 - The kernel's code cannot be changed and its data cannot be run, also by the kernel itself; with SMEP it cannot run a program's memory. A page is missing below each kernel stack.

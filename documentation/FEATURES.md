@@ -32,7 +32,7 @@
   - User programs execute in ring 3 with hardware-enforced privilege separation
   - Separate user code/data GDT segments with DPL=3
   - Per-process page tables with private CR3 values and private user pages
-  - Code and variables from 0x200000 to 0x800000; a stack of up to 1 MB, a heap of up to 1 GB and up to eight mappings (`ao_mmap`) at random addresses (`kernel/process/areas.c`)
+  - Code and variables of up to 64 MB, a stack of up to 1 MB, a heap of up to 1 GB and up to eight mappings (`ao_mmap`) at random addresses (`kernel/process/areas.c`)
   - A page gets memory at the first touch, by the program or by a system call for it; touching anything else ends the program
   - TSS RSP0 ensures clean ring 3 → ring 0 transitions on interrupts
 - **Process Management**:
@@ -108,7 +108,9 @@
 
 ### Executable Format
 - **AOB (Aleksandar Ovcharov's Binary) Format**:
-  - Custom executable format with 128-byte header
+  - Described in `AOB.md`; 72-byte header, checked before anything is loaded (`kernel/aob/format.c`)
+  - Runs at any address (version 3), another one at each start
+  - Says what the program needs: files, starting programs, the network. Everything else is refused
   - Magic number validation: `0x00424F41` ("AOB\0")
   - Program metadata: name, version, entry point, code size
   - Direct execution from shell by typing filename

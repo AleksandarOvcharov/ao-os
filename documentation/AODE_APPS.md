@@ -58,9 +58,12 @@ its old text and the new text stays in the window: a save needs room for both at
 Put a `.c` file in `apps/window/` and include `aoui.h`. A program of several files is a folder there
 with a `main.c`, like `apps/window/browser/`. The folder makes `aobcompile -w` set `AOB_FLAG_WINDOW`;
 programs in `apps/terminal/` do not have the flag, and the desktop runs them in the terminal.
+If it needs files, the network or other programs, say so with `AO_NEEDS` (`AOB.md`); this one needs nothing.
 
 ```c
 #include "aoui.h"
+
+AO_NEEDS(0);
 
 static int clicks;
 static ui_button_t button = { 16, 40, 100, "Click" };
