@@ -72,6 +72,8 @@ int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_
     uint64_t base = h.version == 3 ? process_code_address() : USER_CODE_BASE;
     process_t* proc = process_create(pname, base + h.entry_point, 1);
     if (!proc) return -1;
+    const process_t* starter = process_get_current();
+    proc->may = (h.version == 3 ? h.needs : AOB_ALL) & (starter->is_user ? starter->may : AOB_ALL);
     proc->image_start = base;
     proc->image_end = base + (uint64_t)h.code_size + h.bss_size;
     proc->stdin_pipe = stdin_pipe;

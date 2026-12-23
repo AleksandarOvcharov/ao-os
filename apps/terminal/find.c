@@ -29,6 +29,8 @@ static void walk(const char* text, int len, int depth) {
     }
 }
 
+AO_NEEDS(AO_READ);
+
 void _start(void) {
     if (ao_argc() < 2) {
         ao_println("usage: find.aob <text>");

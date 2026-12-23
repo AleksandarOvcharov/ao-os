@@ -41,8 +41,8 @@ static void on_signal(int sig) { (void)sig; zeros[1 * MB + 4096 * 9] = 1; }
 void _start(void) {
     char here;
     const char* what = ao_argc() > 1 ? ao_argv(1) : "";
-    if (!ao_strcmp(what, "where"))          /* some bits of the three addresses */
-        ao_exit((int)((uintptr_t)&here >> 12 & 3) | (int)((uintptr_t)ao_sbrk(0) >> 12 & 3) << 2 | (int)((uintptr_t)ao_mmap(0, 1) >> 12 & 3) << 4);
+    if (!ao_strcmp(what, "where"))          /* some bits of the four addresses */
+        ao_exit((int)((uintptr_t)&here >> 12 & 3) | (int)((uintptr_t)ao_sbrk(0) >> 12 & 3) << 2 | (int)((uintptr_t)ao_mmap(0, 1) >> 12 & 3) << 4 | (int)((uintptr_t)zeros >> 12 & 3) << 6);
     if (!ao_strcmp(what, "greedy")) {       /* promised to two at once, but there is not enough for both */
         size_t size = 256 * MB;
         char* all;
@@ -116,7 +116,7 @@ void _start(void) {
     /* Not twice at the same place */
     int first = status_of("memory.aob where"), other = 0;
     for (int i = 0; i < 6; i++) other |= first ^ status_of("memory.aob where");
-    check("elsewhere", first >= 0 && (other & 3) && (other & 12) && (other & 48));
+    check("elsewhere", first >= 0 && (other & 3) && (other & 12) && (other & 48) && (other & 192));
 
     /* What must end a program, and only it */
     static const struct { const char* command; int status; } bad[] = {

@@ -107,6 +107,8 @@ static const char* open_chosen(void) {
     return 0;
 }
 
+AO_NEEDS(AO_READ | AO_WRITE);
+
 void _start(void) {
     ao_term_size(&cols, &rows);
     if (cols > 255) cols = 255;

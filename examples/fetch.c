@@ -7,6 +7,8 @@ static void append(char* out, int* used, int max, const char* s) {
     out[*used] = '\0';
 }
 
+AO_NEEDS(AO_NET);
+
 void _start(void) {
     if (ao_argc() < 2) {
         ao_println("usage: fetch.elf <host> [port] [path]");

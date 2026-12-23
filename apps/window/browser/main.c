@@ -28,6 +28,8 @@ static void page_key(int key) {
     else if (key == AO_KEY_RIGHT) choose(1);
 }
 
+AO_NEEDS(AO_NET);
+
 void _start(void) {
     static char labels[] = "Back|Again";
     if (ui_open("Browser", 720, 520, draw) != 0) ao_exit(1);

@@ -8,6 +8,8 @@ static void number(int v, const char* what) {
     ao_print(what);
 }
 
+AO_NEEDS(AO_READ);
+
 void _start(void) {
     lines_open(ao_argv(1));
     char line[512];

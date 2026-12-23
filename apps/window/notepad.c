@@ -245,6 +245,8 @@ static void open_file(void) {
     if (may_lose() && ui_ask("Open the file:", file, sizeof file)) load(file);
 }
 
+AO_NEEDS(AO_READ | AO_WRITE);
+
 void _start(void) {
     static char labels[] = "New|Open|Save|Save as";
     if (ui_open("Notepad", 560, 400, draw) != 0) ao_exit(1);

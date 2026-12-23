@@ -92,6 +92,7 @@ typedef struct {
     int in_signal;              /* a handler is running: others wait */
 
     char cwd[256];              /* current directory (absolute path), starts as the parent's */
+    uint32_t may;               /* a program's rights: AOB_READ and so on (aob.h) */
     uint64_t image_start, image_end;    /* code and variables */
     area_t areas[AREAS];
 } process_t;

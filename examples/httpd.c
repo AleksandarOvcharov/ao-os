@@ -85,6 +85,8 @@ static int parse_port(const char* s) {
     return (port > 0 && port < 65536) ? port : 0;
 }
 
+AO_NEEDS(AO_NET);
+
 void _start(void) {
     int port = ao_argc() > 1 ? parse_port(ao_argv(1)) : 80;
     int listener = port ? ao_listen((uint16_t)port) : AO_NET_ERR;

@@ -124,6 +124,8 @@ static void new_folder(void) {
     load();
 }
 
+AO_NEEDS(AO_READ | AO_WRITE | AO_START | AO_NET);      /* the last one for the browser, which it can start */
+
 void _start(void) {
     static char labels[] = "Up|New folder|Delete|Refresh";
     if (ui_open("Files", 480, 360, draw) != 0) ao_exit(1);

@@ -1,6 +1,8 @@
 /* more.aob <file>: shows a file a page at a time. Space: next page, Enter: next line, q: quit. */
 #include "lines.h"
 
+AO_NEEDS(AO_READ);
+
 void _start(void) {
     if (ao_argc() < 2) {
         ao_println("usage: more.aob <file>");

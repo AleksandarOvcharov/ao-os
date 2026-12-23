@@ -1,6 +1,8 @@
 /* head.aob [-N] [file]: the first N lines (10). Reads standard input without a file. */
 #include "lines.h"
 
+AO_NEEDS(AO_READ);
+
 void _start(void) {
     int n = 10, arg = 1;
     if (ao_argc() > 1 && ao_argv(1)[0] == '-') {

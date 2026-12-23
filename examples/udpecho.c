@@ -2,6 +2,8 @@
  * Run it in the background ("udpecho.elf &") and stop it with "kill <pid>". */
 #include "ao.h"
 
+AO_NEEDS(AO_NET);
+
 void _start(void) {
     int port = 0;
     const char* text = ao_argc() > 1 ? ao_argv(1) : "7";

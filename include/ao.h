@@ -75,6 +75,15 @@ typedef unsigned long uintptr_t;
 #define SYS_MMAP        59
 #define SYS_MUNMAP      60
 
+/* What the program needs, once in one of its files: AO_NEEDS(AO_READ | AO_NET); or AO_NEEDS(0);
+ * Everything else then fails, for the programs it starts too, so that a mistake in it cannot be used for
+ * more. Without this line it may do everything. The screen, the keys and memory are always allowed. */
+#define AO_READ  1              /* open files, look into folders */
+#define AO_WRITE 2              /* make, change and delete files and folders */
+#define AO_START 4              /* start programs */
+#define AO_NET   8              /* the network */
+#define AO_NEEDS(what) const uint32_t ao_needs __attribute__((section(".ao_needs"), used)) = (what)
+
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
 #define AO_O_WRITE      1       /* create or empty the file */

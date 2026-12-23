@@ -4,6 +4,8 @@
 #define MAX 100
 static char ring[MAX][512];
 
+AO_NEEDS(AO_READ);
+
 void _start(void) {
     int n = 10, arg = 1;
     if (ao_argc() > 1 && ao_argv(1)[0] == '-') {

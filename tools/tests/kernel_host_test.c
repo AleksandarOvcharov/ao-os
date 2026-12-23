@@ -41,7 +41,7 @@ static void aob_checks(void) {
     BAD(magic, 0); BAD(version, 0); BAD(version, 99); BAD(name[1], '\n');
     BAD(code_size, 0); BAD(code_size, 0xFFFFFFFF); BAD(bss_size, 0xFFFFFFFF); BAD(bss_size, AOB_MAX_IMAGE - 8999);
     BAD(entry_point, 9000); BAD(entry_point, 8192); BAD(text_size, 100); BAD(text_size, 0xFFFFF000); BAD(text_size, 16384);
-    BAD(flags, 2); BAD(reloc_count, 1126); BAD(reserved[0], 1); BAD(reserved[2], 1);
+    BAD(flags, 2); BAD(reloc_count, 1126); BAD(reserved[0], 1); BAD(reserved[1], 1); BAD(needs, 16);
     aob_header_t most = good;
     most.bss_size = AOB_MAX_IMAGE - 9000;
     CHECK(aob_check(&most) == 0);

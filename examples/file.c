@@ -1,5 +1,7 @@
 #include "ao.h"
 
+AO_NEEDS(AO_READ);
+
 void _start(void) {
     ao_setcolor(COLOR_LIGHT_CYAN, COLOR_BLACK);
     ao_println("=================================");

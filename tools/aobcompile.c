@@ -27,6 +27,13 @@ typedef struct {
 } __attribute__((packed)) elf_header_t;
 
 typedef struct {
+    uint32_t name, type;
+    uint64_t flags, addr, offset, size;
+    uint32_t link, info;
+    uint64_t align, entsize;
+} __attribute__((packed)) elf_shdr_t;
+
+typedef struct {
     uint32_t type, flags;
     uint64_t offset, vaddr, paddr, filesz, memsz, align;
 } __attribute__((packed)) elf_phdr_t;
@@ -72,6 +79,25 @@ static int relocations(const elf_phdr_t* dynamic, const uint8_t* in, uint8_t* im
     return 0;
 }
 
+/* What AO_NEEDS() in ao.h says: a section of its own. */
+static int needs(const uint8_t* in, size_t len, uint32_t* out) {
+    const elf_header_t* e = (const elf_header_t*)in;
+    const elf_shdr_t* s = (const elf_shdr_t*)(in + e->shoff);
+    *out = AOB_ALL;
+    if (!e->shnum) return 0;
+    if (e->shentsize != sizeof *s || e->shoff > len || e->shnum * sizeof *s > len - e->shoff || e->shstrndx >= e->shnum) return die("broken sections");
+    const elf_shdr_t* names = &s[e->shstrndx];
+    static const char wanted[] = ".ao_needs";
+    for (int i = 0; i < e->shnum; i++) {
+        uint64_t at = names->offset + s[i].name;
+        if (at > len || sizeof wanted > len - at || memcmp(in + at, wanted, sizeof wanted) != 0) continue;
+        if (s[i].size != 4 || s[i].offset > len - 4) return die("AO_NEEDS is there more than once");
+        memcpy(out, in + s[i].offset, 4);
+        if (*out & ~AOB_ALL) return die("AO_NEEDS says something unknown");
+    }
+    return 0;
+}
+
 /* Lays the loadable segments out flat. */
 static int from_elf(const uint8_t* in, size_t len, aob_header_t* h, uint8_t** image, uint32_t** relocs) {
     const elf_header_t* e = (const elf_header_t*)in;
@@ -112,7 +138,8 @@ static int from_elf(const uint8_t* in, size_t len, aob_header_t* h, uint8_t** im
     h->bss_size = (uint32_t)(mem_end - file_end);
     /* Read-only only if no writable byte shares its pages. */
     h->text_size = text_end <= data_start ? (uint32_t)text_end : 0;
-    return e->type == 3 && dynamic ? relocations(dynamic, in, *image, h, relocs) : 0;
+    if (e->type == 2) return 0;
+    return needs(in, len, &h->needs) || (dynamic && relocations(dynamic, in, *image, h, relocs));
 }
 
 int main(int argc, char** argv) {
@@ -155,7 +182,7 @@ int main(int argc, char** argv) {
     if (!out || fwrite(&h, sizeof h, 1, out) != 1 || fwrite(image, 1, h.code_size, out) != h.code_size ||
         (relocs && fwrite(relocs, 4, h.reloc_count, out) != h.reloc_count) || fclose(out) != 0)
         return die("cannot write the output");
-    printf("%s: version %u, %u bytes of code (%u read-only), %u of bss, entry +0x%x, %u relocations\n",
-           argv[2], h.version, h.code_size, h.text_size, h.bss_size, h.entry_point, h.reloc_count);
+    printf("%s: version %u, %u bytes of code (%u read-only), %u of bss, entry +0x%x, %u relocations, needs %u\n",
+           argv[2], h.version, h.code_size, h.text_size, h.bss_size, h.entry_point, h.reloc_count, h.needs);
     return 0;
 }

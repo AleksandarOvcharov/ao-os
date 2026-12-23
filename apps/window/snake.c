@@ -35,6 +35,8 @@ static void place_food(void) {
     cell(foodx, foody, 0xFF5555);
 }
 
+AO_NEEDS(0);
+
 void _start(void) {
     if (ao_screen(&scr) != 0) {
         ao_println("snake needs a graphics mode");

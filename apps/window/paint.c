@@ -25,6 +25,8 @@ static void clear(void) {
     ao_fill_rect(0, BAR, scr.width, scr.height - BAR, 0x101820);
 }
 
+AO_NEEDS(0);
+
 void _start(void) {
     if (ao_screen(&scr) != 0) {
         ao_println("paint needs a graphics mode");

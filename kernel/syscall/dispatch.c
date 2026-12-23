@@ -5,6 +5,7 @@
 #include "ksignal.h"
 
 int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) {
+    if (!syscall_allowed(num, arg1, arg2)) return -1;
     switch (num) {
         case SYS_PRINT: {
             if (!arg1) return 0;

@@ -11,7 +11,9 @@
  * read-only data) are not writable, the rest is not executable.
  * Version 3 runs at any address: each offset names an 8-byte word of the image that the address is added
  * to. Versions 1 and 2 are linked for USER_CODE_BASE; in version 1 all of the image is writable and
- * executable. */
+ * executable.
+ * What a program needs (since 3) is all it may do, and so are the programs it starts; the others may do
+ * everything. */
 
 #define AOB_MAGIC 0x00424F41      /* "AOB\0" */
 #define AOB_VERSION 3
@@ -27,8 +29,16 @@ typedef struct {
     uint32_t bss_size;        /* zeroed bytes after the code */
     char name[32];            /* program name */
     uint32_t reloc_count;     /* since 3: words to add the address to */
-    uint32_t reserved[3];     /* 0 */
+    uint32_t needs;           /* since 3: AOB_READ and so on */
+    uint32_t reserved[2];     /* 0 */
 } __attribute__((packed)) aob_header_t;
+
+/* needs, the same as AO_READ and so on in ao.h */
+#define AOB_READ  1               /* open files, look into folders */
+#define AOB_WRITE 2               /* make, change and delete files and folders */
+#define AOB_START 4               /* start programs */
+#define AOB_NET   8               /* the network */
+#define AOB_ALL   15
 
 #define AOB_MAX_FIXED 0x600000    /* code and variables of versions 1 and 2, from USER_CODE_BASE to USER_CODE_END */
 #define AOB_MAX_IMAGE 0x4000000   /* of version 3: 64 MiB */

@@ -14,6 +14,6 @@ const char* aob_check(const aob_header_t* h) {
         (text && h->entry_point >= text)) return "Invalid AOB header";
     if (h->version < 3) return 0;               /* they had no rules for the rest */
     if (h->flags & ~AOB_FLAG_WINDOW || h->reloc_count > h->code_size / 8 ||
-        h->reserved[0] || h->reserved[1] || h->reserved[2]) return "Invalid AOB header";
+        h->needs & ~AOB_ALL || h->reserved[0] || h->reserved[1]) return "Invalid AOB header";
     return 0;
 }

@@ -84,6 +84,8 @@ static void draw(void) {
     ao_draw_text(40, 184, "Start the desktop at boot", UI_TEXT, UI_FACE);
 }
 
+AO_NEEDS(AO_READ | AO_WRITE);
+
 void _start(void) {
     if (ui_open("Settings", 296, 216, draw) != 0) ao_exit(1);
     other.w = ui_label_w(other.label);

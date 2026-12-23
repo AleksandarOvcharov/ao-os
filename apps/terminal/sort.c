@@ -6,6 +6,8 @@
 
 static char* lines[MAX_LINES];
 
+AO_NEEDS(AO_READ);
+
 void _start(void) {
     int reverse = ao_argc() > 1 && ao_strcmp(ao_argv(1), "-r") == 0;
     lines_open(ao_argv(1 + reverse));

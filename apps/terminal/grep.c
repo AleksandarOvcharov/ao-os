@@ -10,6 +10,8 @@ static int contains(const char* s, const char* pat) {
     return 0;
 }
 
+AO_NEEDS(AO_READ);
+
 void _start(void) {
     if (ao_argc() < 2) {
         ao_println("usage: grep.aob <text> [file]");

@@ -6,6 +6,9 @@
 #include "syscall.h"
 #include "process.h"
 
+/* rights.c */
+int syscall_allowed(uint64_t num, uint64_t arg1, uint64_t arg2);
+
 /* user.c - checks on pointers coming from ring 3 */
 int user_buf_ok(uint64_t addr, uint64_t len);
 int user_out_ok(uint64_t addr, uint64_t len);
