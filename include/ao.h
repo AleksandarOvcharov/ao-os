@@ -67,6 +67,7 @@ typedef unsigned long uintptr_t;
 #define SYS_WINDOW_SIZE 52
 #define SYS_RMDIR       53
 #define SYS_WRITE_FILE  54
+#define SYS_WINDOW_TITLE 55
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -337,6 +338,11 @@ static inline void ao_put_cell(int row, int col, char c, uint8_t color) {
  * window sends SIGTERM, which ends the program unless it catches it. */
 static inline int ao_window(const char* title, int w, int h) {
     return syscall(SYS_WINDOW, (uintptr_t)title, (uint64_t)w, (uint64_t)h);
+}
+
+/* Another title for the window, cut to 31 characters. -1 without a window. */
+static inline int ao_window_title(const char* title) {
+    return syscall(SYS_WINDOW_TITLE, (uintptr_t)title, 0, 0);
 }
 
 /* The window's size now: the user may change it, and then all must be drawn again. -1 without a window. */

@@ -2,6 +2,7 @@
 #include "../wm/wm.h"
 #include "entropy.h"
 #include "process.h"
+#include "string.h"
 
 #define PIECE 64                /* rows drawn at a time: interrupts are off meanwhile */
 #define FAR 0x10000             /* beyond any screen; keeps the sums below from overflowing */
@@ -26,6 +27,17 @@ static int have_window(void) {
 int aode_window(const char* title, int w, int h) {
     if (has_window()) return -1;
     return window_open(title, w, h, me(), 1) ? 0 : -1;
+}
+
+int aode_window_title(const char* title) {
+    uint64_t flags = arch_irq_save();
+    window_t* win = window_of(me());
+    if (win) {
+        strncpy(win->title, title, sizeof win->title - 1);
+        window_damage(win);                         /* the taskbar looks for itself */
+    }
+    arch_irq_restore(flags);
+    return win ? 0 : -1;
 }
 
 int aode_window_size(int* w, int* h) {

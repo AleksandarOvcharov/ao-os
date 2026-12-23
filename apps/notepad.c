@@ -85,9 +85,22 @@ static void draw(void) {
 
 /* ── Files ──────────────────────────────────────────────────────────────── */
 
+/* The file's name in the window's title and so on the taskbar. */
+static void show_name(void) {
+    char title[32] = "Notepad";
+    const char* file = name;
+    for (const char* p = name; *p; p++) if (*p == '/') file = p + 1;
+    int n = 0;
+    while (file[n] && n < 31) { title[n] = file[n]; n++; }
+    for (const char* p = " - Notepad"; file[0] && *p && n < 31; p++) title[n++] = *p;
+    if (n) title[n] = '\0';
+    ao_window_title(title);
+}
+
 static void empty(void) {
     size = cursor = top = left = goal = dirty = 0;
     text[0] = name[0] = '\0';
+    show_name();
 }
 
 static void load(const char* file) {
@@ -101,6 +114,7 @@ static void load(const char* file) {
     if (why) { ui_message(why, "OK"); return; }
     size = n;
     ao_strcpy(name, file);
+    show_name();
 }
 
 /* 1 if the text is in the file now. */
@@ -117,6 +131,7 @@ static int save(int ask_name) {
     }
     if (ao_write_file(file, text, (uint32_t)size) != 0) { ui_message("The file could not be saved.\nThe text is still here.", "OK"); return 0; }
     ao_strcpy(name, file);
+    show_name();
     dirty = 0;
     return 1;
 }

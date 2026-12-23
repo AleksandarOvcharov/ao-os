@@ -41,6 +41,7 @@ int sys_gfx_blit(uint64_t xy, uint64_t wh, uint64_t pixels);
 int sys_mouse(uint64_t out);
 int sys_put_cell(int row, int col, uint32_t cell);
 int sys_window(uint64_t title, int w, int h);
+int sys_window_title(uint64_t title);
 int sys_window_size(void);
 int sys_mouse_event(uint64_t out);
 

@@ -18,6 +18,7 @@ void aode_process_gone(uint64_t pid);   /* a process ended; interrupts off */
  * pointers are already checked. Drawing opens a window if it has none. */
 int  aode_has_window(void);
 int  aode_window(const char* title, int w, int h);
+int  aode_window_title(const char* title);
 int  aode_window_size(int* w, int* h);
 int  aode_screen(int* w, int* h);
 int  aode_fill(int x, int y, int w, int h, uint32_t rgb);

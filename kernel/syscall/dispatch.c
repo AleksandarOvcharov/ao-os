@@ -180,6 +180,9 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
         case SYS_WINDOW_SIZE:
             return sys_window_size();
 
+        case SYS_WINDOW_TITLE:
+            return sys_window_title(arg1);
+
         case SYS_GETPID:
             return (int)process_get_current()->pid;
 

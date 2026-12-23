@@ -70,6 +70,10 @@ class Desktop(Qemu):
     def check(self, what, good):
         print(("ok   " if good else "FAIL ") + what, flush=True)
         self.failed += not good
+    def title(self, i):
+        """The i-th button on the bar."""
+        found = re.findall(r"0x([0-9a-f]{2})\b", self.cmd("xp /32xb 0x%x" % (SYMS["wins"] + i * 44 + 4)).split("\n", 1)[1])
+        return bytes(int(b, 16) for b in found).split(b"\0")[0].decode()
     def windows(self):
         return self.word("nwins")
     def say(self, command, expect, seconds=15):
@@ -164,6 +168,7 @@ def notepad(q):
     x, y = window(2)
     q.type("hello\nworld"); time.sleep(0.3); q.shot("typed")
     q.key("ctrl-s"); q.type("note.txt\n"); time.sleep(1); q.shot("saved")
+    q.check("the title says which file it is", q.title(1) == "note.txt - Notepad")
     q.click(x + 200, y + 66); q.type("abc"); time.sleep(0.3)            # the end of the first line
     q.click(*close_box(2, 560)); q.shot("question")
     q.key("esc"); time.sleep(0.5); q.shot("cancelled")
