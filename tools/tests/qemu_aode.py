@@ -200,9 +200,12 @@ def notepad(q):
     q.key("ctrl-c"); q.key("ctrl-a"); q.key("right"); q.key("ctrl-v"); q.key("ctrl-v")      # one two/three/oneone
     for _ in range(3): q.key("shift-left")
     q.key("ctrl-x"); q.key("up"); q.key("ctrl-v"); q.key("shift-up"); q.type("-")           # one tw-ee/one
-    q.key("ctrl-s"); q.type("clip.txt\n"); time.sleep(1); q.shot("pasted")
+    q.key("home"); q.key("delete"); q.type("o"); q.key("end"); q.key("delete"); q.key("shift-end"); q.key("delete")      # one tw-ee
+    q.key("ctrl-s"); q.type("lXp.txt")
+    for _ in range(5): q.key("left")
+    q.key("backspace"); q.type("i"); q.key("home"); q.type("c"); q.shot("name"); q.type("\n"); time.sleep(1); q.shot("pasted")
     q.key("ctrl-a"); q.key("ctrl-c"); q.key("ctrl-q"); time.sleep(1)
-    q.say("cat /clip.txt", "one tw-ee")
+    q.say("cat /clip.txt", "\none tw-ee\nAO-OS")
 
     q.click(*icon(1), 2); time.sleep(1); q.key("ctrl-v"); time.sleep(0.3); q.shot("other")
     q.check("what was copied outlives the program", q.title(1) == "Notepad" and q.windows() == 2)
@@ -331,6 +334,17 @@ def typing(q):
     q.check("Up goes back", line().endswith("> echo aBc"))
     q.key("down"); q.check("and Down forward", line().endswith("> echo two"))
     q.key("down"); q.key("down"); q.check("to an empty line", line().endswith(">"))
+
+    q.type("clear\n"); q.type("cho aXbc"); q.key("home"); q.type("e"); q.key("end"); q.type("d"); left(4); q.key("delete"); q.key("end"); q.key("delete"); q.type("\n")
+    q.check("Home, End and Delete work in the line", q.wait_for("\nabcd", 5))
+
+    q.type("edit e.txt\n"); time.sleep(0.5); q.type("one\ntwo\nthree")
+    q.key("home"); q.type("- "); q.key("up"); q.key("up"); q.key("end"); q.key("shift-1"); q.key("down"); q.key("home"); q.key("delete"); q.key("esc"); time.sleep(1)
+    q.say("cat e.txt", "\none!\nwo\n- three")
+    q.type("edit long.txt\n"); time.sleep(0.5); q.type("a\n" * 60 + "last")
+    for _ in range(3): q.key("pgup")
+    q.type("top"); time.sleep(0.5); q.shot("edit"); q.key("pgdn"); q.key("pgdn"); q.key("end"); q.type("bottom"); q.key("esc"); time.sleep(1)
+    q.say("cat long.txt", "lastbottom"); q.say("head long.txt 1", "atop")
 
     q.type("cat oth\t"); q.check("Tab completes a file", line().endswith("> cat other.txt")); q.type("\n")
     q.check("which opens", q.wait_for("\none", 5))
