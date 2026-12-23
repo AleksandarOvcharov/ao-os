@@ -6,7 +6,7 @@
 
 #include <stdint.h>
 
-#define HDR_LINE   1024      /* longer header lines are cut */
+#define HDR_LINE   5120      /* longer header lines are cut; a cookie may have 4096 characters */
 #define HDR_LIMIT  65536     /* all of them together */
 
 #define HOST_MAX   96
@@ -34,6 +34,7 @@ typedef struct {
     char type[32];                   /* Content-Type in small letters, without what follows a ';' */
     char* location;
     int location_max, location_too_long;
+    void (*cookie)(const char* line);   /* gets each Set-Cookie, unless it was cut; 0 after headers_init */
     char line[HDR_LINE];
     int len, cut;
     uint32_t total;

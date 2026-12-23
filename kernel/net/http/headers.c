@@ -39,6 +39,8 @@ static void end_of_line(headers_t* h) {
         int n = 0;
         for (; *s && *s != ';' && *s != ' ' && n < (int)sizeof h->type - 1; s++) h->type[n++] = *s >= 'A' && *s <= 'Z' ? (char)(*s + 32) : *s;
         h->type[n] = '\0';
+    } else if (icmp_prefix(s, "set-cookie:")) {
+        if (h->cookie && !h->cut) h->cookie(s + 11);
     } else if (icmp_prefix(s, "location:")) {
         s += 9;
         while (*s == ' ') s++;

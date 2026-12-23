@@ -8,6 +8,7 @@ char url[URL_MAX];
 static char raw[RAW_MAX];
 static int raw_size;                    /* -1: what is shown did not come from a server */
 static int is_html, whole;
+static char from[URL_MAX];              /* the page that led to this one, "": none */
 static struct { char url[URL_MAX]; int top; } past[HISTORY];
 static int npast;
 static char sent[DATA_MAX];             /* the form that the page is the answer to */
@@ -58,8 +59,9 @@ static const char* fragment(const char* s) {
     return *s ? s + 1 : "";
 }
 
-/* The page at to, which is a whole address. data: a form to send there, or 0. */
-static void load(const char* to, const char* target, const char* data) {
+/* The page at to, which is a whole address. page_from: the one whose link or form leads there, or "". data: a form to send there, or 0. */
+static void load(const char* to, const char* page_from, const char* target, const char* data) {
+    if (page_from != from) ao_strcpy(from, page_from);
     reply_t reply = { "", 0, 0 };
     const char* why = 0;
     if (to != url) ao_strcpy(url, to);
@@ -67,7 +69,7 @@ static void load(const char* to, const char* target, const char* data) {
     field_at = -1;
     ao_strcpy(status, "Connecting...");
     draw();
-    raw_size = fetch(url, &data, raw, &reply, progress, &why);
+    raw_size = fetch(url, from, &data, raw, &reply, progress, &why);
     posted = data != 0;
     ao_strcpy(field, url);
     if (raw_size < 0) { show_message("Not found", why); return; }
@@ -91,13 +93,13 @@ static void remember(void) {
 void back(void) {
     if (!npast) return;
     int line = past[--npast].top;
-    if (raw_size < 0 || posted || ao_strcmp(past[npast].url, url) != 0) load(past[npast].url, "", 0);
+    if (raw_size < 0 || posted || ao_strcmp(past[npast].url, url) != 0) load(past[npast].url, "", "", 0);
     else chosen = 0;
     if (raw_size >= 0) scroll_to(line);
 }
 
 void reload(void) {
-    if (url[0] && (!posted || ui_message("Send the form again?", "Yes|No") == 0)) load(url, "", posted ? sent : 0);
+    if (url[0] && (!posted || ui_message("Send the form again?", "Yes|No") == 0)) load(url, from, "", posted ? sent : 0);
 }
 
 /* What addresses in the page start from. */
@@ -122,7 +124,7 @@ void send_form(int form, const control_t* pressed) {
     if (begins(url, "https:") && !begins(to, "https:") && ui_message("This form is sent without encryption:\nothers can read it on the way. Send it?", "No|Yes") != 1) return;
     remember();
     if (f->post) ao_strcpy(sent, data);
-    load(to, "", f->post ? sent : 0);
+    load(to, url, "", f->post ? sent : 0);
 }
 
 static void follow(int link) {
@@ -135,7 +137,7 @@ static void follow(int link) {
     if (url_join(href[0] == '#' ? url : base(), href, to) != 0) { ao_strcpy(status, "This link is not a web address."); return; }
     remember();
     if (raw_size >= 0 && target[0] && ao_strcmp(to, url) == 0) show(target);
-    else load(to, target, 0);
+    else load(to, url, target, 0);
 }
 
 /* Enter or a click. */
@@ -158,5 +160,5 @@ void go(void) {
     typed[n] = '\0';
     if (url_join("", typed, to) != 0) { ao_strcpy(status, "This is not a web address."); return; }
     remember();
-    load(to, fragment(typed), 0);
+    load(to, "", fragment(typed), 0);
 }

@@ -34,7 +34,8 @@ void _start(void) {
     ui_row(buttons, 2, 6, 6, labels);
     show_message("Browser", "Type an address above and press Enter.\n\n"
         "Tab         the next link or field, Enter opens or sends it\nBackspace   back\nCtrl+L      the address\nCtrl+R      load the page again\n\n"
-        "Pages are shown as text: without pictures, scripts or cookies.");
+        "Pages are shown as text: without pictures and scripts.\n"
+        "Who has logged in stays so until the browser is closed.");
     if (ao_argc() > 1 && ao_strlen(ao_argv(1)) < URL_MAX) { ao_strcpy(field, ao_argv(1)); go(); }
     else field_at = 0;
 

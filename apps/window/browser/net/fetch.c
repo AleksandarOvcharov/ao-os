@@ -3,6 +3,7 @@
 #include "http_parse.h"
 
 #define REDIRECTS 6
+#define COOKIE_MAX 8192                 /* what one request may carry */
 
 static char* out;
 static int out_size;
@@ -18,9 +19,13 @@ static char* add(char* to, const char* s) { while (*s) *to++ = *s++; *to = '\0';
 
 static int is_redirect(int status) { return status == 301 || status == 302 || status == 303 || status == 307 || status == 308; }
 
+static const char* asked;               /* the address that is answering */
+static int seconds(void) { return ao_uptime() / 100; }
+static void keep_cookie(const char* line) { cookies_set(asked, line, seconds()); }
+
 /* One question and its answer. 0, or -1 with *why. */
-static int ask(const char* url, const char* data, char* location, reply_t* reply, int (*progress)(int), const char** why) {
-    static char host[HOST_MAX], path[URL_MAX], request[URL_MAX + 512], reason[128];
+static int ask(const char* url, const char* from, const char* data, char* location, reply_t* reply, int (*progress)(int), const char** why) {
+    static char host[HOST_MAX], path[URL_MAX], request[2 * URL_MAX + COOKIE_MAX + 512], reason[128];
     static headers_t h;
     static uint8_t buf[16384];
     uint16_t port;
@@ -46,12 +51,22 @@ static int ask(const char* url, const char* data, char* location, reply_t* reply
     if (data) {
         ao_itoa((int)ao_strlen(data), number);
         p = add(add(p, "\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: "), number);
+        if (from[0]) {                                  /* servers check it: a form of another site is not theirs */
+            p = add(p, "\r\nOrigin: ");
+            int slashes = 0;
+            for (const char* f = from; *f && (slashes += *f == '/') < 3; f++) *p++ = *f;
+        }
     }
+    char* cookies = add(p, "\r\nCookie: ");
+    int size = cookies_for(url, from, data != 0, seconds(), cookies, COOKIE_MAX);
+    if (size) p = cookies + size;
     p = add(p, "\r\nUser-Agent: AO-OS/1.0\r\nAccept: text/html, text/plain, */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n");
     int length = (int)(p - request), n = ao_send(sock, request, (uint32_t)length), result = -1;
 
     body_t body = { .remaining = -1, .sink = sink, .deliver = 1 };
     headers_init(&h, location, URL_MAX);
+    h.cookie = keep_cookie;
+    asked = url;
     out_size = 0;
     *why = "The connection was cut off.";
     if (n == length && data && *data && ao_send(sock, data, (uint32_t)ao_strlen(data)) != (int)ao_strlen(data)) n = -1;
@@ -82,11 +97,11 @@ static int ask(const char* url, const char* data, char* location, reply_t* reply
     return result;
 }
 
-int fetch(char* url, const char** data, char* raw, reply_t* reply, int (*progress)(int), const char** why) {
+int fetch(char* url, const char* from, const char** data, char* raw, reply_t* reply, int (*progress)(int), const char** why) {
     static char location[URL_MAX], next[URL_MAX];
     out = raw;
     for (int i = 0; i < REDIRECTS; i++) {
-        if (ask(url, *data, location, reply, progress, why) != 0) return -1;
+        if (ask(url, from, *data, location, reply, progress, why) != 0) return -1;
         if (!is_redirect(reply->status) || !location[0]) return out_size;
         if (url_join(url, location, next) != 0) { *why = "The server sends us to an address that cannot be opened."; return -1; }
         if (reply->status != 307 && reply->status != 308) *data = 0;

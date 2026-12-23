@@ -6,7 +6,7 @@
  *   view.c      the page in lines, and what is drawn
  *   navigate.c  from one page to another: addresses, links, forms, the way back
  *   page/       turns HTML into text with links and forms
- *   net/        addresses, and getting them from a server */
+ *   net/        addresses, cookies, and getting pages from a server */
 
 #include "aoui.h"
 #include "page/page.h"
