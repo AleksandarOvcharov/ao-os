@@ -24,7 +24,6 @@ static uint32_t ticks = 1000;
 static wm_info_t wins[MAX_WINDOWS];
 static int nwins, activated, minimized, quits, damaged;
 static char launched[64];
-static uint8_t font[4096];
 
 static int disk_busy;
 int fs_try_lock(void) { return !disk_busy; }
@@ -44,7 +43,6 @@ int fs_create(const char* name, const char* data, uint32_t size) {
 }
 uint32_t timer_get_ticks(void) { return ticks; }
 void rtc_read(rtc_time_t* t) { memset(t, 0, sizeof *t); t->hour = 9; t->minute = 41; t->day = 24; t->month = 12; t->year = 2026; }
-const uint8_t* gfx_font(void) { return font; }
 static fs_file_info_t disk[80] = { { "snake.aob", 1, 1, 0 }, { "fm.aob", 1, 1, 0 }, { "note.txt", 1, 1, 0 }, { "dir.aob", 0, 1, 1 },
     { ".aob", 1, 1, 0 }, { "a-name-that-is-much-too-long.aob", 1, 1, 0 }, { "paint.aob", 1, 1, 0 } };
 static int disk_files = 7;
@@ -329,7 +327,6 @@ static void test_tray(void) {
 }
 
 int main(void) {
-    for (int i = 33 * 16; i < 127 * 16; i++) font[i] = i % 16 > 3 && i % 16 < 12 ? 0x7C : 0;     /* a block per letter */
     test_config();
     desktop_init(W, H);
     taskbar_init(W, H);

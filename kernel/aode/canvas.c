@@ -1,6 +1,5 @@
 /* Drawing into memory: rectangles, text and pictures, cut to the canvas */
 #include "aode_internal.h"
-#include "gfx.h"
 #include "termfont.h"
 
 /* Cuts the rectangle to the canvas and makes x, y relative to it. 0 if nothing is left. */
@@ -35,35 +34,27 @@ void canvas_blit(canvas_t* c, int x, int y, int w, int h, const uint32_t* pixels
     }
 }
 
-void canvas_text(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t bg) {
-    if (y >= c->y + c->h || y + 16 <= c->y) return;
-    const uint8_t* font = gfx_font();
-    for (; *s; s++, x += 8) {
-        if (x >= c->x + c->w) return;
-        if (x + 8 <= c->x) continue;
-        const uint8_t* glyph = font + (unsigned char)*s * 16;
-        for (int j = 0; j < 16; j++) {
-            int py = y + j - c->y;
-            if (py < 0 || py >= c->h) continue;
-            for (int i = 0; i < 8; i++) {
-                int px = x + i - c->x;
-                if (px < 0 || px >= c->w) continue;
-                uint32_t rgb = glyph[j] & (0x80 >> i) ? fg : bg;
-                if (rgb != NO_COLOR) c->pixels[py * c->w + px] = rgb;
-            }
+/* Text in one of the fonts of termfont.h, whose letters are w x h; from: the first one. */
+static void letters(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t bg, const uint8_t* from, int w, int h) {
+    if (y >= c->y + c->h || y + h <= c->y) return;
+    for (; *s && x < c->x + c->w; s++, x += w) {
+        if (x + w <= c->x) continue;
+        const uint8_t* glyph = from + (unsigned char)*s * (w * h / 2);
+        for (int i = 0; i < w * h; i++) {
+            int px = x + i % w - c->x, py = y + i / w - c->y, two = glyph[i / 2];
+            if (px < 0 || px >= c->w || py < 0 || py >= c->h) continue;
+            uint32_t* p = &c->pixels[py * c->w + px];
+            *p = mix_color(bg == NO_COLOR ? *p : bg, fg, (uint32_t)(i & 1 ? two & 15 : two >> 4) * 17);
         }
     }
 }
 
+void canvas_text(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t bg) {
+    letters(c, x, y, s, fg, bg, textfont[0], 8, 16);
+}
+
 void canvas_letters(canvas_t* c, int x, int y, const char* s, uint32_t fg) {
-    if (y >= c->y + c->h || y + TERM_CELL_H <= c->y) return;
-    for (; *s; s++, x += TERM_CELL_W)
-        for (int i = 0; i < TERM_CELL_W * TERM_CELL_H; i++) {
-            int px = x + i % TERM_CELL_W - c->x, py = y + i / TERM_CELL_W - c->y, two = termfont[(unsigned char)*s][i / 2];
-            if (px < 0 || px >= c->w || py < 0 || py >= c->h) continue;
-            uint32_t* p = &c->pixels[py * c->w + px];
-            *p = mix_color(*p, fg, (uint32_t)(i & 1 ? two & 15 : two >> 4) * 17);
-        }
+    letters(c, x, y, s, fg, NO_COLOR, termfont[0], TERM_CELL_W, TERM_CELL_H);
 }
 
 void canvas_tint(canvas_t* c, int x, int y, int w, int h, uint32_t rgb, uint32_t alpha) {

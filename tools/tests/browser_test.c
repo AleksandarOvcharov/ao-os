@@ -59,10 +59,19 @@ static void test_text(void) {
     READS("x<script>if (a<b) '</p>'</script>y<style>p{}</style><!-- <p> -->z", "xyz");
     READS("&lt;a&gt; &amp;&nbsp;&#65;&#x42; &bogus; AT&T", "<a> & AB &bogus; AT&T");
     READS("1 < 2 <3", "1 < 2 <3");
-    READS("caf\xC3\xA9 \xE2\x80\x9Cq\xE2\x80\x9D \xE2\x80\xA6", "caf\x82 \"q\" ...");
-    READS("\xD0\x97\xD0\xB4\xD1\x80\xD0\xB0\xD0\xB2\xD0\xB5\xD0\xB9", "Zdravey");
+    READS("caf\xC3\xA9 \xE2\x80\x9Cq\xE2\x80\x9D \xE2\x80\xA6 \xC3\x81\xC3\x9F \xE2\x86\x92 \xE6\xBC\xA2", "caf\x82 \xBB" "q\xBC \xBE Ass -> ?");
+    READS("\xD0\x97\xD0\xB4\xD1\x80\xD0\xB0\xD0\xB2\xD0\xB5\xD0\xB9", "\xC7\xE4\xF0\xE0\xE2\xE5\xE9");
     READS("<img src=x alt='A cat'><img src=y>", "[A cat]");
-    CHECK(!strcmp(shown("\xC7\xE4\xF0\xE0\xE2", 5, 40, 1, 1), "Zdrav"));
+    CHECK(!strcmp(shown("\xC7\xE4\xF0\xE0\xE2", 5, 40, 1, 1), "\xC7\xE4\xF0\xE0\xE2"));
+    for (int c = 0; c < 256; c++) {                     /* every letter survives a file */
+        char utf8[4] = "";
+        const char* p = utf8;
+        int n = utf8_put(utf8, letter_code((unsigned char)c));
+        CHECK(letter_of(utf8_get(&p, utf8 + n)) == c && p == utf8 + n);
+    }
+    READS("<form><input name=a value='\xD0\x97\xD0\xB4'><input type=submit value='\xD0\x94\xD0\xB0'>", "[\xC7\xE4______________________] [\xC4\xE0]");
+    char tight[9] = "/\xD0\x97";
+    CHECK(url_ascii(tight, 8) == 0 && !strcmp(tight, "/%D0%97") && url_ascii(strcpy(tight, "/\xD0\x97"), 7) == -1);
     CHECK(!strcmp(shown("<b>a\r\n b", 9, 40, 0, 0), "<b>a| b"));
     page("<title> A &amp;\n page </title>x");
     CHECK(!strcmp(pg.title, "A & page "));

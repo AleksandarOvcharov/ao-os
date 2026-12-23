@@ -18,6 +18,8 @@ extern uint16_t* vga_memory;
 extern int cursor_visible;
 extern int rendering_enabled;
 
+extern const uint8_t letters_font[128][16];          /* from 0x80 on, made by tools/termfont.py */
+
 /* VGA text mode (vga.c) */
 uint16_t vga_entry(unsigned char uc, uint8_t color);
 

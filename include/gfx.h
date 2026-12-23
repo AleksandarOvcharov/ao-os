@@ -7,7 +7,6 @@
  * BIOS 8x16 font). Colors are 0x00RRGGBB, coordinates are pixels. The text
  * terminal (fb.c) is built on this; a window system would be too. */
 int  gfx_init(void);                    /* 1 if there is a graphics mode; clears the screen */
-const uint8_t* gfx_font(void);          /* 256 glyphs of 16 bytes */
 int  gfx_width(void);
 int  gfx_height(void);
 void gfx_fill_rect(int x, int y, int w, int h, uint32_t rgb);   /* clipped to the screen */

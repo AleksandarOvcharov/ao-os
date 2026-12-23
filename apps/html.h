@@ -6,6 +6,7 @@
  * Pages come from strangers: everything here has a limit, and what is over it is left out. */
 
 #include <stdint.h>
+#include "letters.h"
 
 #define URL_MAX    1024
 #define MAX_TITLE  80
@@ -57,56 +58,43 @@ static int h_add(char* out, int max, const char* s) {
     return *s ? -1 : 0;
 }
 
-/* U+00A0..U+00FF in the BIOS font */
-static const unsigned char h_latin[96] = {
-    32, 173, 155, 156, 63, 157, 63, 63, 32, 99, 166, 174, 170, 0, 114, 32,
-    248, 241, 253, 51, 32, 230, 63, 250, 32, 49, 167, 175, 172, 171, 51, 168,
-    65, 65, 65, 65, 142, 143, 146, 128, 69, 144, 69, 69, 73, 73, 73, 73,
-    63, 165, 79, 79, 79, 79, 153, 120, 63, 85, 85, 85, 154, 89, 63, 225,
-    133, 160, 131, 97, 132, 134, 145, 135, 138, 130, 136, 137, 141, 161, 140, 139,
-    63, 164, 149, 162, 147, 111, 148, 246, 63, 151, 163, 150, 129, 121, 63, 152,
-};
-/* U+0410..U+044F: the font has no Cyrillic */
-static const char* const h_cyrillic[64] = {
-    "A", "B", "V", "G", "D", "E", "Zh", "Z", "I", "Y", "K", "L", "M", "N", "O", "P",
-    "R", "S", "T", "U", "F", "H", "Ts", "Ch", "Sh", "Sht", "A", "Y", "Y", "E", "Yu", "Ya",
-    "a", "b", "v", "g", "d", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p",
-    "r", "s", "t", "u", "f", "h", "ts", "ch", "sh", "sht", "a", "y", "y", "e", "yu", "ya",
-};
+/* U+00A0..U+00FF, for those that have no letter of their own */
+static const char h_plain[] = " !cL?Y|S ca<-?r-o+23'u?.,1o>????AAAAAAACEEEEIIIIDNOOOOOxOUUUUY?saaaaaaaceeeeiiiidnooooo/ouuuuy?y";
 
 static const struct { int code; const char* as; } h_marks[] = {
-    { 0x2010, "-" }, { 0x2011, "-" }, { 0x2012, "-" }, { 0x2013, "-" }, { 0x2014, "-" }, { 0x2018, "'" }, { 0x2019, "'" }, { 0x201A, "'" },
-    { 0x201C, "\"" }, { 0x201D, "\"" }, { 0x201E, "\"" }, { 0x2022, "*" }, { 0x2026, "..." }, { 0x2032, "'" }, { 0x2039, "<" }, { 0x203A, ">" },
-    { 0x20AC, "EUR" }, { 0x2116, "No" }, { 0x2122, "(TM)" }, { 0x2190, "<-" }, { 0x2192, "->" }, { 0x2191, "^" }, { 0x2212, "-" }, { 0x00B7, "*" },
-    { 0x0401, "Yo" }, { 0x0451, "yo" }, { 0x2009, " " }, { 0x202F, " " }, { 0x2003, " " }, { 0x2002, " " },
+    { 0x2010, "-" }, { 0x2011, "-" }, { 0x2012, "-" }, { 0x201A, "'" }, { 0x2032, "'" }, { 0x2039, "<" }, { 0x203A, ">" }, { 0x00DF, "ss" },
+    { 0x2122, "(TM)" }, { 0x2190, "<-" }, { 0x2192, "->" }, { 0x2191, "^" }, { 0x2212, "-" }, { 0x0456, "i" }, { 0x0406, "I" }, { 0x0458, "j" },
+    { 0x2009, " " }, { 0x202F, " " }, { 0x2003, " " }, { 0x2002, " " }, { 0x00AD, "" },
     { 0x200B, "" }, { 0x200C, "" }, { 0x200D, "" }, { 0x200E, "" }, { 0x200F, "" }, { 0x2060, "" }, { 0xFEFF, "" }, { 0xFE0F, "" },
 };
 
-/* What the font can show for a character; buf has room for 2. */
+/* What can be shown for a character (letters.h); buf has room for 2. */
 static const char* h_shown(int c, char* buf) {
-    buf[0] = buf[1] = '\0';
     for (unsigned i = 0; i < sizeof h_marks / sizeof h_marks[0]; i++) if (h_marks[i].code == c) return h_marks[i].as;
-    if (c >= 0x410 && c <= 0x44F) return h_cyrillic[c - 0x410];
-    if (c >= 32 && c < 127) buf[0] = (char)c;
-    else if (c >= 0xA0 && c <= 0xFF) buf[0] = (char)h_latin[c - 0xA0];
-    else if (c >= 0x7F) buf[0] = '?';
+    int letter = c < 32 || c == 127 ? 0 : letter_of(c);
+    buf[0] = (char)(letter ? letter : c >= 0xA0 && c <= 0xFF ? h_plain[c - 0xA0] : c >= 127 ? '?' : 0);
+    buf[1] = '\0';
     return buf;
+}
+
+/* windows-1251 from 0x80 to 0xBF: the signs that Bulgarian pages use */
+static int h_1251(int c) {
+    static const struct { unsigned char c; unsigned short code; } signs[] = {
+        { 0x84, 0x201E }, { 0x85, 0x2026 }, { 0x88, 0x20AC }, { 0x91, 0x2018 }, { 0x92, 0x2019 }, { 0x93, 0x201C }, { 0x94, 0x201D }, { 0x95, 0x2022 },
+        { 0x96, 0x2013 }, { 0x97, 0x2014 }, { 0xA0, 0xA0 }, { 0xA7, 0xA7 }, { 0xA8, 0x401 }, { 0xA9, 0xA9 }, { 0xAB, 0xAB }, { 0xAE, 0xAE },
+        { 0xB0, 0xB0 }, { 0xB7, 0xB7 }, { 0xB8, 0x451 }, { 0xB9, 0x2116 }, { 0xBB, 0xBB },
+    };
+    if (c >= 0xC0) return 0x410 + c - 0xC0;
+    for (unsigned i = 0; i < sizeof signs / sizeof signs[0]; i++) if (signs[i].c == c) return signs[i].code;
+    return '?';
 }
 
 /* The next character of UTF-8, or of windows-1251. A wrong byte counts as Latin-1. */
 static int h_next(const char** p, const char* end, int cp1251) {
-    int c = (unsigned char)*(*p)++;
-    if (c < 0x80) return c;
-    if (cp1251) return c >= 0xC0 ? 0x410 + c - 0xC0 : (c == 0xA0 ? ' ' : (c == 0xB9 ? 0x2116 : (c >= 0x91 && c <= 0x97 ? "''\"\"*--"[c - 0x91] : '?')));
-    int more = c >= 0xF0 && c < 0xF8 ? 3 : (c >= 0xE0 && c < 0xF0 ? 2 : (c >= 0xC0 && c < 0xE0 ? 1 : 0));
-    if (!more || end - *p < more) return c;
-    int v = c & (0x3F >> more);
-    for (int i = 0; i < more; i++) {
-        if (((*p)[i] & 0xC0) != 0x80) return c;
-        v = v << 6 | ((*p)[i] & 0x3F);
-    }
-    *p += more;
-    return v;
+    int first = (unsigned char)**p;
+    if (cp1251 && first >= 0x80) { (*p)++; return h_1251(first); }
+    int c = utf8_get(p, end);
+    return c < 0 ? first : c;
 }
 
 static const struct { const char* name; int code; } h_entities[] = {
@@ -184,6 +172,21 @@ static void url_clean(char* path) {
     *out = '\0';
 }
 
+/* Writes what is not ASCII as %D0%90, in place. 0, or -1 if it gets too long. */
+static int url_ascii(char* s, int max) {
+    int n = 0, more = 0;
+    for (; s[n]; n++) more += (unsigned char)s[n] >= 0x80;
+    if (n + 2 * more >= max) return -1;
+    for (int to = n + 2 * more; n >= 0; n--) {
+        unsigned char c = (unsigned char)s[n];
+        if (c < 0x80) { s[to--] = (char)c; continue; }
+        s[to--] = "0123456789ABCDEF"[c & 15];
+        s[to--] = "0123456789ABCDEF"[c >> 4];
+        s[to--] = '%';
+    }
+    return 0;
+}
+
 /* The address that ref means on the page base, which may be out itself only if they differ. 0, or -1:
  * too long, or something that is not a page (mailto:, javascript:). */
 static int url_join(const char* base, const char* ref, char* out) {
@@ -224,7 +227,7 @@ static int url_join(const char* base, const char* ref, char* out) {
     if (*p) p++;
     if (p[0] == '/' && p[1] == '/') { p += 2; while (*p && *p != '/' && *p != '?' && *p != '#') p++; }
     if (*p == '/') url_clean(p);
-    return 0;
+    return url_ascii(out, URL_MAX);
 }
 
 /* Adds s as part of a form's address. */
@@ -385,9 +388,7 @@ static int attribute(const char* p, const char* end, const char* want, char* out
             if (!found) continue;
             if (c == '&') c = h_entity(&p, end);
             if (n + 4 > max) continue;
-            if (c < 0x80 || p[-1] == (char)c) out[n++] = (char)c;
-            else if (c < 0x800) { out[n++] = (char)(0xC0 | c >> 6); out[n++] = (char)(0x80 | (c & 63)); }
-            else { out[n++] = (char)(0xE0 | (c >> 12 & 15)); out[n++] = (char)(0x80 | (c >> 6 & 63)); out[n++] = (char)(0x80 | (c & 63)); }
+            if (p[-1] == (char)c) out[n++] = (char)c; else n += utf8_put(out + n, c);
         }
         if (p < end && quote) p++;
         if (found) { out[n] = '\0'; return 1; }
@@ -448,11 +449,14 @@ static void input(const char* p, const char* end, int keep_values) {
     letter('[');
     const char* s = lay.pg->fields[f].value;
     if (submit) {                                       /* 0xA0: one word, so it stays on one row */
-        for (s = *s ? s : "Submit"; *s; s++) character(*s == ' ' ? 0xA0 : (unsigned char)*s);
+        s = *s ? s : "Submit";
+        for (const char* stop = s + h_len(s); s < stop; ) { int c = h_next(&s, stop, 0); character(c == ' ' ? 0xA0 : c); }
     } else {
-        int n = h_len(s), secret = h_same(type, "password");
-        s += n > FIELD_W ? n - FIELD_W : 0;
-        for (n = 0; *s; s++, n++) letter(secret ? '*' : (*s >= ' ' && *s < 127 ? *s : '?'));
+        char seen[sizeof lay.pg->fields[f].value];
+        letters_from_utf8(seen, sizeof seen, s);
+        int n = h_len(seen), secret = h_same(type, "password");
+        s = seen + (n > FIELD_W ? n - FIELD_W : 0);
+        for (n = 0; *s; s++, n++) letter(secret ? '*' : ((unsigned char)*s >= ' ' && *s != 127 ? *s : '?'));
         for (; n < FIELD_W; n++) letter('_');
     }
     letter(']');

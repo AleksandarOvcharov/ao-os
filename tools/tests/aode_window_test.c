@@ -27,7 +27,6 @@ uint64_t arch_irq_save(void) { return (uint64_t)irqs_off++; }
 void arch_irq_restore(uint64_t flags) { irqs_off = (int)flags; }
 process_t* process_get(uint64_t pid) { program.pid = pid; return &program; }
 void signal_post(process_t* p, int sig) { (void)p; last_signal = sig; }
-const uint8_t* gfx_font(void) { static uint8_t font[4096]; return font; }
 void aode_damage(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
 
 /* The programs of the windows from back to front, as "213". */

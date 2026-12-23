@@ -132,7 +132,7 @@ $(BUILD_DIR)/aobcompile: tools/aobcompile.c | $(BUILD_DIR)
 $(BUILD_DIR)/mkapps: tools/mkapps.c | $(BUILD_DIR)
 	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
 
-$(BUILD_DIR)/apps/%.aob: apps/%.c apps/lines.h apps/html.h include/ao.h include/aoui.h $(BUILD_DIR)/aobcompile
+$(BUILD_DIR)/apps/%.aob: apps/%.c apps/lines.h apps/html.h include/ao.h include/aoui.h include/letters.h $(BUILD_DIR)/aobcompile
 	@mkdir -p $(@D)
 	$(CC) $(APP_CFLAGS) -o $(BUILD_DIR)/apps/$*.out $<
 	$(BUILD_DIR)/aobcompile $(if $(filter $*,$(WINDOW_APPS)),-w) $(BUILD_DIR)/apps/$*.out $@ $* > /dev/null
