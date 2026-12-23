@@ -12,4 +12,8 @@
 #define BOOT_KERNEL_MAX_SECTORS  1536     /* 768 KiB */
 #define BOOT_RESERVED_SECTORS    2048     /* 1 MiB */
 
+/* Memory for the kernel's variables (linker.ld): the UEFI loader makes sure that it is free. */
+#define BOOT_BSS_START 0xA00000ull
+#define BOOT_BSS_END   0x1000000ull
+
 #endif

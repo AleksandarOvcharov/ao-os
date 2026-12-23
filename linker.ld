@@ -44,6 +44,7 @@ SECTIONS
     . = ALIGN(4K);
     _kernel_end = .;
 
+    ASSERT(_kernel_end <= 0x1000000, "the variables do not fit in BOOT_BSS_END (bootlayout.h)")
     ASSERT(_kernel_load_end <= 0x200000, "kernel image reaches the user address window")
 
     /DISCARD/ : { *(.eh_frame) *(.note .note.*) *(.comment) }
