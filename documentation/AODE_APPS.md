@@ -34,7 +34,10 @@ The signs at the right show only what the system knows, and a click tells it in 
 - Battery: whether the firmware's ACPI tables name one (`kernel/drivers/acpi/battery.c`). How full it
   is needs an AML interpreter, which AO OS does not have.
 - Sound: always off, there is no sound driver.
-- Language: the keyboard is English (US), there is no other layout.
+- Language: ENG or БГР. A click or Alt+Shift changes the keyboard to Bulgarian phonetic, with each letter
+  on the Latin one that sounds like it (я is Q, в is W, ъ is Y, ж is V, ч is `, ш and щ are [ and ], ю is \).
+  The terminal stays English, because its commands are; so programs that use letters as keys (paint, files)
+  need ENG, or their buttons and Esc.
 
 ## Settings: `/aode.cfg`
 
@@ -60,6 +63,8 @@ All four also work without the desktop, on the whole screen. Ctrl+Q closes them.
 Limits: `files` deletes only empty folders and does not start programs that work in the terminal. `notepad` does not wrap long lines, has no selection or
 clipboard, and shows a tab as one space. If the disk is too full to save, the file keeps
 its old text and the new text stays in the window: a save needs room for both at once.
+Files are UTF-8. If one is not, or has characters that cannot be shown, `notepad` keeps its bytes as
+they are. Names of files have only Latin letters.
 
 ## The browser
 
@@ -68,7 +73,7 @@ typed without a dot is looked up with FrogFind, a search page for simple browser
 It follows redirects, understands UTF-8 and windows-1251, and saves what it cannot show.
 
 Not there: pictures, styles, JavaScript, cookies (so no signing in), forms that use POST,
-compressed pages, and Cyrillic letters, which the font does not have: they are written in Latin.
+compressed pages, and letters other than Latin and Cyrillic.
 Only the first 1 MB of a page is shown. Some sites refuse simple browsers or are empty without JavaScript.
 
 `apps/html.h` turns a page into rows of text and has no system calls, so `make test-browser`

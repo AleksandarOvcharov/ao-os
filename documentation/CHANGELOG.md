@@ -2,6 +2,12 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Bulgarian, and one look
+
+- Bulgarian on the desktop: Alt+Shift or a click on ENG in the bar changes the keyboard (phonetic). The terminal, `notepad` and the browser show Cyrillic letters and read and write UTF-8; the search in the bar and on the web takes them too. `include/letters.h` says which letters there are, one byte each. The characters from 0x80 on are no longer those of code page 437.
+- Programs have the sharp letters of the terminal, in 8x16, and every window its dark frame; `aoui.h` draws flat, light controls.
+- `paint.aob` draws lines instead of dots when the mouse is fast. `snake.aob` takes the arrows too, and Enter plays again.
+
 ## Unreleased - Desktop look
 
 - New icons, 48x48 with real colors, light and shadow. `tools/icons.py` draws them into `kernel/aode/icons_data.c`.
