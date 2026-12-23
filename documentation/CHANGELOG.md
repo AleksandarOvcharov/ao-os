@@ -2,6 +2,11 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Desktop look
+
+- New icons, 48x48 with real colors, light and shadow. `tools/icons.py` draws them into `kernel/aode/icons_data.c`.
+- The wallpaper is a smooth one with soft waves, in the color chosen in the settings.
+
 ## Unreleased - Browser
 
 - `browser.aob`, with an icon on the desktop: web pages as text with links, back, search, forms (GET), saving, http and https. `apps/html.h` has the page logic, `make test-browser` tests it on the host, and `make test-qemu-aode` uses the browser against a small server. Its limits are in `AODE_APPS.md`.

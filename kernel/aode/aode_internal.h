@@ -5,7 +5,8 @@
  *
  *   canvas.c    drawing into memory
  *   window.c    the window list and what is done to windows
- *   desktop.c   wallpaper and icons
+ *   wallpaper.c what is behind everything
+ *   desktop.c   the icons on it
  *   taskbar.c   the bar, its menu and clock
  *   config.c    /aode.cfg
  *   aode.c      the main loop, which calls the others
@@ -45,6 +46,11 @@ void canvas_text(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t
 void canvas_blit(canvas_t* c, int x, int y, int w, int h, const uint32_t* pixels);
 void canvas_box(canvas_t* c, int x, int y, int w, int h, int pressed);   /* a grey box with 3D edges */
 
+static inline uint32_t mix_color(uint32_t under, uint32_t over, uint32_t alpha) {     /* alpha 0..255 */
+    uint32_t a = alpha + (alpha >> 7), b = 256 - a;             /* 0..256; red and blue together, then green */
+    return (((under & 0xFF00FF) * b + (over & 0xFF00FF) * a) >> 8 & 0xFF00FF) | (((under & 0x00FF00) * b + (over & 0x00FF00) * a) >> 8 & 0x00FF00);
+}
+
 /* ── aode.c ─────────────────────────────────────────────────────────────── */
 void aode_damage(int x, int y, int w, int h);   /* draw this area again soon */
 int  aode_launch(const char* cmdline);          /* "/paint.aob args": 0, or -1 if it did not start */
@@ -63,13 +69,17 @@ int  wm_list(wm_info_t* out, int max);          /* in the order they were opened
 void wm_activate(int id);                       /* restore, bring to the front, focus */
 void wm_minimize(int id);
 
+/* ── wallpaper.c ────────────────────────────────────────────────────────── */
+void wallpaper_init(int width, int height);
+void wallpaper_draw(canvas_t* c);
+
 /* ── desktop.c ──────────────────────────────────────────────────────────── */
 void desktop_init(int width, int height);       /* the screen; the bar covers its last TASKBAR_HEIGHT rows */
 void desktop_draw(canvas_t* c);                 /* everything under the windows */
 void desktop_mouse(const mouse_event_t* e);     /* only events that hit no window and no bar */
 
 /* ── icons.c ────────────────────────────────────────────────────────────── */
-void icon_draw(canvas_t* c, int x, int y, const char* name);    /* 32x32, of the program called name (no ".aob") */
+void icon_draw(canvas_t* c, int x, int y, const char* name);    /* 48x48, of the program called name (no ".aob") */
 
 /* ── taskbar.c ──────────────────────────────────────────────────────────── */
 void taskbar_init(int width, int height);

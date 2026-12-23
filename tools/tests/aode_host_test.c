@@ -1,6 +1,7 @@
 /* Host test: /aode.cfg, the desktop's icons and the taskbar. What they draw
  * goes to build/aode-host-test.ppm; what they call is recorded here. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "aode_internal.h"
 #include "apps.h"
@@ -100,13 +101,45 @@ static void test_config(void) {
     config_is("boot=0\n", 0, C_DESKTOP);
 }
 
+/* The wallpaper is the color with more white at the top and more black at the
+ * bottom, and next to each other two points differ little: it is smooth. */
+static void test_wallpaper(void) {
+    static const uint32_t colors[] = { 0x000000, 0xFFFFFF, 0x808080, C_DESKTOP, 0xFF0000 };
+    for (unsigned k = 0; k < sizeof colors / sizeof colors[0]; k++) {
+        aode_config.color = colors[k];
+        for (int y = 0; y < H; y += 16) {
+            canvas_t c = { screen + y * W, 0, y, W, 16 };
+            wallpaper_draw(&c);
+        }
+        int most = 0;
+        for (int i = W; i < W * H; i++)
+            for (int s = 0; s < 24; s += 8) {
+                int d = abs((int)(screen[i] >> s & 255) - (int)(screen[i - W] >> s & 255));
+                if (d > most) most = d;
+            }
+        CHECK(most <= 32);                      /* where two waves cross */
+        CHECK((screen[W / 2] >> 8 & 255) >= (colors[k] >> 8 & 255));
+        CHECK((screen[W * H - 1] >> 8 & 255) <= (colors[k] >> 8 & 255) + 8);
+    }
+    uint32_t part[40 * 8];                      /* a piece is the same as in the whole */
+    canvas_t c = { part, 301, 203, 40, 8 };
+    wallpaper_draw(&c);
+    for (int j = 0; j < 8; j++) CHECK(memcmp(part + j * 40, screen + (203 + j) * W + 301, 160) == 0);
+    aode_config.color = C_DESKTOP;
+}
+
 static void test_desktop(void) {
     draw();
-    CHECK(screen[0] == C_DESKTOP);
+    canvas_t c = { screen, 0, 0, W, 60 };       /* the corners of an icon are see-through */
+    static uint32_t wall[W * 60];
+    memcpy(wall, screen, sizeof wall);
+    wallpaper_draw(&c);
+    CHECK(wall[12 * W + 32] == screen[12 * W + 32] && wall[12 * W + 79] == screen[12 * W + 79]);
+    CHECK(wall[36 * W + 56] != screen[36 * W + 56]);
     int x = 56, y = 28;                 /* the first icon */
     CHECK(!click(x, y) && !launched[0]);
     draw();
-    CHECK(screen[(12 + 37) * W + x] == C_TITLE);
+    CHECK(screen[(12 + 51) * W + x] == C_TITLE);
     ticks += 20;
     click(x, y);
     CHECK(strcmp(launched, "/files.aob") == 0);
@@ -121,7 +154,7 @@ static void test_desktop(void) {
     CHECK(!launched[0]);
     click(400, 200);
     draw();
-    CHECK(screen[(12 + 37) * W + x] == C_DESKTOP);
+    CHECK(screen[(12 + 51) * W + x] != C_TITLE);
 }
 
 static void test_taskbar(void) {
@@ -178,6 +211,7 @@ int main(void) {
     test_config();
     desktop_init(W, H);
     taskbar_init(W, H);
+    test_wallpaper();
     test_desktop();
     test_taskbar();
     if (failed) return 1;

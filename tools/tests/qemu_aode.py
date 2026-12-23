@@ -67,6 +67,11 @@ class Desktop(Qemu):
     def at(self, x, y):
         o = (y * self.w + x) * 3
         return tuple(self.pixels[o:o + 3])
+    def wall(self, x, y, color=TEAL):
+        """Is this the wallpaper: its color with some white (at most a third) or black?"""
+        seen = self.at(x, y)                    # nothing, if the screen is smaller now
+        return len(seen) == 3 and any(all(abs(s - c - (end - c) * part / 255) <= 2 for s, c in zip(seen, color))
+                                      for end in (0, 255) for part in range(86))
     def check(self, what, good):
         print(("ok   " if good else "FAIL ") + what, flush=True)
         self.failed += not good
@@ -101,16 +106,16 @@ def desktop(q):
     q.wait_boot()
     q.type("aode\n"); time.sleep(2)
     q.point(700, 600); q.shot("start")
-    q.check("wallpaper, taskbar and the terminal's window", q.at(900, 300) == TEAL and q.at(600, BAR + 4) == GREY and q.windows() == 1)
+    q.check("wallpaper, taskbar and the terminal's window", q.wall(900, 300) and q.at(600, BAR + 4) == GREY and q.windows() == 1)
     q.click(*icon(2)); q.shot("selected")
-    q.check("one click selects", q.at(37, 12 + 144 + 38) == NAVY and q.windows() == 1)
+    q.check("one click selects", q.at(37, 12 + 144 + 52) == NAVY and q.windows() == 1)
     q.click(*icon(2), 2); time.sleep(1); q.shot("paint")
     q.check("a double click starts paint in a window", q.windows() == 2 and q.at(window(2)[0] + 100, window(2)[1] + 100) == (0x10, 0x18, 0x20))
     x, y = window(2)
     q.drag(x + 100, y + 100, x + 160, y + 100); q.shot("painted")
     q.check("paint paints", q.at(x + 100, y + 100) == WHITE)
     q.click(240, BAR + 12); q.point(900, 600); q.shot("minimized")
-    q.check("its button on the bar minimizes it", q.windows() == 2 and q.at(x + 640, y + 480) == TEAL)
+    q.check("its button on the bar minimizes it", q.windows() == 2 and q.wall(x + 640, y + 480))
     q.click(240, BAR + 12); q.point(900, 600); q.shot("restored")
     q.check("and brings it back", q.at(x + 100, y + 100) == WHITE)
     q.click(*close_box(2, 640)); time.sleep(1)
@@ -128,9 +133,9 @@ def settings(q):
     x, y = window(2)
     q.check("settings opens", q.windows() == 2 and q.at(x + 5, y + 5) == GREY)
     q.click(x + 16 + 44 + 10, y + 50); time.sleep(1.5); q.shot("navy")
-    q.check("a chosen color is on the desktop within a second", q.at(900, 300) == NAVY)
+    q.check("a chosen color is on the desktop within a second", q.wall(900, 300, NAVY))
     q.click(x + 60, y + 150); q.type("\b\b\b\b\b\b804020\n"); time.sleep(1.5); q.shot("other")
-    q.check("so is a typed one", q.at(900, 300) == (0x80, 0x40, 0x20))
+    q.check("so is a typed one", q.wall(900, 300, (0x80, 0x40, 0x20)))
     q.click(x + 24, y + 192); time.sleep(0.5)
     q.click(*close_box(2, 296)); time.sleep(0.5)
     q.click(300, 300); q.say("cat /aode.cfg", "boot=1"); q.check("the color is in the file", "color=804020" in q.screen())
@@ -170,7 +175,7 @@ def notepad(q):
 
     q.click(*icon(1), 2); time.sleep(1); q.type("x")
     q.click(20, BAR + 12); q.click(60, BAR - 12); time.sleep(2); q.shot("exit_asks")
-    q.check("Exit to shell waits for unsaved text", q.windows() == 2 and q.at(900, 600) == TEAL)
+    q.check("Exit to shell waits for unsaved text", q.windows() == 2 and q.wall(900, 600))
     q.key("esc"); time.sleep(1.5); q.type("y")
     q.check("and Esc keeps the desktop and the text", q.windows() == 2)
     q.click(20, BAR + 12); q.click(60, BAR - 12); q.key("n"); time.sleep(1.5); q.shot("exit")
@@ -249,7 +254,7 @@ def browser(q):
     q.key("tab"); q.key("tab"); q.key("ret"); time.sleep(0.5); q.type("a cat"); q.shot("form"); q.key("ret")
     q.check("a form is sent", wait("/find?h=1&q=a+cat")); q.shot("found")
     q.drag(953, 669, 700, 500); time.sleep(0.5); q.shot("smaller")
-    q.check("it draws again in a new size", q.at(400, 300) == WHITE and q.at(850, 600) == TEAL)
+    q.check("it draws again in a new size", q.at(400, 300) == WHITE and q.wall(850, 600))
     q.key("ctrl-s"); q.key("ret"); time.sleep(0.5)
     q.key("ctrl-q"); time.sleep(1)
     q.check("Ctrl+Q closes it", q.windows() == 1)
@@ -264,12 +269,12 @@ def leaving(q):
     q.check("the desktop still reacts", q.windows() == 2)
 
     q.click(130, 420); q.type("clear\nreboot\n"); time.sleep(2.5); q.key("esc"); time.sleep(1.5); q.shot("reboot")
-    q.check("reboot waits for unsaved text", q.at(900, 600) == TEAL and q.windows() == 2)
+    q.check("reboot waits for unsaved text", q.wall(900, 600) and q.windows() == 2)
     q.check("and says so", "A program is still open." in q.screen())
     q.key("ctrl-q"); q.key("n"); time.sleep(1.5); q.shot("closed")
     q.check("the text can still be given up", q.windows() == 1)
     q.type("reboot\n"); time.sleep(2); q.shot("rebooted")
-    q.check("then it reboots", q.at(900, 600) != TEAL)
+    q.check("then it reboots", not q.wall(900, 600))
 
 def memory(q):
     q.wait_boot()
@@ -297,8 +302,8 @@ def install(q):
     end = time.time() + 70
     while time.time() < end:
         q.key("ret"); time.sleep(1.5); q.shot("booted")
-        if q.at(900, 300) == TEAL and q.at(600, BAR + 4) == GREY: break
-    q.check("the desktop starts by itself after boot", q.at(900, 300) == TEAL)
+        if q.wall(900, 300) and q.at(600, BAR + 4) == GREY: break
+    q.check("the desktop starts by itself after boot", q.wall(900, 300))
 
     q.cmd("system_reset")                          # memory survives it, until the kernel clears its own
     end = time.time() + 60
@@ -306,7 +311,7 @@ def install(q):
     while time.time() < end and q.word("aode_config") != 1: q.key("esc")     # it reads the file, then asks
     q.key("esc"); q.type("\n"); time.sleep(2); q.shot("esc")
     q.check("it offers the shell before the desktop", "Press Esc for the shell." in q.screen())
-    q.check("Esc at boot stays in the shell", q.at(900, 300) != TEAL)
+    q.check("Esc at boot stays in the shell", not q.wall(900, 300))
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))

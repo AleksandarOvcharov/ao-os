@@ -1,6 +1,6 @@
 # AODE: the desktop's programs
 
-What the user sees of AODE (`kernel/aode/desktop.c`, `taskbar.c`, `icons.c`, `config.c`)
+What the user sees of AODE (`kernel/aode/desktop.c`, `taskbar.c`, `icons.c`, `wallpaper.c`, `config.c`)
 and the programs made for it. The plan of the whole desktop is in `AODE.md`.
 
 ## The desktop
@@ -15,7 +15,9 @@ and the programs made for it. The plan of the whole desktop is in `AODE.md`.
   text, the desktop stays too. `reboot` and `shutdown` do the same first.
 - **Clock**: the time of the CMOS clock, as the computer keeps it.
 
-To give a program an icon, draw it in `icons.c` and add its name in `desktop.c`.
+To give a program an icon, draw it in `tools/icons.py`, run that
+(`python tools/icons.py`, needs Pillow and numpy) and add its name in `desktop.c`. The build uses
+the made file `icons_data.c` and does not need Python for it.
 
 ## Settings: `/aode.cfg`
 
