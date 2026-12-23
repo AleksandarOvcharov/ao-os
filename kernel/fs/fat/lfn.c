@@ -22,13 +22,15 @@ static int same_name(const char* a, const char* b) {
     return !*a && !*b;
 }
 
+static char lower_if(int lower, char c) { return lower && c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
+
 /* "NAME.EXT" of an 8.3 entry. */
 static void short_name(const fat_dir_entry_t* e, char* out) {
     int p = 0;
-    for (int i = 0; i < 8 && e->name[i] != ' '; i++) out[p++] = e->name[i];
+    for (int i = 0; i < 8 && e->name[i] != ' '; i++) out[p++] = lower_if(e->nt_reserved & LOWER_NAME, e->name[i]);
     if (e->ext[0] != ' ') {
         out[p++] = '.';
-        for (int i = 0; i < 3 && e->ext[i] != ' '; i++) out[p++] = e->ext[i];
+        for (int i = 0; i < 3 && e->ext[i] != ' '; i++) out[p++] = lower_if(e->nt_reserved & LOWER_EXT, e->ext[i]);
     }
     out[p] = 0;
 }
@@ -130,6 +132,17 @@ static int fits_8_3(const char* name) {
     return base > 0 && ext != 0;
 }
 
+/* Which parts of an 8.3 name have small letters and no capital ones. */
+static uint8_t small_letters(const char* name) {
+    int small[2] = { 0, 0 }, capital[2] = { 0, 0 }, ext = 0;
+    for (; *name; name++) {
+        if (*name == '.') ext = 1;
+        small[ext] |= *name >= 'a' && *name <= 'z';
+        capital[ext] |= *name >= 'A' && *name <= 'Z';
+    }
+    return (uint8_t)((small[0] && !capital[0] ? LOWER_NAME : 0) | (small[1] && !capital[1] ? LOWER_EXT : 0));
+}
+
 static int valid_long_name(const char* name) {
     int n = 0;
     for (; name[n]; n++) {
@@ -180,8 +193,11 @@ static int make_alias(uint32_t dir, const char* name, char sfn[11]) {
 int add_entry(uint32_t dir, const char* name, fat_dir_entry_t* e) {
     char sfn[11];
     int length = 0, longs = 0;
-    if (fits_8_3(name)) make_sfn(name, sfn);
-    else {
+    e->nt_reserved = 0;
+    if (fits_8_3(name)) {
+        make_sfn(name, sfn);
+        e->nt_reserved = small_letters(name);
+    } else {
         if (!valid_long_name(name) || make_alias(dir, name, sfn) != 0) return -1;
         while (name[length]) length++;
         longs = (length + LFN_CHARS - 1) / LFN_CHARS;

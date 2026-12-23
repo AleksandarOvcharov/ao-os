@@ -229,7 +229,11 @@ static void long_names(void) {
     CHECK(fat_delete("keep.txt") == 0);
     CHECK(fat_mkdir("empty") == 0); CHECK(fat_chdir("empty") == 0);
     CHECK(fat_rmdir(".") != 0); CHECK(fat_rmdir("..") != 0);
-    CHECK(fat_chdir("..") == 0); CHECK(listed("EMPTY") == 1); CHECK(fat_rmdir("empty") == 0);
+    CHECK(fat_chdir("..") == 0); CHECK(listed("empty") == 1); CHECK(fat_rmdir("empty") == 0);
+    /* An 8.3 name keeps its small letters, if a part of it has only those. */
+    CHECK(fat_create("small.TXT", "s", 1) == 0 && listed("small.TXT") == 1 && fat_read("SMALL.txt", out, &got, sizeof(out)) == 0);
+    CHECK(fat_create("SMALL.txt", "again", 5) == 0 && listed("small.TXT") == 1 && fat_delete("Small.Txt") == 0);
+    CHECK(fat_create("Mixed.c", "m", 1) == 0 && listed("MIXED.c") == 1 && fat_delete("mixed.c") == 0);
     /* Appending in odd-sized pieces and reading at any offset, across clusters. */
     {
         enum { TOTAL = 70001, PIECE = 777 };

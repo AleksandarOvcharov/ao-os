@@ -26,6 +26,11 @@
 
 #define ATTR_LFN 0x0F
 
+/* nt_reserved, as Windows has it: an 8.3 name that is shown in small letters */
+#define LOWER_NAME 0x08
+
+#define LOWER_EXT 0x10
+
 #define MAX_DIR_ENTRIES 512
 
 typedef struct {
