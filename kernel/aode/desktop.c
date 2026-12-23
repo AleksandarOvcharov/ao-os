@@ -28,12 +28,6 @@ void desktop_init(int width, int height) {
 static int cell_x(int i) { return MARGIN + i / per_column * CELL_W; }
 static int cell_y(int i) { return MARGIN + i % per_column * CELL_H; }
 
-/* Black or white, whichever can be read on the wallpaper. */
-static uint32_t name_color(void) {
-    uint32_t c = aode_config.color;
-    return (c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255) > 1500 ? C_TEXT : C_TITLE_TEXT;
-}
-
 void desktop_draw(canvas_t* c) {
     wallpaper_draw(c);
     for (int i = 0; i < COUNT; i++) {
@@ -41,8 +35,8 @@ void desktop_draw(canvas_t* c) {
         icon_draw(c, x + (CELL_W - 48) / 2, y, names[i]);
         x += (CELL_W - w) / 2;
         if (on) canvas_fill(c, x - 2, y + 50, w + 4, 16, C_TITLE);
-        else canvas_text(c, x + 1, y + 51, names[i], name_color() ^ 0xFFFFFF, NO_COLOR);       /* a shadow */
-        canvas_text(c, x, y + 50, names[i], on ? C_TITLE_TEXT : name_color(), NO_COLOR);
+        else canvas_text(c, x + 1, y + 51, names[i], C_TEXT, NO_COLOR);       /* a shadow */
+        canvas_text(c, x, y + 50, names[i], C_TITLE_TEXT, NO_COLOR);
     }
 }
 

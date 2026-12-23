@@ -5,12 +5,12 @@
 #define CELL 44
 
 static const uint32_t colors[] = {
-    0x008080, 0x000080, 0x004080, 0x3A6EA5, 0x008000, 0x556B2F,
+    0x2458E8, 0x000080, 0x5030D0, 0x3A6EA5, 0x008080, 0x008000,
     0x800000, 0x800080, 0x804000, 0x808080, 0xC0C0C0, 0x000000,
 };
 #define COLORS (int)(sizeof colors / sizeof colors[0])
 
-static uint32_t color = 0x008080;
+static uint32_t color = 0x2458E8;
 static int boot;
 
 static int hex(char c) {

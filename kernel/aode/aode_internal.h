@@ -27,7 +27,7 @@
 #define C_TEXT    0x000000
 #define C_TITLE   0x000080      /* the focused window, and what is selected */
 #define C_TITLE_TEXT 0xFFFFFF
-#define C_DESKTOP 0x008080
+#define C_DESKTOP 0x2458E8      /* the wallpaper, if the settings name no color */
 
 /* ── canvas.c ─────────────────────────────────────────────────────────────
  * A canvas is a piece of the screen in memory: pixels[0] is at (x, y). Draw

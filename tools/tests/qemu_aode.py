@@ -13,7 +13,7 @@ qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 
 OUT = os.path.join(ROOT, "build", "qemu-aode")
 PORT = 5711                                    # and the next ones, one for each part
 
-TEAL, NAVY, GREY, WHITE = (0, 0x80, 0x80), (0, 0, 0x80), (0xC0,) * 3, (255,) * 3
+NAVY, GREY, WHITE = (0, 0, 0x80), (0xC0,) * 3, (255,) * 3
 BAR = 768 - 28
 
 class Desktop(Qemu):
@@ -67,11 +67,10 @@ class Desktop(Qemu):
     def at(self, x, y):
         o = (y * self.w + x) * 3
         return tuple(self.pixels[o:o + 3])
-    def wall(self, x, y, color=TEAL):
-        """Is this the wallpaper: its color with some white (at most a third) or black?"""
+    def wall(self, x, y):
+        """Is this the wallpaper in its first color? Blue to pink: never grey, and with little green."""
         seen = self.at(x, y)                    # nothing, if the screen is smaller now
-        return len(seen) == 3 and any(all(abs(s - c - (end - c) * part / 255) <= 2 for s, c in zip(seen, color))
-                                      for end in (0, 255) for part in range(86))
+        return len(seen) == 3 and max(seen) - min(seen) > 25 and seen[1] <= min(seen) + 12 and seen != NAVY
     def check(self, what, good):
         print(("ok   " if good else "FAIL ") + what, flush=True)
         self.failed += not good
@@ -132,10 +131,11 @@ def settings(q):
     q.click(*icon(4), 2); time.sleep(1); q.shot("settings")
     x, y = window(2)
     q.check("settings opens", q.windows() == 2 and q.at(x + 5, y + 5) == GREY)
+    before = q.at(900, 300)
     q.click(x + 16 + 44 + 10, y + 50); time.sleep(1.5); q.shot("navy")
-    q.check("a chosen color is on the desktop within a second", q.wall(900, 300, NAVY))
+    q.check("a chosen color is on the desktop within a second", q.at(900, 300) != before and q.at(900, 300)[2] > 2 * q.at(900, 300)[1])
     q.click(x + 60, y + 150); q.type("\b\b\b\b\b\b804020\n"); time.sleep(1.5); q.shot("other")
-    q.check("so is a typed one", q.wall(900, 300, (0x80, 0x40, 0x20)))
+    q.check("so is a typed one", q.at(900, 300)[0] > q.at(900, 300)[2] + 20)
     q.click(x + 24, y + 192); time.sleep(0.5)
     q.click(*close_box(2, 296)); time.sleep(0.5)
     q.click(300, 300); q.say("cat /aode.cfg", "boot=1"); q.check("the color is in the file", "color=804020" in q.screen())

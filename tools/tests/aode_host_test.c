@@ -101,10 +101,10 @@ static void test_config(void) {
     config_is("boot=0\n", 0, C_DESKTOP);
 }
 
-/* The wallpaper is the color with more white at the top and more black at the
- * bottom, and next to each other two points differ little: it is smooth. */
+/* The sky changes softly, the waves are there in the chosen color, and every
+ * piece is the same as in the whole. */
 static void test_wallpaper(void) {
-    static const uint32_t colors[] = { 0x000000, 0xFFFFFF, 0x808080, C_DESKTOP, 0xFF0000 };
+    static const uint32_t colors[] = { 0x000000, 0xFFFFFF, 0x808080, 0xFF0000, C_DESKTOP };
     for (unsigned k = 0; k < sizeof colors / sizeof colors[0]; k++) {
         aode_config.color = colors[k];
         for (int y = 0; y < H; y += 16) {
@@ -112,15 +112,20 @@ static void test_wallpaper(void) {
             wallpaper_draw(&c);
         }
         int most = 0;
-        for (int i = W; i < W * H; i++)
-            for (int s = 0; s < 24; s += 8) {
-                int d = abs((int)(screen[i] >> s & 255) - (int)(screen[i - W] >> s & 255));
-                if (d > most) most = d;
-            }
-        CHECK(most <= 32);                      /* where two waves cross */
-        CHECK((screen[W / 2] >> 8 & 255) >= (colors[k] >> 8 & 255));
-        CHECK((screen[W * H - 1] >> 8 & 255) <= (colors[k] >> 8 & 255) + 8);
+        for (int y = 1; y < H / 6; y++)
+            for (int x = 1; x < W; x++)
+                for (int s = 0; s < 24; s += 8) {
+                    int here = screen[y * W + x] >> s & 255;
+                    int up = abs(here - (int)(screen[(y - 1) * W + x] >> s & 255)), left = abs(here - (int)(screen[y * W + x - 1] >> s & 255));
+                    if (up > most) most = up;
+                    if (left > most) most = left;
+                }
+        CHECK(most <= 4);
     }
+    uint32_t wave = screen[(H * 71 / 100) * W + 4];         /* the first wave at the left: blue */
+    CHECK((wave & 255) > 150 && (wave & 255) > (wave >> 16 & 255) + 60);
+    wave = screen[(H - 4) * W + W * 73 / 100];              /* the last one: pink */
+    CHECK((wave >> 16 & 255) > 180 && (wave >> 16 & 255) > (wave & 255) + 60);
     uint32_t part[40 * 8];                      /* a piece is the same as in the whole */
     canvas_t c = { part, 301, 203, 40, 8 };
     wallpaper_draw(&c);

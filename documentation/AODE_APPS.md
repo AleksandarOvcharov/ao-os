@@ -22,10 +22,10 @@ the made file `icons_data.c` and does not need Python for it.
 ## Settings: `/aode.cfg`
 
     boot=1
-    color=008080
+    color=2458E8
 
 `boot`: 1 starts the desktop at boot, 0 does not. `color`: the wallpaper, RRGGBB in
-hexadecimal. Other lines are ignored; what is missing has its default (0, 008080). The
+hexadecimal: the first wave has it, the others go over to a second color made from it. Other lines are ignored; what is missing has its default (0, 2458E8). The
 desktop reads the file every second, so a change is seen at once. The installer asks about
 `boot` and writes the file.
 

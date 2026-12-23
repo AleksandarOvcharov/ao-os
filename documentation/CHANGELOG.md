@@ -5,7 +5,7 @@ All notable changes to AO OS will be documented in this file.
 ## Unreleased - Desktop look
 
 - New icons, 48x48 with real colors, light and shadow. `tools/icons.py` draws them into `kernel/aode/icons_data.c`.
-- The wallpaper is a smooth one with soft waves, in the color chosen in the settings.
+- The wallpaper is a dark sky with waves in two colors that follow the one chosen in the settings; the default is a bright blue (2458E8) instead of teal.
 
 ## Unreleased - Browser
 
