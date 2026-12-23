@@ -3,15 +3,6 @@
 
 static headers_t headers;   /* the stack is too small for this */
 
-int icmp_prefix(const char* line, const char* name) {
-    while (*name) {
-        char a = *line++, b = *name++;
-        if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
-        if (a != b) return 0;
-    }
-    return 1;
-}
-
 static void put(char* b, int* n, int max, const char* s) {
     while (*s && *n < max - 1) b[(*n)++] = *s++;
     b[*n] = '\0';
@@ -113,8 +104,8 @@ int net_http_get(const char* url, net_http_sink_t sink, void* ctx, net_http_resu
     char host[HOST_MAX], path[PATH_MAX_], loc[PATH_MAX_ + HOST_MAX];
     uint16_t port;
     int secure = 0;
-    int r = parse_url(url, &secure, host, &port, path);
-    if (r < 0) return r;
+    int r = parse_url(url, &secure, host, &port, path, sizeof path);
+    if (r < 0) return NET_HTTP_ERR_URL;
 
     for (int hop = 0; hop <= MAX_REDIRS; hop++) {
         /* Record where we are, for the caller. */
@@ -141,8 +132,8 @@ int net_http_get(const char* url, net_http_sink_t sink, void* ctx, net_http_resu
             path[PATH_MAX_ - 1] = '\0';
         } else {
             /* "//host/path" keeps the scheme we are on. */
-            r = parse_url(loc[0] == '/' ? loc + 2 : loc, &secure, host, &port, path);
-            if (r < 0) return r;
+            r = parse_url(loc[0] == '/' ? loc + 2 : loc, &secure, host, &port, path, sizeof path);
+            if (r < 0) return NET_HTTP_ERR_URL;
         }
     }
     return NET_HTTP_ERR_REDIRECTS;

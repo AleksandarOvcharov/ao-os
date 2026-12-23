@@ -1,6 +1,16 @@
 /* The response header block, taken line by line so that its total size does
  * not matter (some sites send more than 10 KB). */
-#include "http_internal.h"
+#include "http_parse.h"
+#include "string.h"
+
+int icmp_prefix(const char* line, const char* name) {
+    while (*name) {
+        char a = *line++, b = *name++;
+        if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
+        if (a != b) return 0;
+    }
+    return 1;
+}
 
 static void end_of_line(headers_t* h) {
     const char* s = h->line;
@@ -23,6 +33,12 @@ static void end_of_line(headers_t* h) {
     } else if (icmp_prefix(s, "transfer-encoding:")) {
         for (s += 18; *s; s++)
             if (icmp_prefix(s, "chunked")) { h->chunked = 1; break; }
+    } else if (icmp_prefix(s, "content-type:")) {
+        s += 13;
+        while (*s == ' ') s++;
+        int n = 0;
+        for (; *s && *s != ';' && *s != ' ' && n < (int)sizeof h->type - 1; s++) h->type[n++] = *s >= 'A' && *s <= 'Z' ? (char)(*s + 32) : *s;
+        h->type[n] = '\0';
     } else if (icmp_prefix(s, "location:")) {
         s += 9;
         while (*s == ' ') s++;

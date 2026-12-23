@@ -1,5 +1,5 @@
 /* Response body: Content-Length and chunked decoding. */
-#include "http_internal.h"
+#include "http_parse.h"
 
 static void emit(body_t* b, const uint8_t* d, uint32_t n) {
     if (!n) return;
