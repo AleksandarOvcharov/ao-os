@@ -22,7 +22,7 @@ typedef struct {
     volatile int halted;        /* waits for an interrupt, without the kernel */
     int was_halted;             /* when the last interrupt came */
     uint32_t quantum;           /* ticks left for the current process */
-    uint64_t ticks, busy;
+    uint64_t busy;              /* clock ticks that did not find it halted */
 } cpu_t;
 
 extern cpu_t cpus[CPU_MAX];
@@ -45,6 +45,7 @@ void cpu_halt(void);            /* until the next interrupt; the others may have
 void cpu_nudge(void);           /* something is ready: wakes a processor that has nothing to do */
 
 void smp_init(void);            /* starts the others */
+void cpu_clock(int on);         /* this processor's ticks; those of the first never stop */
 
 /* kernel/process/idle.c */
 void process_init_idle(cpu_t* cpu, uint8_t* stack);

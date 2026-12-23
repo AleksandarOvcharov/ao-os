@@ -18,8 +18,8 @@
   - IST1 with dedicated 4KB stack for Double Fault (prevents triple-fault)
 - **Preemptive Multitasking**:
   - Round-robin scheduler with 50ms time quantum
-  - Up to 16 processors, found through the ACPI table MADT. They share the queue of ready processes; one without work halts and is woken when something becomes ready
-  - One processor at a time in the kernel (`kernel/smp/lock.c`), in the order they came; a long system call lets the others in wherever it may be interrupted
+  - Up to 16 processors, found through the ACPI table MADT. They share the queue of ready processes; one without work halts, without a clock, and is woken when something becomes ready
+  - One processor at a time in the kernel (`kernel/smp/lock.c`); a long system call lets the others in wherever it may be interrupted
   - `process_wait_on`/`process_wake_all`: pipes, `waitpid` and the filesystem's lock sleep until something has happened
   - Timer-driven (100Hz: the PIT, and each further processor's own timer) preemptive context switching
   - Full register save/restore (15 GPRs + iretq frame) in assembly
@@ -160,7 +160,7 @@
 - **VFS Mount Table**:
   - Longest-prefix path dispatch for mounted filesystem backends
   - Root mount at `/`
-  - `/proc` process pseudo-filesystem with `/proc/processes` and `/proc/cpus` (each processor's clock ticks, how many it was busy, and what it runs)
+  - `/proc` process pseudo-filesystem with `/proc/processes` and `/proc/cpus` (for how many clock ticks each processor was busy, and what it runs)
   - `/dev` device pseudo-filesystem with `/dev/null`, `/dev/zero` and `/dev/random`
   - Shell `mount`, `umount`, and `mounts` commands
   - The current directory can be in any mounted filesystem that has folders

@@ -24,11 +24,9 @@ static int proc_read(const char* path, char* buffer, uint32_t* size, uint32_t ma
     if (in_net && strcmp(path, "udp") == 0) return net_format_udp(buffer, size, max_size);
     uint32_t pos = 0;
     if (!in_net && strcmp(path, "cpus") == 0) {
-        append_str(buffer, &pos, max_size, "CPU TICKS BUSY NOW\n");
+        append_str(buffer, &pos, max_size, "CPU BUSY NOW\n");
         for (int i = 0; i < cpu_count; i++) {
             append_u64(buffer, &pos, max_size, (uint64_t)i);
-            append_str(buffer, &pos, max_size, " ");
-            append_u64(buffer, &pos, max_size, cpus[i].ticks);
             append_str(buffer, &pos, max_size, " ");
             append_u64(buffer, &pos, max_size, cpus[i].busy);
             append_str(buffer, &pos, max_size, " ");

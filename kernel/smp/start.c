@@ -36,6 +36,8 @@ static uint64_t rdmsr(uint32_t msr) {
     return (uint64_t)hi << 32 | lo;
 }
 
+void cpu_clock(int on) { if (cpu_id()) apic_tick_start(on ? tick_steps : 0, VECTOR_TICK); }
+
 /* Where a new processor arrives, on the stack of its idle process. It does not have the kernel yet. */
 void ap_main(void) {
     int me = starting;
@@ -46,7 +48,7 @@ void ap_main(void) {
     apic_enable();
     cpus[me].online = 1;
     kernel_enter();
-    apic_tick_start(tick_steps, VECTOR_TICK);
+    cpu_clock(1);
     process_idle_main();
 }
 

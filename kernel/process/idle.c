@@ -5,7 +5,9 @@ void process_idle_main(void) {
     asm volatile("cli");                /* nothing may get ready between looking and halting */
     for (;;) {
         process_yield();
+        cpu_clock(0);                   /* cpu_nudge() wakes it */
         cpu_halt();
+        cpu_clock(1);
     }
 }
 

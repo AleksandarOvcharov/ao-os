@@ -28,7 +28,7 @@ def run(n):
     try:
         q.wait_boot()
         q.type("cd /\n"); q.type("cat /proc/cpus\n"); time.sleep(1)
-        check("all have started", len(re.findall(r"^\d+ \d+ \d+ \S+$", q.screen(), re.M)) == n)
+        check("all have started", len(re.findall(r"^\d+ \d+ \S+$", q.screen(), re.M)) == n)
         # As many as there are processors, or as this computer can really run at once
         children = min(n, max(2, (os.cpu_count() or 2) // 2), 4)
         q.type("clear\n"); q.type("smp.aob %d\n" % children)

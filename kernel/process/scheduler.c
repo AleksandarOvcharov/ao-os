@@ -131,7 +131,6 @@ static void let_others_in(uint64_t current_rsp) {
 /* A tick of this processor's clock. */
 static uint64_t tick(uint64_t current_rsp, process_t* urgent) {
     cpu_t* cpu = this_cpu();
-    cpu->ticks++;
     if (!cpu->was_halted) cpu->busy++;
     if (!scheduling_enabled || !cpu->current) return current_rsp;
 
@@ -141,8 +140,8 @@ static uint64_t tick(uint64_t current_rsp, process_t* urgent) {
 
     if (urgent) return switch_from(current_rsp, urgent);
 
-    if (cpu->current != &cpu->idle && (cpu->current->state == PROC_RUNNING || cpu->current->state == PROC_READY) &&
-        cpu->quantum > 1) {
+    if (cpu->current == &cpu->idle) return current_rsp;         /* it looks for work itself, and starts the clock first */
+    if ((cpu->current->state == PROC_RUNNING || cpu->current->state == PROC_READY) && cpu->quantum > 1) {
         cpu->quantum--;
         return current_rsp;
     }
