@@ -44,10 +44,16 @@ void canvas_text(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t
 void canvas_blit(canvas_t* c, int x, int y, int w, int h, const uint32_t* pixels);
 void canvas_box(canvas_t* c, int x, int y, int w, int h, int pressed);   /* a grey box with 3D edges */
 
-/* ── core/aode.c ─────────────────────────────────────────────────────────────── */
+/* ── core/ ─────────────────────────────────────────────────────────────── */
 void aode_damage(int x, int y, int w, int h);   /* draw this area again soon */
 int  aode_launch(const char* cmdline);          /* "/paint.aob args": 0, or -1 if it did not start */
 void aode_quit(void);                           /* back to the shell */
+
+/* core/quit.c, for the main loop */
+void quit_reset(void);
+int  quit_sweep(void);                          /* removes the windows of ended programs; how many still have one */
+int  quit_ready(void);                          /* 1: it was asked to end, and no program is left */
+void quit_programs(void);                       /* no more windows; ends who opened one at the last moment */
 
 /* ── wm/stack.c ───────────────────────────────────────────────────────────── */
 #define MAX_WINDOWS 8

@@ -1,85 +1,16 @@
-/* AODE: starting and stopping the desktop, and its main loop */
+/* AODE: starting the desktop, its main loop and its end */
 #include "../wm/wm.h"
-#include "aob.h"
 #include "entropy.h"
 #include "fs.h"
 #include "gfx.h"
 #include "keyboard.h"
-#include "ksignal.h"
 #include "process.h"
 #include "string.h"
-#include "timer.h"
 #include "vga.h"
 
-static volatile int active, quitting;
+static volatile int active;
 
 int aode_active(void) { return active; }
-
-void aode_quit(void) { quitting = 1; }
-
-int aode_quit_wait(void) {
-    aode_quit();
-    while (active && quitting) process_idle();
-    return !active;
-}
-
-int aode_launch(const char* cmdline) {
-    char name[FS_MAX_FILENAME];
-    size_t n = 0;
-    while (cmdline[n] && cmdline[n] != ' ' && n < sizeof name - 1) { name[n] = cmdline[n]; n++; }
-    name[n] = '\0';
-    aob_header_t h;
-    if (fs_read_at(name, 0, (char*)&h, sizeof h) != (int)sizeof h || h.magic != AOB_MAGIC) return -1;
-    if (!(h.flags & AOB_FLAG_WINDOW)) return termwin_run(cmdline);
-    int pid = aob_start(name, cmdline, -1, -1);
-    if (pid < 0) return -1;
-    process_detach((uint64_t)pid);
-    return 0;
-}
-
-/* Removes the windows of programs that ended. Returns how many programs still have one. */
-static int sweep(void) {
-    window_t* stack[MAX_WINDOWS];
-    int n = window_stack(stack), left = 0;
-    for (int i = 0; i < n; i++) {
-        if (stack[i]->dead) window_remove(stack[i]);
-        else if (stack[i]->pid) left++;
-    }
-    return left;
-}
-
-/* Asks every program with a window to end, as its close button does. 1 when none is left. If one
- * stays for a second, it may be asking about unsaved text: the desktop stays too, with it in front. */
-static int may_quit(void) {
-    static uint32_t asked_at;                   /* 0: not yet */
-    uint32_t now = timer_get_ticks();
-    window_t* stack[MAX_WINDOWS];
-    int n = window_stack(stack);
-    if (!sweep()) { asked_at = 0; return 1; }
-    if (!asked_at) {
-        asked_at = now ? now : 1;
-        for (int i = 0; i < n; i++) if (stack[i]->pid) window_ask_close(stack[i]);
-    } else if (now - asked_at > TIMER_HZ) {
-        asked_at = 0;
-        quitting = 0;
-        window_t* win = 0;
-        n = window_stack(stack);
-        for (int i = 0; i < n; i++) if (stack[i]->pid) win = stack[i];
-        if (win) wm_activate(win->id);
-    }
-    return 0;
-}
-
-/* No more windows. Ends a program that opened one at the last moment. */
-static void end_programs(void) {
-    window_shut();
-    for (int sig = SIGTERM, round = 0; round < 2; sig = SIGKILL, round++) {
-        window_t* stack[MAX_WINDOWS];
-        int n = window_stack(stack);
-        for (int i = 0; i < n; i++) if (stack[i]->pid) signal_post(process_get(stack[i]->pid), sig);
-        for (int t = 0; t < 100 && sweep(); t++) process_sleep_ticks(1);
-    }
-}
 
 static void desktop_main(void) {
     int w = gfx_width(), h = gfx_height(), x, y, buttons;
@@ -92,16 +23,16 @@ static void desktop_main(void) {
     gfx_cursor_move(x, y);
     aode_damage(0, 0, w, h);
 
-    while (!quitting || !may_quit()) {
+    while (!quit_ready()) {
         input_run();
-        sweep();
+        quit_sweep();
         process_reap_terminated();
         taskbar_tick();
         compose_run();
         process_sleep_ticks(1);
     }
 
-    end_programs();
+    quit_programs();
     termwin_close();
     keyboard_redirect(0);
     active = 0;
@@ -115,7 +46,7 @@ int aode_start(void) {
     window_reset(w, h);
     compose_reset(w, h);
     if (termwin_open() != 0) return -1;
-    quitting = 0;
+    quit_reset();
     active = 1;
     keyboard_redirect(1);
 
