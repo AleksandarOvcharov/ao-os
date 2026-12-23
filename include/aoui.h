@@ -40,11 +40,13 @@ typedef struct {
     ao_mouse_event_t mouse;     /* UI_MOUSE */
 } ui_event_t;
 
-static int ui_w, ui_h;          /* the window's inside */
-static int ui_windowed;         /* 0: the whole screen, without the desktop */
-static void (*ui_draw)(void);   /* the program's own drawing, for what a box covered */
-static volatile int ui_closing, ui_copying;
-static int ui_drags;            /* set it to 1 to get the moves with the left button down as well */
+/* Weak: a program of several files has them once. */
+#define UI_STATE __attribute__((weak))
+UI_STATE int ui_w, ui_h;        /* the window's inside */
+UI_STATE int ui_windowed;       /* 0: the whole screen, without the desktop */
+UI_STATE void (*ui_draw)(void); /* the program's own drawing, for what a box covered */
+UI_STATE volatile int ui_closing, ui_copying;
+UI_STATE int ui_drags;          /* set it to 1 to get the moves with the left button down as well */
 
 static void ui_on_term(int sig) { (void)sig; ui_closing = 1; }
 static void ui_on_int(int sig) { (void)sig; ui_copying = 1; }
