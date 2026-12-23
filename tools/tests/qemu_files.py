@@ -104,9 +104,28 @@ class Qemu:
         except Exception: pass
         self.p.kill()
 
+def slow_disk(img):
+    """A disk that takes half a second for each sector is slow, not broken."""
+    q = Qemu(img + ",throttling.iops-total=2")
+    try:
+        for _ in range(40):                     # Enter for the boot menu, until the shell is there
+            q.type("\n"); time.sleep(1)
+            try:
+                if "AO-OS:/>" in q.screen(): break
+            except AttributeError: pass         # the monitor gave no answer yet
+        q.type("echo warmup\n"); time.sleep(2)
+        q.type("clear\n"); q.type("write slow.txt it-is-there\n")
+        ok = q.wait_for("File written", 60)
+        print(("ok   " if ok else "FAIL ") + "write to a slow disk")
+        if not ok: print(q.screen())
+        return ok
+    finally:
+        q.close()
+
 def main():
     SYMS.update(kernel_symbols())
-    q = Qemu(build_disk())
+    img = build_disk()
+    q = Qemu(img)
     ok = True
     try:
         time.sleep(18)                          # boot
@@ -121,6 +140,7 @@ def main():
             if not found: print(q.screen())
     finally:
         q.close()
+    ok = slow_disk(img) and ok
     return 0 if ok else 1
 
 if __name__ == "__main__":

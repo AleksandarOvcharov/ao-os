@@ -2,22 +2,32 @@
 #include "io.h"
 #include "klog.h"
 #include "entropy.h"
+#include "timer.h"
 
 static int ata_available = 0;
 static uint32_t ata_sector_count = 0;
 static uint8_t ata_drive_select = 0xE0; /* 0xE0=master, 0xF0=slave */
 
-#define ATA_TIMEOUT 1000000
+#define ATA_TIMEOUT_MS 10000    /* a disk may have to start turning, or empty its own cache */
+#define ATA_POLLS 1000000
 
+/* Until the drive is done. The ticks stand still, as interrupts are off, so time comes from the
+ * timer's counter: it runs down to 0 twice in a tick. */
 static int ata_wait_bsy(void) {
-    for (int i = 0; i < ATA_TIMEOUT; i++) {
+    for (int i = 0; i < 4; i++) inb(ATA_REG_STATUS);    /* 400 ns: BSY may not be up yet */
+    uint32_t last = arch_pit_count();
+    for (int passes = 0; passes < ATA_TIMEOUT_MS / (1000 / TIMER_HZ / 2); ) {
         if (!(inb(ATA_REG_STATUS) & ATA_STATUS_BSY)) return 0;
+        uint32_t now = arch_pit_count();
+        if (now > last) passes++;
+        last = now;
     }
     return -1;
 }
 
+/* After ata_wait_bsy(): a drive that is there has its data ready now. */
 static int ata_wait_drq(void) {
-    for (int i = 0; i < ATA_TIMEOUT; i++) {
+    for (int i = 0; i < ATA_POLLS; i++) {
         if (inb(ATA_REG_STATUS) & ATA_STATUS_DRQ) return 0;
     }
     return -1;
@@ -28,7 +38,7 @@ void ata_init(void) {
 
     outb(ATA_REG_DRIVE, 0xA0);
 
-    if (ata_wait_bsy() != 0) {
+    if (inb(ATA_REG_STATUS) != 0xFF && ata_wait_bsy() != 0) {     /* 0xFF: no controller, nothing to wait for */
         klog_warn("ATA drive not responding (timeout)");
         ata_available = 0;
         return;
@@ -142,8 +152,9 @@ int ata_write_sector(uint32_t lba, uint8_t* buffer) {
         outw(ATA_REG_DATA, data);
     }
 
-    outb(ATA_REG_COMMAND, 0xE7);
-    if (ata_wait_bsy() != 0) goto done;
+    if (ata_wait_bsy() != 0 || (inb(ATA_REG_STATUS) & ATA_STATUS_ERR)) goto done;
+    outb(ATA_REG_COMMAND, 0xE7);                /* out of its cache, onto the disk */
+    if (ata_wait_bsy() != 0 || (inb(ATA_REG_STATUS) & ATA_STATUS_ERR)) goto done;
 
     result = 0;
 done:

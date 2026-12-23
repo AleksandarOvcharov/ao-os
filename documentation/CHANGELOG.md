@@ -11,6 +11,7 @@ All notable changes to AO OS will be documented in this file.
 - The bar says why a program did not start. Notepad's title has the file's name (`ao_window_title`, 55). A window cannot be moved out of reach.
 - `ao_spawn` and a program's arguments take double quotes around words with spaces; `files` opens files in such folders.
 - The shell no longer prints "Process created" before a program; the line goes to the serial log.
+- A slow disk is no longer taken for a broken one: the driver waits up to ten seconds of real time, where it gave up after about a fifth of a second in QEMU and a save failed.
 - `strncpy` in the kernel wrote one byte past its limit when the text was shorter.
 - `kernel/aode/` has a folder for each job. The host tests run with memory checkers in CI, and a compiler warning fails it.
 
