@@ -26,12 +26,16 @@ int fs_try_lock(void) {
 }
 
 void fs_lock(void) {
-    while (!fs_try_lock()) process_idle();      /* lets the holder run */
+    while (!fs_try_lock()) {
+        uint64_t flags = arch_irq_save();
+        if (lock_depth) process_wait_on(&lock_depth);
+        arch_irq_restore(flags);
+    }
 }
 
 void fs_unlock(void) {
     uint64_t flags = arch_irq_save();
-    lock_depth--;
+    if (--lock_depth == 0) process_wake_all(&lock_depth);
     arch_irq_restore(flags);
 }
 

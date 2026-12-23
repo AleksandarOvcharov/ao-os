@@ -1,10 +1,10 @@
 #include "pipe.h"
 #include "ksignal.h"
+#include "process.h"
 
 /* Fixed-size ring-buffer pipes, independent of the file-descriptor table in
- * syscall.c. Blocking uses the same tight-busy-wait style already used by
- * SYS_GETCHAR/process.c's spin loops - this kernel is fully preemptible, so
- * the timer tick lets the other side of the pipe actually run. */
+ * syscall.c. Whoever finds one full or empty sleeps until the other side has
+ * done something. */
 
 typedef struct {
     uint8_t buf[PIPE_BUF_SIZE];
@@ -17,9 +17,7 @@ static pipe_t pipes[MAX_PIPES];
 
 /* The two ends run in different processes and are preempted at any point, so
  * every look at the ring buffer and every update of it happens with
- * interrupts off. That also makes the compiler reload the fields on each pass
- * of a wait loop - without it, waiting on a full pipe compiled into a jump to
- * itself. */
+ * interrupts off. */
 static inline uint64_t pipe_lock(void) {
     uint64_t flags;
     asm volatile("pushfq; popq %0; cli" : "=r"(flags) : : "memory");
@@ -31,6 +29,7 @@ static inline void pipe_unlock(uint64_t flags) {
 }
 
 int pipe_create(void) {
+    uint64_t flags = pipe_lock();
     for (int i = 0; i < MAX_PIPES; i++) {
         if (!pipes[i].used) {
             pipes[i].head = 0;
@@ -39,9 +38,11 @@ int pipe_create(void) {
             pipes[i].read_open = 1;
             pipes[i].write_open = 1;
             pipes[i].used = 1;
+            pipe_unlock(flags);
             return i;
         }
     }
+    pipe_unlock(flags);
     return -1;
 }
 
@@ -63,10 +64,14 @@ int pipe_write(int idx, const void* data, uint32_t len) {
             pipes[idx].count++;
             written++;
         }
+        if (full) {
+            process_wake_all(&pipes[idx]);
+            process_wait_on(&pipes[idx]);
+        }
         pipe_unlock(flags);
         signal_interrupted();
-        if (full) asm volatile("hlt");      /* wait for the reader; a tick wakes us */
     }
+    process_wake_all(&pipes[idx]);
     return (int)written;
 }
 
@@ -80,9 +85,9 @@ int pipe_read(int idx, void* data, uint32_t maxlen) {
             pipe_unlock(flags);
             return 0;
         }
+        process_wait_on(&pipes[idx]);
         pipe_unlock(flags);
         signal_interrupted();
-        asm volatile("hlt");                /* wait for the writer; a tick wakes us */
         flags = pipe_lock();
     }
 
@@ -93,6 +98,7 @@ int pipe_read(int idx, void* data, uint32_t maxlen) {
         pipes[idx].count--;
         n++;
     }
+    process_wake_all(&pipes[idx]);
     pipe_unlock(flags);
     return (int)n;
 }
@@ -100,11 +106,13 @@ int pipe_read(int idx, void* data, uint32_t maxlen) {
 void pipe_close_read_end(int idx) {
     if (idx < 0 || idx >= MAX_PIPES || !pipes[idx].used) return;
     pipes[idx].read_open = 0;
+    process_wake_all(&pipes[idx]);
     if (!pipes[idx].read_open && !pipes[idx].write_open) pipes[idx].used = 0;
 }
 
 void pipe_close_write_end(int idx) {
     if (idx < 0 || idx >= MAX_PIPES || !pipes[idx].used) return;
     pipes[idx].write_open = 0;
+    process_wake_all(&pipes[idx]);
     if (!pipes[idx].read_open && !pipes[idx].write_open) pipes[idx].used = 0;
 }
