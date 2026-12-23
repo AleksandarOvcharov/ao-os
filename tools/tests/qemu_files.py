@@ -9,6 +9,7 @@ import os, re, socket, struct, subprocess, sys, time
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "build", "qemu-files")
 EXE = ".exe" if os.name == "nt" else ""
+MKFS = os.path.join(ROOT, "build", "mkfs-ao" + EXE)
 PORT = 5611
 KEYS = {' ': 'spc', '.': 'dot', '-': 'minus', '/': 'slash', '\n': 'ret'}
 
@@ -20,28 +21,35 @@ def build_disk():
                            "-mno-sse", "-I" + os.path.join(ROOT, "include"), "-e", "_start", "-Wl,-Ttext-segment=0x200000",
                            "-Wl,-z,max-page-size=4096", os.path.join(ROOT, "tools/tests/user/files.c"), "-o", linked])
     subprocess.check_call([os.path.join(ROOT, "build", "aobcompile" + EXE), linked, aob, "files"])
-    img = os.path.join(OUT, "user.img")
+    return make_disk(os.path.join(OUT, "user.img"), {"FILES   AOB": open(aob, "rb").read(), "UTF8    TXT": UTF8})
+
+UTF8 = ("\u0437\u0434\u0440\u0430\u0432\u0435\u0439 " * 700).encode()     # more than cat reads at a time
+
+def make_disk(img, files):
+    """A FAT12 image with these files, {8.3 name of 11 characters: bytes}, in its root."""
     open(img, "wb").write(bytes(1440 * 1024))
-    subprocess.check_call([os.path.join(ROOT, "build", "mkfs-ao" + EXE), "-F", "12", "-q", img])
+    subprocess.check_call([MKFS, "-F", "12", "-q", img])
     d = bytearray(open(img, "rb").read())
     rsv, nfat, rootn = struct.unpack_from("<H", d, 14)[0], d[16], struct.unpack_from("<H", d, 17)[0]
     spf, spc = struct.unpack_from("<H", d, 22)[0], d[13]
     root = (rsv + nfat * spf) * 512
     data = root + rootn * 32
-    blob = open(aob, "rb").read()
-    count = (len(blob) + 512 * spc - 1) // (512 * spc)
-    for k in range(count):                      # one FAT12 chain starting at cluster 2
-        c = 2 + k
-        val = 0xFFF if k == count - 1 else c + 1
-        for f in range(nfat):
-            o = (rsv + f * spf) * 512 + c * 3 // 2
-            w = struct.unpack_from("<H", d, o)[0]
-            w = (w & 0x000F) | (val << 4) if c & 1 else (w & 0xF000) | val
-            struct.pack_into("<H", d, o, w)
-    d[data:data + len(blob)] = blob
-    d[root:root + 11] = b"FILES   AOB"
-    d[root + 11] = 0x20
-    struct.pack_into("<HI", d, root + 26, 2, len(blob))
+    first = 2
+    for i, (name, blob) in enumerate(files.items()):
+        count = (len(blob) + 512 * spc - 1) // (512 * spc)
+        for c in range(first, first + count):       # one FAT12 chain
+            val = 0xFFF if c == first + count - 1 else c + 1
+            for f in range(nfat):
+                o = (rsv + f * spf) * 512 + c * 3 // 2
+                w = struct.unpack_from("<H", d, o)[0]
+                w = (w & 0x000F) | (val << 4) if c & 1 else (w & 0xF000) | val
+                struct.pack_into("<H", d, o, w)
+        at = data + (first - 2) * spc * 512
+        d[at:at + len(blob)] = blob
+        d[root + i * 32:root + i * 32 + 11] = name.encode()
+        d[root + i * 32 + 11] = 0x20
+        struct.pack_into("<HI", d, root + i * 32 + 26, first, len(blob))
+        first += count
     open(img, "wb").write(d)
     return img
 
@@ -91,7 +99,7 @@ class Qemu:
         for line in self.cmd("xp /%dxb 0x%x" % (30 * STRIDE, SYMS["term_buffer"] + first * STRIDE), 1.2).splitlines():
             m = re.match(r"[0-9a-f]+:\s+(.*)", line.strip())
             if m: data += [int(x, 16) for x in re.findall(r"0x([0-9a-f]{2})", m.group(1))]
-        return "\n".join("".join(chr(b) if 32 <= b < 127 else " " for b in data[r * STRIDE:(r + 1) * STRIDE]).rstrip()
+        return "\n".join("".join(chr(b) if 32 <= b < 127 else bytes([b]).decode("cp1251") if b >= 0xA0 else " " for b in data[r * STRIDE:(r + 1) * STRIDE]).rstrip()
                          for r in range(cur - first + 1))
     def wait_for(self, text, seconds):
         end = time.time() + seconds
@@ -122,6 +130,27 @@ def slow_disk(img):
     finally:
         q.close()
 
+def utf8(img):
+    """A UTF-8 file is shown and edited as text, and stays UTF-8."""
+    q = Qemu(img)
+    try:
+        for _ in range(40):
+            q.type("\n"); time.sleep(1)
+            try:
+                if "AO-OS:/>" in q.screen(): break
+            except AttributeError: pass
+        q.type("echo warmup\n"); time.sleep(1)
+        q.type("clear\n"); q.type("cat utf8.txt\n"); time.sleep(3)
+        text = q.screen().split("AO-OS")[0 if "cat utf8" not in q.screen() else 1]
+        shown = set(text) <= set(UTF8.decode() + "\n") and len(text) > 1000
+        q.type("edit utf8.txt\n"); time.sleep(3); q.type("end"); q.s.sendall(b"sendkey esc 20\n"); time.sleep(3)
+    finally:
+        q.close()
+    kept = b"end" in open(img, "rb").read() and open(img, "rb").read().count(UTF8[:14]) >= 690     # some cross a sector's end
+    print(("ok   " if shown else "FAIL ") + "cat a long UTF-8 file")
+    print(("ok   " if kept else "FAIL ") + "edit keeps it UTF-8")
+    return shown and kept
+
 def main():
     SYMS.update(kernel_symbols())
     img = build_disk()
@@ -140,6 +169,7 @@ def main():
             if not found: print(q.screen())
     finally:
         q.close()
+    ok = utf8(img) and ok
     ok = slow_disk(img) and ok
     return 0 if ok else 1
 

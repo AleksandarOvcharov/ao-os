@@ -3,6 +3,8 @@
 #include "keyboard.h"
 #include "fs.h"
 #include "string.h"
+#include "cp1251.h"
+#include "pmm.h"
 
 #define KEY_ESC 27
 #define KEY_BACKSPACE 8
@@ -11,6 +13,7 @@
 
 static char buffer[EDITOR_BUFFER_SIZE];
 static int cursor = 0;
+static int is_utf8;                 /* the file was UTF-8, and is saved like that */
 static int current_line = 1;
 static int current_col = 1;
 
@@ -196,14 +199,29 @@ static void draw_status_bar(const char* filename, int saved) {
     }
 }
 
+static int save(const char* filename) {
+    if (!is_utf8) return fs_create(filename, buffer, cursor);
+    uint32_t size = (uint32_t)cp1251_to_utf8(buffer, cursor, 0);
+    uint64_t pages = size / PAGE_SIZE + 1;
+    char* text = (char*)(uintptr_t)pmm_alloc_pages(pages);
+    if (!text) return -1;
+    cp1251_to_utf8(buffer, cursor, text);
+    int r = fs_create(filename, text, size);
+    pmm_free_pages((uint64_t)(uintptr_t)text, pages);
+    return r;
+}
+
 void editor_open(const char* filename) {
-    cursor = 0;
+    cursor = is_utf8 = 0;
     memset(buffer, 0, EDITOR_BUFFER_SIZE);
     memset(status_message, 0, sizeof(status_message));
     
     uint32_t size = UINT32_MAX;        /* left alone when there is no such file */
     if (fs_read(filename, buffer, &size, EDITOR_BUFFER_SIZE - 1) == 0) {
-        cursor = size;
+        int length = utf8_to_cp1251(buffer, (int)size, 0);
+        cursor = length < 0 ? (int)size : length;
+        is_utf8 = cursor != (int)size;
+        memset(buffer + cursor, 0, size - (uint32_t)cursor);
         const char* msg = "Loaded";
         for (int i = 0; msg[i]; i++) {
             status_message[i] = msg[i];
@@ -259,7 +277,7 @@ void editor_open(const char* filename) {
         if (key != KEY_ESC) save_failed = 0;
 
         if (key == KEY_CTRL_S) {
-            saved_indicator = fs_create(filename, buffer, cursor) == 0;
+            saved_indicator = save(filename) == 0;
             const char* msg = saved_indicator ? "Saved" : "SAVE FAILED";
             memset(status_message, 0, sizeof(status_message));
             for (int i = 0; msg[i]; i++) {
@@ -270,7 +288,7 @@ void editor_open(const char* filename) {
         }
         
         if (key == KEY_ESC) {
-            int ok = fs_create(filename, buffer, cursor) == 0;
+            int ok = save(filename) == 0;
             if (!ok && !save_failed) {     /* stay, so the text is not lost unnoticed */
                 save_failed = 1;
                 memset(status_message, 0, sizeof(status_message));
@@ -317,7 +335,7 @@ void editor_open(const char* filename) {
                     last_cursor = cursor;
                 }
             }
-        } else if (key >= 32 && key < 127) {
+        } else if (cp1251_is_text(key)) {
             if (cursor < EDITOR_BUFFER_SIZE - 1) {
                 buffer[cursor++] = key;
                 terminal_putchar(key);

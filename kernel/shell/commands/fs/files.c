@@ -1,5 +1,6 @@
 /* File contents: ls, cat, write, rm, touch, edit. */
 #include "../commands_internal.h"
+#include "cp1251.h"
 
 void cmd_ls(void) {
     fs_file_info_t* files;
@@ -52,8 +53,10 @@ void cmd_cat(const char* args) {
     if (n >= 0) {
         uint32_t offset = 0;
         for (; n > 0; n = fs_read_at(args, offset, chunk, sizeof(chunk))) {
-            terminal_write(chunk, (size_t)n);
-            offset += (uint32_t)n;
+            int cut = utf8_unfinished(chunk, n), length = utf8_to_cp1251(chunk, n - cut, 1);
+            if (length <= 0) { cut = 0; length = n; }       /* not UTF-8: as it is */
+            terminal_write(chunk, (size_t)length);
+            offset += (uint32_t)(n - cut);
         }
         terminal_writestring("\n");
     } else {

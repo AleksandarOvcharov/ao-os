@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|typing|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|typing|cyrillic|install]
 """
 import os, re, shutil, subprocess, sys, time
 import qemu_files
@@ -353,6 +353,32 @@ def typing(q):
     text = q.screen().replace("\n", "")
     q.check("a line longer than the window can be edited", text.count("01234+56789" + "0123456789" * 7) == 2 and "clear" not in text)
 
+def cyrillic(q):
+    word, page = "\u0437\u0434\u0440\u0430\u0432\u0435\u0439", "\u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0430"
+    q.wait_boot()
+    q.say("cat odd.txt", "\n" + word + "  ?")                      # what the page does not have is a ?
+    q.type("clear\n"); q.type("echo "); q.key("alt-shift"); q.type("zdrawej"); q.key("alt-shift"); q.type(" abc\n"); time.sleep(0.5); q.shot("shell")
+    q.check("Alt+Shift changes the letters", "\n" + word + " abc" in q.screen())
+    q.type("keyb bg\n"); q.type("write "); q.type("PISMO.txt"); q.type(" strANica\n"); time.sleep(0.5); q.type("clear\n")
+    q.check("commands need the English letters", "\u0446\u043b\u0435\u0430\u0440" in q.screen())
+    q.key("alt-shift"); q.type("write a.txt "); q.key("alt-shift"); q.type("stranica\n"); q.key("alt-shift")
+    q.type("write "); q.key("alt-shift"); q.type("PISMO"); q.key("alt-shift"); q.type(".txt one\n"); time.sleep(1)
+    q.type("clear\n"); q.type("cat "); q.key("alt-shift"); q.type("pis\t"); q.key("alt-shift"); time.sleep(0.5)
+    q.check("a file's name can be Cyrillic, and Tab completes it", "cat \u041f\u0418\u0421\u041c\u041e.txt" in q.screen())
+    q.type("\n"); q.check("it opens", q.wait_for("\none", 5)); q.say("cat a.txt", "\n" + page)
+
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(1), 2); time.sleep(1)
+    q.key("ctrl-o"); q.type("utf8.txt\n"); time.sleep(0.5)
+    q.click(1024 - 56 - 28 + 4, BAR + 12); q.click(300, 200); q.key("pgup"); q.type("Bylgariq "); time.sleep(0.5); q.shot("notepad")
+    q.key("ctrl-s"); time.sleep(1); q.key("ctrl-q"); time.sleep(1)
+    q.check("the bar's button changes the letters, and Ctrl+Q works with them", q.windows() == 1 and q.word("bulgarian") == 1)
+    q.key("alt-shift"); q.say("cat utf8.txt", "\u0411\u044a\u043b\u0433\u0430\u0440\u0438\u044f")
+    data = open(q.disk, "rb").read()
+    q.check("a UTF-8 file stays UTF-8", "\u0411\u044a\u043b\u0433\u0430\u0440\u0438\u044f".encode() in data)
+    q.check("a new file has one byte for a letter", page.encode("cp1251") in data)
+    q.check("a name is on the disk in Unicode", "\u041f\u0418\u0421\u041c\u041e".encode("utf-16-le")[:10] in data)
+
 def install(q):
     q.wait_boot()
     q.type("install\n"); time.sleep(1.5); q.shot("ask0")
@@ -376,7 +402,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, typing, install]
+PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, typing, cyrillic, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
@@ -387,7 +413,12 @@ def run(part):
     qemu_files.PORT = PORT + PARTS.index(part)
     empty = os.path.join(here, "empty.img")
     open(empty, "wb").write(bytes(1440 * 1024))
+    if part is cyrillic:
+        text = "\u0437\u0434\u0440\u0430\u0432\u0435\u0439 \u201e\u4e2d\u201c\n".encode()
+        note = open(os.path.join(ROOT, "build", "apps", "notepad.aob"), "rb").read()
+        qemu_files.make_disk(empty, {"NOTEPAD AOB": note, "ODD     TXT": text, "UTF8    TXT": text[:15]})
     q = Desktop(empty)
+    q.disk = empty
     q.dir = here
     try:
         part(q)
