@@ -1,5 +1,6 @@
 /* /proc: processes and network state. */
 #include "../fs_internal.h"
+#include "smp.h"
 
 static fs_file_info_t proc_entries[3];
 static int in_net;                  /* the current directory: /proc/net, or /proc */
@@ -21,8 +22,24 @@ static int proc_read(const char* path, char* buffer, uint32_t* size, uint32_t ma
     if (in_net && strcmp(path, "arp") == 0) return net_format_arp_cache(buffer, size, max_size);
     if (in_net && strcmp(path, "dev") == 0) return net_format_device_stats(buffer, size, max_size);
     if (in_net && strcmp(path, "udp") == 0) return net_format_udp(buffer, size, max_size);
-    if (in_net || strcmp(path, "processes") != 0) return -1;
     uint32_t pos = 0;
+    if (!in_net && strcmp(path, "cpus") == 0) {
+        append_str(buffer, &pos, max_size, "CPU TICKS BUSY NOW\n");
+        for (int i = 0; i < cpu_count; i++) {
+            append_u64(buffer, &pos, max_size, (uint64_t)i);
+            append_str(buffer, &pos, max_size, " ");
+            append_u64(buffer, &pos, max_size, cpus[i].ticks);
+            append_str(buffer, &pos, max_size, " ");
+            append_u64(buffer, &pos, max_size, cpus[i].busy);
+            append_str(buffer, &pos, max_size, " ");
+            append_str(buffer, &pos, max_size, cpus[i].current->name);
+            append_str(buffer, &pos, max_size, "\n");
+        }
+        buffer[pos] = '\0';
+        *size = pos;
+        return 0;
+    }
+    if (in_net || strcmp(path, "processes") != 0) return -1;
     process_t* list = 0;
     int count = process_list(&list);
     append_str(buffer, &pos, max_size, "PID STATE NAME\n");
@@ -41,9 +58,9 @@ static int proc_read(const char* path, char* buffer, uint32_t* size, uint32_t ma
 }
 
 static int proc_list(fs_file_info_t** files, int* count) {
-    static const char* const names[2][3] = { { "processes", "net" }, { "arp", "dev", "udp" } };
+    static const char* const names[2][3] = { { "processes", "net", "cpus" }, { "arp", "dev", "udp" } };
     memset(proc_entries, 0, sizeof(proc_entries));
-    *count = in_net ? 3 : 2;
+    *count = 3;
     for (int i = 0; i < *count; i++) {
         strcpy(proc_entries[i].name, names[in_net][i]);
         proc_entries[i].used = 1;

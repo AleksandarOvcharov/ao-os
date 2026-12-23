@@ -1,6 +1,7 @@
 /* sysinfo and neofetch. */
 #include "commands_internal.h"
 #include "iommu.h"
+#include "smp.h"
 
 void cmd_sysinfo(void) {
     uint8_t title_color = vga_entry_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK);
@@ -29,6 +30,7 @@ void cmd_sysinfo(void) {
     } else {
         terminal_writestring(cpu->vendor);
     }
+    if (cpu_count > 1) { terminal_writestring(" x "); print_uint32((uint32_t)cpu_count); }
     terminal_writestring("\n");
 
     terminal_setcolor(label_color);
@@ -208,6 +210,7 @@ void cmd_neofetch(void) {
         while (*b == ' ') b++;
         if (*b) terminal_writestring(b);
         else terminal_writestring(cpu_vendor);
+        if (cpu_count > 1) { terminal_writestring(" x "); print_uint32((uint32_t)cpu_count); }
     }
     terminal_writestring("\n");
 
