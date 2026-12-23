@@ -1,5 +1,5 @@
 /* /aode.cfg: "boot=0" or "boot=1", and "color=RRGGBB" */
-#include "aode_internal.h"
+#include "../aode_internal.h"
 #include "fs.h"
 #include "string.h"
 

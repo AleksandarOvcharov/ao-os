@@ -6,9 +6,8 @@ if [ -n "${HOST_CC:-}" ]; then CC=$HOST_CC; elif command -v cc >/dev/null 2>&1; 
 mkdir -p "$ROOT/build"
 cd "$ROOT"
 $CC -std=gnu99 -Wall -Wextra -Werror -Ikernel/aode -Iinclude tools/tests/aode_host_test.c \
-    kernel/aode/canvas.c kernel/aode/config.c kernel/aode/desktop.c kernel/aode/icons.c kernel/aode/taskbar.c \
-    -o build/aode-host-test
+    kernel/aode/draw/canvas.c kernel/aode/core/config.c kernel/aode/desktop/*.c -o build/aode-host-test
 build/aode-host-test
 $CC -std=gnu99 -Wall -Wextra -Werror -Ikernel/aode -Iinclude tools/tests/aode_window_test.c \
-    kernel/aode/window.c kernel/aode/frame.c kernel/aode/canvas.c -o build/aode-window-test
+    kernel/aode/wm/window.c kernel/aode/wm/frame.c kernel/aode/draw/canvas.c -o build/aode-window-test
 build/aode-window-test

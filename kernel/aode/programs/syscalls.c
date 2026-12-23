@@ -1,5 +1,5 @@
 /* What a program's drawing, key and mouse calls mean on the desktop: its own window */
-#include "wm.h"
+#include "../wm/wm.h"
 #include "entropy.h"
 #include "process.h"
 

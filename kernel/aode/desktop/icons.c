@@ -1,7 +1,7 @@
 /* The desktop's icons, one character per pixel:
  * ' ' see-through, 'X' black, '.' white, 'g' grey, 'd' dark grey, 'b' blue,
  * 'r' red, 'n' green, 'y' yellow, 'o' brown */
-#include "aode_internal.h"
+#include "../aode_internal.h"
 #include "string.h"
 
 #define SIZE 32

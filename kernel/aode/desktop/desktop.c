@@ -1,5 +1,5 @@
 /* The wallpaper and the icons on it */
-#include "aode_internal.h"
+#include "../aode_internal.h"
 #include "string.h"
 #include "timer.h"
 

@@ -1,5 +1,5 @@
 /* Puts the picture together: what changed is drawn in strips and copied to the screen */
-#include "wm.h"
+#include "../wm/wm.h"
 #include "entropy.h"
 #include "gfx.h"
 

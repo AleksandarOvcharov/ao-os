@@ -1,10 +1,9 @@
 #ifndef WM_H
 #define WM_H
 
-/* What window.c, frame.c, compose.c, input.c, termwin.c and
- * program.c share. The rest of AODE uses only aode_internal.h. */
+/* What wm/ shares with core/, draw/ and programs/. The rest of AODE uses only aode_internal.h. */
 
-#include "aode_internal.h"
+#include "../aode_internal.h"
 
 #define BORDER    4
 #define TITLE_H   20
@@ -56,7 +55,7 @@ void window_ask_close(window_t* win);
 void frame_draw(canvas_t* c, const window_t* win, int focused);
 int  frame_hit(const window_t* win, int x, int y);
 
-/* compose.c */
+/* ../draw/compose.c */
 void compose_reset(int screen_w, int screen_h);
 void compose_run(void);         /* draws what was damaged since the last time */
 
@@ -64,7 +63,7 @@ void compose_run(void);         /* draws what was damaged since the last time */
 void input_reset(void);
 void input_run(void);
 
-/* termwin.c */
+/* ../programs/termwin.c */
 int  termwin_open(void);        /* 0, or -1 */
 void termwin_close(void);
 window_t* termwin(void);

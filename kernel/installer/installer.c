@@ -64,7 +64,7 @@ static int install_apps(void) {
     return apps_install(fat_create) == app_count ? INSTALLER_OK : INSTALLER_WRITE_ERROR;
 }
 
-/* The desktop's settings (kernel/aode/config.c). The new volume is mounted by now. */
+/* The desktop's settings (kernel/aode/core/config.c). The new volume is mounted by now. */
 static int write_desktop_config(int boot) {
     const char* text = boot ? "boot=1\n" : "boot=0\n";
     return fat_create("aode.cfg", text, (uint32_t)strlen(text)) == 0 ? INSTALLER_OK : INSTALLER_WRITE_ERROR;

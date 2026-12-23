@@ -1,5 +1,5 @@
 /* The bar at the bottom: the start button and its menu, a button per window, the clock */
-#include "aode_internal.h"
+#include "../aode_internal.h"
 #include "apps.h"
 #include "fs.h"
 #include "rtc.h"

@@ -1,5 +1,5 @@
 /* AODE: starting and stopping the desktop, and its main loop */
-#include "wm.h"
+#include "../wm/wm.h"
 #include "aob.h"
 #include "entropy.h"
 #include "fs.h"

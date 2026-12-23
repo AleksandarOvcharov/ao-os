@@ -1,8 +1,8 @@
-/* Host test: the list of windows, their sizes and what waits for them (kernel/aode/window.c). */
+/* Host test: the list of windows, their sizes and what waits for them (kernel/aode/wm/). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "wm.h"
+#include "wm/wm.h"
 #include "ksignal.h"
 #include "pmm.h"
 #include "process.h"

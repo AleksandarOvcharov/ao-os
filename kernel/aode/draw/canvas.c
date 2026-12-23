@@ -1,5 +1,5 @@
 /* Drawing into memory: rectangles, text and pictures, cut to the canvas */
-#include "aode_internal.h"
+#include "../aode_internal.h"
 #include "gfx.h"
 
 /* Cuts the rectangle to the canvas and makes x, y relative to it. 0 if nothing is left. */

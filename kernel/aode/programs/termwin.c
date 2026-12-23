@@ -1,5 +1,5 @@
 /* The terminal in a window: the shell and text programs keep running in it */
-#include "wm.h"
+#include "../wm/wm.h"
 #include "keyboard.h"
 #include "shell.h"
 #include "string.h"
