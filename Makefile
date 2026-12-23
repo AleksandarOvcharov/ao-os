@@ -54,7 +54,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp host-tools
+.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory host-tools
 
 all: iso
 
@@ -225,6 +225,10 @@ test-qemu-uefi: iso usb host-tools
 # 1, 2, 4 and 8 processors: all start, programs run at the same time, nothing breaks
 test-qemu-smp: iso host-tools
 	$$(command -v python3 || echo python) tools/tests/qemu_smp.py
+
+# Memory at the first touch, mappings, what a program may not touch, and the kernel's own protection
+test-qemu-memory: iso host-tools
+	$$(command -v python3 || echo python) tools/tests/qemu_memory.py
 
 # The IOMMU (VT-d) keeps devices away from memory that is not theirs
 test-qemu-iommu: iso usb host-tools
