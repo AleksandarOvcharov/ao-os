@@ -37,7 +37,9 @@ KERNEL_OBJS = $(C_SRCS:%.c=$(BUILD_DIR)/%.o) $(BUILD_DIR)/apps_data.o
 APP_CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -O2 -nostdlib -mno-red-zone -mno-sse -fno-pie -no-pie \
              -Iinclude -e _start -Wl,-Ttext-segment=0x200000 -Wl,-z,max-page-size=4096
 # These open a window on the desktop; the others run in its terminal
-WINDOW_APPS = files notepad paint settings snake
+WINDOW_APPS = browser files notepad paint settings snake
+# browser.c has more files, and the kernel's HTTP parsers
+SRCS_browser = $(wildcard apps/browser/*.c) $(addprefix $(KERNEL_DIR)/net/http/,url.c headers.c body.c) $(KERNEL_DIR)/lib/string.c
 APP_AOBS = $(patsubst apps/%.c,$(BUILD_DIR)/apps/%.aob,$(sort $(wildcard apps/*.c)))
 
 KERNEL_ELF  = $(BUILD_DIR)/ao-os.elf
@@ -49,7 +51,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu host-tools
+.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu host-tools
 
 all: iso
 
@@ -153,9 +155,11 @@ $(BUILD_DIR)/aobcompile: tools/aobcompile.c | $(BUILD_DIR)
 $(BUILD_DIR)/mkapps: tools/mkapps.c | $(BUILD_DIR)
 	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
 
+$(BUILD_DIR)/apps/browser.aob: $(SRCS_browser) apps/browser/browser.h $(KERNEL_DIR)/net/http/http_parse.h
+
 $(BUILD_DIR)/apps/%.aob: apps/%.c apps/lines.h include/ao.h include/aoui.h $(BUILD_DIR)/aobcompile
 	@mkdir -p $(@D)
-	$(CC) $(APP_CFLAGS) -o $(BUILD_DIR)/apps/$*.out $<
+	$(CC) $(APP_CFLAGS) -o $(BUILD_DIR)/apps/$*.out $< $(SRCS_$*)
 	$(BUILD_DIR)/aobcompile $(if $(filter $*,$(WINDOW_APPS)),-w) $(BUILD_DIR)/apps/$*.out $@ $* > /dev/null
 
 $(BUILD_DIR)/apps_data.c: $(APP_AOBS) $(BUILD_DIR)/mkapps
@@ -190,6 +194,10 @@ test-kernel:
 # The desktop's icons, taskbar and settings file
 test-aode:
 	sh tools/tests/test-aode.sh
+
+# The browser's addresses and pages
+test-browser:
+	sh tools/tests/test-browser.sh
 
 # Host-side test of the shell's mv and tree on a FAT image
 test-shell:
