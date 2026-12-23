@@ -59,7 +59,7 @@ Always test your changes with:
 
 ```bash
 make iso
-make test-kernel test-aode test-fat test-ramfs test-shell test-net test-tls   # on this computer
+make test-kernel test-aode test-fat test-ramfs test-shell test-net test-tls test-browser   # on this computer
 make test-qemu test-qemu-aode test-qemu-usb                                   # inside AO OS, in QEMU
 make run
 ```
@@ -67,6 +67,7 @@ make run
 | Test | What it covers |
 |------|----------------|
 | `test-kernel` | paths, strings, page ranges, the keyboard, UTF-8 and the editor's text |
+| `test-browser` | the browser's addresses and pages, also damaged ones |
 | `test-aode` | the desktop's windows, menu, taskbar and settings file |
 | `test-fat`, `test-ramfs` | the filesystems |
 | `test-shell` | the shell's file commands |

@@ -19,6 +19,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **USB**: keyboards, mice, hubs, and sticks and disks that show up at `/usb` when plugged in (`lsusb`); needs a USB 3 (xHCI) controller
 - **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names, Cyrillic included
 - **AODE, an optional desktop**: windows, icons, a taskbar, a start menu and a clipboard, with a file manager, a text editor and settings (`aode` starts it)
+- **A web browser**: pages as text with links, over HTTPS (`browser`, or its icon on the desktop); no pictures, scripts or forms
 - **Several terminals** on the desktop, each with its own shell, history, folder and running program
 - **Cyrillic**: Bulgarian letters on the screen, in files and in file names, and a Bulgarian phonetic keyboard (Alt+Shift)
 - **AOB executables**: the only program format, written in C against `include/ao.h` (files, heap, network, graphics and mouse system calls)
@@ -58,6 +59,7 @@ make test-net # Host unit tests for checksums, DNS, HTTP, DHCP and TCP
 make test-tls # Crypto test vectors and TLS handshakes against openssl
 make test-ramfs # RAM filesystem unit tests
 make test-kernel test-aode # Paths, strings and memory; the desktop's windows, menu, taskbar and settings
+make test-browser         # The browser's addresses and pages
 make test-qemu # File, memory and process calls, UTF-8 files and a slow disk, in QEMU
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make test-qemu-usb # USB keyboard, mouse, sticks and hubs in QEMU, and starting from a stick
@@ -195,7 +197,7 @@ Programs are C files built into `.aob` files (`make host-tools` once, then):
 make -C examples
 ```
 
-Programs that every installation gets are in `apps/` (`files.aob`, `notepad.aob`, `settings.aob`, `fm.aob`, `more.aob`, `grep.aob`, `sort.aob`, `head.aob`, `tail.aob`, `wc.aob`, `find.aob`, `snake.aob`, `paint.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file there; `documentation/AODE_APPS.md` shows how to give it a window.
+Programs that every installation gets are in `apps/` (`browser.aob`, `files.aob`, `notepad.aob`, `settings.aob`, `fm.aob`, `more.aob`, `grep.aob`, `sort.aob`, `head.aob`, `tail.aob`, `wc.aob`, `find.aob`, `snake.aob`, `paint.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file there; `documentation/AODE_APPS.md` shows how to give it a window.
 
 The network examples in `examples/` (copy their `.aob` files to a disk AO OS can read):
 
@@ -324,6 +326,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
   saved as UTF-8 again; other programs show their bytes. Other scripts are not supported
 - FAT long names use the letters of that page; a name that fits 8.3 with both small and capital letters is stored in capitals. No permissions
 - `mount` and `umount` do not last over a restart
+- Browser: 1 MB of a page at most; pages that are made by scripts stay empty, and one cannot log in or search with a form.
 - IOMMU: Intel's only, not AMD's; without one, or if it was switched off in the firmware, devices reach all memory. The graphics processor's own IOMMU stays off.
 - UEFI: 64-bit firmware without Secure Boot, a screen with 32-bit color, and no boot menu (`install` in the shell does the same).
   Whether a laptop starts from its eMMC after `install` depends on its firmware: the disk has no partition table.

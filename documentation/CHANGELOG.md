@@ -2,6 +2,14 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Browser
+
+- `browser.aob [address]`, also as an icon on the desktop: web pages as text with links, over HTTPS and HTTP. Redirects, UTF-8 and Windows-1251, links to a place in a page, and the way back.
+- Pages are read in the program, without the kernel's rights. No pictures, scripts, styles, forms or cookies.
+- The kernel's HTTP parsers (`http_parse.h`) can be compiled into programs; header lines may have 1024 characters.
+- `aoui.h`: a text field and a scroll bar's thumb of their own (`ui_field_key`, `ui_draw_field`, `ui_draw_thumb`).
+- Tests: `make test-browser`, and the part `browser` of `make test-qemu-aode`.
+
 ## Unreleased - IOMMU
 
 - On computers with Intel VT-d, devices reach only the memory their driver gives them, and those without a driver none. `sysinfo` says whether it is on and which device was stopped last.
