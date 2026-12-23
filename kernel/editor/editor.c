@@ -5,35 +5,38 @@
 #include "string.h"
 #include "cp1251.h"
 #include "pmm.h"
+#include "process.h"
 
 #define KEY_ESC 27
 #define KEY_BACKSPACE 8
 #define KEY_ENTER 10
 #define KEY_CTRL_S 19
 
-static char buffer[EDITOR_BUFFER_SIZE];
-static int cursor = 0;
-static int is_utf8;                 /* the file was UTF-8, and is saved like that */
-static int current_line = 1;
-static int current_col = 1;
+typedef struct {
+    int cursor;
+    int is_utf8;                    /* the file was UTF-8, and is saved like that */
+    int current_line, current_col;
+    char status_message[40];
+    char buffer[EDITOR_BUFFER_SIZE];
+} editor_t;
 
-static void update_line_col(void) {
-    current_line = 1;
-    current_col = 1;
+#define EDITOR_PAGES ((sizeof(editor_t) + PAGE_SIZE - 1) / PAGE_SIZE)
+
+static void update_line_col(editor_t* e) {
+    e->current_line = 1;
+    e->current_col = 1;
     
-    for (int i = 0; i < cursor; i++) {
-        if (buffer[i] == '\n') {
-            current_line++;
-            current_col = 1;
+    for (int i = 0; i < e->cursor; i++) {
+        if (e->buffer[i] == '\n') {
+            e->current_line++;
+            e->current_col = 1;
         } else {
-            current_col++;
+            e->current_col++;
         }
     }
 }
 
-static char status_message[40] = "";
-
-static void draw_status_bar(const char* filename, int saved) {
+static void draw_status_bar(const editor_t* e, const char* filename, int saved) {
     int row = terminal_rows() - 1, cols = terminal_cols();
     uint8_t status_color = vga_entry_color(VGA_COLOR_BLACK, VGA_COLOR_LIGHT_GREY);
     
@@ -50,12 +53,12 @@ static void draw_status_bar(const char* filename, int saved) {
     }
     
     // Write status message if present
-    if (status_message[0] != '\0') {
+    if (e->status_message[0] != '\0') {
         terminal_put_cell(row, pos++, ' ', status_color);
         terminal_put_cell(row, pos++, '-', status_color);
         terminal_put_cell(row, pos++, ' ', status_color);
-        for (int i = 0; status_message[i] && pos < 50; i++) {
-            terminal_put_cell(row, pos, status_message[i], status_color);
+        for (int i = 0; e->status_message[i] && pos < 50; i++) {
+            terminal_put_cell(row, pos, e->status_message[i], status_color);
             pos++;
         }
     }
@@ -68,7 +71,7 @@ static void draw_status_bar(const char* filename, int saved) {
     *ptr++ = 'n';
     *ptr++ = ':';
     
-    int line = current_line;
+    int line = e->current_line;
     char line_str[8];
     int idx = 0;
     if (line == 0) {
@@ -91,7 +94,7 @@ static void draw_status_bar(const char* filename, int saved) {
     *ptr++ = 'C';
     *ptr++ = ':';
     
-    int col_num = current_col;
+    int col_num = e->current_col;
     char col_str[8];
     idx = 0;
     if (col_num == 0) {
@@ -114,7 +117,7 @@ static void draw_status_bar(const char* filename, int saved) {
     *ptr++ = '|';
     *ptr++ = ' ';
     
-    int chars = cursor;
+    int chars = e->cursor;
     char chars_str[8];
     idx = 0;
     if (chars == 0) {
@@ -199,32 +202,30 @@ static void draw_status_bar(const char* filename, int saved) {
     }
 }
 
-static int save(const char* filename) {
-    if (!is_utf8) return fs_create(filename, buffer, cursor);
-    uint32_t size = (uint32_t)cp1251_to_utf8(buffer, cursor, 0);
+static int save(const editor_t* e, const char* filename) {
+    if (!e->is_utf8) return fs_create(filename, e->buffer, e->cursor);
+    uint32_t size = (uint32_t)cp1251_to_utf8(e->buffer, e->cursor, 0);
     uint64_t pages = size / PAGE_SIZE + 1;
     char* text = (char*)(uintptr_t)pmm_alloc_pages(pages);
     if (!text) return -1;
-    cp1251_to_utf8(buffer, cursor, text);
+    cp1251_to_utf8(e->buffer, e->cursor, text);
     int r = fs_create(filename, text, size);
     pmm_free_pages((uint64_t)(uintptr_t)text, pages);
     return r;
 }
 
-void editor_open(const char* filename) {
-    cursor = is_utf8 = 0;
-    memset(buffer, 0, EDITOR_BUFFER_SIZE);
-    memset(status_message, 0, sizeof(status_message));
+static void edit(editor_t* e, const char* filename) {
+    memset(e, 0, sizeof *e);
     
     uint32_t size = UINT32_MAX;        /* left alone when there is no such file */
-    if (fs_read(filename, buffer, &size, EDITOR_BUFFER_SIZE - 1) == 0) {
-        int length = utf8_to_cp1251(buffer, (int)size, 0);
-        cursor = length < 0 ? (int)size : length;
-        is_utf8 = cursor != (int)size;
-        memset(buffer + cursor, 0, size - (uint32_t)cursor);
+    if (fs_read(filename, e->buffer, &size, EDITOR_BUFFER_SIZE - 1) == 0) {
+        int length = utf8_to_cp1251(e->buffer, (int)size, 0);
+        e->cursor = length < 0 ? (int)size : length;
+        e->is_utf8 = e->cursor != (int)size;
+        memset(e->buffer + e->cursor, 0, size - (uint32_t)e->cursor);
         const char* msg = "Loaded";
         for (int i = 0; msg[i]; i++) {
-            status_message[i] = msg[i];
+            e->status_message[i] = msg[i];
         }
     } else if (size != UINT32_MAX) {
         /* Editing it as an empty file would save over it. */
@@ -233,7 +234,7 @@ void editor_open(const char* filename) {
     } else {
         const char* msg = "New file";
         for (int i = 0; msg[i]; i++) {
-            status_message[i] = msg[i];
+            e->status_message[i] = msg[i];
         }
     }
     
@@ -242,59 +243,59 @@ void editor_open(const char* filename) {
     uint8_t text_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
     terminal_setcolor(text_color);
     
-    update_line_col();
+    update_line_col(e);
     
-    terminal_write(buffer, (size_t)cursor);
+    terminal_write(e->buffer, (size_t)e->cursor);
     
-    draw_status_bar(filename, 0);
+    draw_status_bar(e, filename, 0);
     
     int editing = 1;
     int saved_indicator = 0;
     int save_failed = 0;               /* Esc was refused once */
-    int last_line = current_line;
-    int last_col = current_col;
-    int last_cursor = cursor;
+    int last_line = e->current_line;
+    int last_col = e->current_col;
+    int last_cursor = e->cursor;
     while (editing) {
         unsigned char key = keyboard_getchar();
         
         if (key == 0) {
-            asm volatile("hlt");
+            process_idle();
             continue;
         }
         
         if (key == KEY_PAGEUP) {
             terminal_scroll_up();
-            draw_status_bar(filename, saved_indicator);
+            draw_status_bar(e, filename, saved_indicator);
             continue;
         }
         
         if (key == KEY_PAGEDOWN) {
             terminal_scroll_down();
-            draw_status_bar(filename, saved_indicator);
+            draw_status_bar(e, filename, saved_indicator);
             continue;
         }
         
         if (key != KEY_ESC) save_failed = 0;
 
         if (key == KEY_CTRL_S) {
-            saved_indicator = save(filename) == 0;
+            saved_indicator = save(e, filename) == 0;
             const char* msg = saved_indicator ? "Saved" : "SAVE FAILED";
-            memset(status_message, 0, sizeof(status_message));
+            memset(e->status_message, 0, sizeof(e->status_message));
             for (int i = 0; msg[i]; i++) {
-                status_message[i] = msg[i];
+                e->status_message[i] = msg[i];
             }
-            draw_status_bar(filename, saved_indicator);
+            draw_status_bar(e, filename, saved_indicator);
             continue;
         }
         
         if (key == KEY_ESC) {
-            int ok = save(filename) == 0;
+            int ok = save(e, filename) == 0;
             if (!ok && !save_failed) {     /* stay, so the text is not lost unnoticed */
                 save_failed = 1;
-                memset(status_message, 0, sizeof(status_message));
+                memset(e->status_message, 0, sizeof(e->status_message));
                 const char* msg = "SAVE FAILED, Esc again";
-                for (int i = 0; msg[i]; i++) status_message[i] = msg[i];
-                draw_status_bar(filename, 0);
+                for (int i = 0; msg[i]; i++) e->status_message[i] = msg[i];
+                draw_status_bar(e, filename, 0);
                 continue;
             }
             
@@ -307,46 +308,46 @@ void editor_open(const char* filename) {
             
             editing = 0;
         } else if (key == KEY_BACKSPACE) {
-            if (cursor > 0) {
-                cursor--;
-                buffer[cursor] = '\0';
+            if (e->cursor > 0) {
+                e->cursor--;
+                e->buffer[e->cursor] = '\0';
                 terminal_backspace();
-                update_line_col();
+                update_line_col(e);
                 saved_indicator = 0;
-                memset(status_message, 0, sizeof(status_message));
-                if (current_line != last_line || current_col != last_col || cursor != last_cursor) {
-                    draw_status_bar(filename, saved_indicator);
-                    last_line = current_line;
-                    last_col = current_col;
-                    last_cursor = cursor;
+                memset(e->status_message, 0, sizeof(e->status_message));
+                if (e->current_line != last_line || e->current_col != last_col || e->cursor != last_cursor) {
+                    draw_status_bar(e, filename, saved_indicator);
+                    last_line = e->current_line;
+                    last_col = e->current_col;
+                    last_cursor = e->cursor;
                 }
             }
         } else if (key == KEY_ENTER) {
-            if (cursor < EDITOR_BUFFER_SIZE - 1) {
-                buffer[cursor++] = '\n';
+            if (e->cursor < EDITOR_BUFFER_SIZE - 1) {
+                e->buffer[e->cursor++] = '\n';
                 terminal_putchar('\n');
-                update_line_col();
+                update_line_col(e);
                 saved_indicator = 0;
-                memset(status_message, 0, sizeof(status_message));
-                if (current_line != last_line || current_col != last_col || cursor != last_cursor) {
-                    draw_status_bar(filename, saved_indicator);
-                    last_line = current_line;
-                    last_col = current_col;
-                    last_cursor = cursor;
+                memset(e->status_message, 0, sizeof(e->status_message));
+                if (e->current_line != last_line || e->current_col != last_col || e->cursor != last_cursor) {
+                    draw_status_bar(e, filename, saved_indicator);
+                    last_line = e->current_line;
+                    last_col = e->current_col;
+                    last_cursor = e->cursor;
                 }
             }
         } else if (cp1251_is_text(key)) {
-            if (cursor < EDITOR_BUFFER_SIZE - 1) {
-                buffer[cursor++] = key;
+            if (e->cursor < EDITOR_BUFFER_SIZE - 1) {
+                e->buffer[e->cursor++] = key;
                 terminal_putchar(key);
-                update_line_col();
+                update_line_col(e);
                 saved_indicator = 0;
-                memset(status_message, 0, sizeof(status_message));
-                if (current_line != last_line || current_col != last_col || cursor != last_cursor) {
-                    draw_status_bar(filename, saved_indicator);
-                    last_line = current_line;
-                    last_col = current_col;
-                    last_cursor = cursor;
+                memset(e->status_message, 0, sizeof(e->status_message));
+                if (e->current_line != last_line || e->current_col != last_col || e->cursor != last_cursor) {
+                    draw_status_bar(e, filename, saved_indicator);
+                    last_line = e->current_line;
+                    last_col = e->current_col;
+                    last_cursor = e->cursor;
                 }
             }
         }
@@ -354,4 +355,11 @@ void editor_open(const char* filename) {
     
     uint8_t normal_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
     terminal_setcolor(normal_color);
+}
+
+void editor_open(const char* filename) {
+    editor_t* e = (editor_t*)(uintptr_t)pmm_alloc_pages(EDITOR_PAGES);
+    if (!e) { terminal_writestring("Not enough memory for the editor\n"); return; }
+    edit(e, filename);
+    pmm_free_pages((uint64_t)(uintptr_t)e, EDITOR_PAGES);
 }
