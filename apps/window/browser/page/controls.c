@@ -1,5 +1,5 @@
 /* Fields and buttons. They are part of the page's text, where they keep the room they got when it was read. */
-#include "browser.h"
+#include "page.h"
 
 #define BLANK '\xA0'                    /* looks like a space, but a line does not end there */
 

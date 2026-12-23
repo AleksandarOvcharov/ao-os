@@ -33,14 +33,17 @@ BOOT_OBJ = $(BUILD_DIR)/boot.o $(BUILD_DIR)/interrupt.o $(BUILD_DIR)/gdt_asm.o
 C_SRCS = $(wildcard $(KERNEL_DIR)/*/*.c $(KERNEL_DIR)/*/*/*.c $(KERNEL_DIR)/*/*/*/*.c)
 KERNEL_OBJS = $(C_SRCS:%.c=$(BUILD_DIR)/%.o) $(BUILD_DIR)/apps_data.o
 
-# The programs every installation gets: apps/*.c, built into .aob files and carried inside the kernel
+# The programs every installation gets, built into .aob files and carried inside the kernel. Those in
+# apps/window/ open a window on the desktop, those in apps/terminal/ run in its terminal. A program is
+# NAME.c, or a folder NAME/ with a main.c; all .c files there and one folder below belong to it.
 APP_CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -O2 -nostdlib -mno-red-zone -mno-sse -fno-pie -no-pie \
              -Iinclude -e _start -Wl,-Ttext-segment=0x200000 -Wl,-z,max-page-size=4096
-# These open a window on the desktop; the others run in its terminal
-WINDOW_APPS = browser files notepad paint settings snake
-# browser.c has more files, and the kernel's HTTP parsers
-SRCS_browser = $(wildcard apps/browser/*.c) $(addprefix $(KERNEL_DIR)/net/http/,url.c headers.c body.c) $(KERNEL_DIR)/lib/string.c
-APP_AOBS = $(patsubst apps/%.c,$(BUILD_DIR)/apps/%.aob,$(sort $(wildcard apps/*.c)))
+APP_NAMES = $(basename $(notdir $(wildcard apps/*/*.c))) $(notdir $(patsubst %/main.c,%,$(wildcard apps/*/*/main.c)))
+APP_AOBS = $(patsubst %,$(BUILD_DIR)/apps/%.aob,$(sort $(APP_NAMES)))
+app_srcs = $(wildcard apps/*/$1.c apps/*/$1/*.c apps/*/$1/*/*.c) $(SRCS_$1)
+# The browser has the kernel's HTTP parsers
+SRCS_browser = $(addprefix $(KERNEL_DIR)/net/http/,url.c headers.c body.c) $(KERNEL_DIR)/lib/string.c
+FLAGS_browser = -I$(KERNEL_DIR)/net/http
 
 KERNEL_ELF  = $(BUILD_DIR)/ao-os.elf
 KERNEL_BIN  = $(BUILD_DIR)/ao-os.bin
@@ -155,12 +158,11 @@ $(BUILD_DIR)/aobcompile: tools/aobcompile.c | $(BUILD_DIR)
 $(BUILD_DIR)/mkapps: tools/mkapps.c | $(BUILD_DIR)
 	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
 
-$(BUILD_DIR)/apps/browser.aob: $(SRCS_browser) apps/browser/browser.h $(KERNEL_DIR)/net/http/http_parse.h
-
-$(BUILD_DIR)/apps/%.aob: apps/%.c apps/lines.h include/ao.h include/aoui.h $(BUILD_DIR)/aobcompile
+.SECONDEXPANSION:
+$(BUILD_DIR)/apps/%.aob: $$(call app_srcs,$$*) $$(wildcard apps/*/*.h apps/*/$$*/*.h apps/*/$$*/*/*.h) include/ao.h include/aoui.h $(KERNEL_DIR)/net/http/http_parse.h $(BUILD_DIR)/aobcompile
 	@mkdir -p $(@D)
-	$(CC) $(APP_CFLAGS) -o $(BUILD_DIR)/apps/$*.out $< $(SRCS_$*)
-	$(BUILD_DIR)/aobcompile $(if $(filter $*,$(WINDOW_APPS)),-w) $(BUILD_DIR)/apps/$*.out $@ $* > /dev/null
+	$(CC) $(APP_CFLAGS) $(FLAGS_$*) -o $(BUILD_DIR)/apps/$*.out $(call app_srcs,$*)
+	$(BUILD_DIR)/aobcompile $(if $(wildcard apps/window/$*.c apps/window/$*/main.c),-w) $(BUILD_DIR)/apps/$*.out $@ $* > /dev/null
 
 $(BUILD_DIR)/apps_data.c: $(APP_AOBS) $(BUILD_DIR)/mkapps
 	$(BUILD_DIR)/mkapps $@ $(APP_AOBS)

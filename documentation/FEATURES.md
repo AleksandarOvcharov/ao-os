@@ -98,7 +98,7 @@
 - A clipboard: notepad, text fields and the terminal copy and paste (Ctrl+C, Ctrl+X, Ctrl+V)
 - A button on the bar for English or Bulgarian letters
 - The shell keeps running in a terminal window; "New terminal" in the start menu opens more, each with a shell of its own
-- `browser.aob`: web pages as text with links and forms, HTTPS included (`apps/browser/`)
+- `browser.aob`: web pages as text with links and forms, HTTPS included (`apps/window/browser/`)
 - `files.aob`, `notepad.aob`, `settings.aob`, `paint.aob` and `snake.aob`; more in `AODE.md` and `AODE_APPS.md`
 
 ### Executable Format

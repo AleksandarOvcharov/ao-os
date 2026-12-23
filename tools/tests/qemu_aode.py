@@ -583,7 +583,7 @@ def install(q):
     q.check("Esc at boot stays in the shell", q.at(900, 300) != TEAL)
     q.say("cat /etc/aode.cfg", "boot=1")
 
-APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
+APPS = sorted(f.split(".")[0] + ".aob" for kind in ("terminal", "window") for f in os.listdir(os.path.join(ROOT, "apps", kind)) if not f.endswith(".h"))
 PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, typing, terminals, cyrillic, folders, browser, install]
 
 def run(part):

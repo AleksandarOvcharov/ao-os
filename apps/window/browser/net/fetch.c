@@ -1,6 +1,6 @@
-#include "browser.h"
+#include "net.h"
 #include "string.h"
-#include "../../kernel/net/http/http_parse.h"
+#include "http_parse.h"
 
 #define REDIRECTS 6
 

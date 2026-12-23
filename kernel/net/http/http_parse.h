@@ -2,7 +2,7 @@
 #define HTTP_PARSE_H
 
 /* What reads HTTP without a connection under it (url.c, headers.c, body.c): for the kernel's client and,
- * compiled into it, for the browser (apps/browser/). */
+ * compiled into it, for the browser (apps/window/browser/). */
 
 #include <stdint.h>
 

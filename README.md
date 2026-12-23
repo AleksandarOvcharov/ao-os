@@ -127,6 +127,9 @@ ao-os/
 │   ├── installer/       # OS installer
 │   └── lib/             # String and memory functions
 ├── apps/                # Programs that every installation gets
+│   ├── terminal/        #   find, fm, grep, head, more, sort, tail, wc
+│   └── window/          #   files, notepad, paint, settings, snake, and
+│       └── browser/     #   the browser: page/ (HTML to text), net/ (addresses, HTTP)
 ├── examples/            # Network programs
 ├── include/             # Headers; programs use ao.h, and aoui.h for windows
 ├── documentation/
@@ -197,7 +200,7 @@ Programs are C files built into `.aob` files (`make host-tools` once, then):
 make -C examples
 ```
 
-Programs that every installation gets are in `apps/` (`browser.aob`, `files.aob`, `notepad.aob`, `settings.aob`, `fm.aob`, `more.aob`, `grep.aob`, `sort.aob`, `head.aob`, `tail.aob`, `wc.aob`, `find.aob`, `snake.aob`, `paint.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file there; `documentation/AODE_APPS.md` shows how to give it a window.
+Programs that every installation gets are in `apps/` (`browser.aob`, `files.aob`, `notepad.aob`, `settings.aob`, `fm.aob`, `more.aob`, `grep.aob`, `sort.aob`, `head.aob`, `tail.aob`, `wc.aob`, `find.aob`, `snake.aob`, `paint.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file in `apps/terminal/` or `apps/window/`, or a folder with a `main.c` if it has several; `documentation/AODE_APPS.md` shows how to give it a window.
 
 The network examples in `examples/` (copy their `.aob` files to a disk AO OS can read):
 

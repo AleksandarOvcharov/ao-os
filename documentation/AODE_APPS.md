@@ -55,9 +55,9 @@ its old text and the new text stays in the window: a save needs room for both at
 
 ## Writing a program with a window
 
-Put a `.c` file in `apps/`, include `aoui.h`, and add its name to `WINDOW_APPS` in the
-`Makefile`. That makes `aobcompile -w` set `AOB_FLAG_WINDOW`; without the flag the desktop
-runs the program in the terminal.
+Put a `.c` file in `apps/window/` and include `aoui.h`. A program of several files is a folder there
+with a `main.c`, like `apps/window/browser/`. The folder makes `aobcompile -w` set `AOB_FLAG_WINDOW`;
+programs in `apps/terminal/` do not have the flag, and the desktop runs them in the terminal.
 
 ```c
 #include "aoui.h"
@@ -100,7 +100,7 @@ void _start(void) {
 - Text has one byte per character, in code page 1251 (`include/cp1251.h`). `cp1251_is_text(key)` is true for what can be
   typed, `cp1251_latin(key)` gives the Latin letter on a key, for letters that are commands, and `utf8_to_cp1251` and
   `cp1251_to_utf8` convert.
-- `ui_list_t` is a list with a scroll bar; see `apps/files.c`.
+- `ui_list_t` is a list with a scroll bar; see `apps/window/files.c`.
 - `ao_print` goes to the terminal, not to the window.
 
 ## Tests

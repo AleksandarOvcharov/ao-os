@@ -1,4 +1,4 @@
-#include "browser.h"
+#include "net.h"
 
 static int is_letter(char c) { return (c | 32) >= 'a' && (c | 32) <= 'z'; }
 

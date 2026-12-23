@@ -1,5 +1,5 @@
-/* Host test: the browser's addresses (apps/browser/url.c) and pages (html.c), also cut and damaged ones. */
-#include "../../apps/browser/browser.h"
+/* Host test: the browser's addresses (net/url.c) and pages (page/), also cut and damaged ones. */
+#include "../../apps/window/browser/page/page.h"
 
 static int checks, failed;
 #define CHECK(x) do { checks++; if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); failed++; } } while (0)

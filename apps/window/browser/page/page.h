@@ -1,24 +1,16 @@
-#ifndef BROWSER_H
-#define BROWSER_H
+#ifndef PAGE_H
+#define PAGE_H
 
-/* browser.aob, in parts:
- *   ../browser.c  the window
- *   url.c         addresses
- *   html.c        turns a page into text with links
- *   forms.c       fields and buttons, and what is sent for them
- *   fetch.c       gets it from the server
- * What comes from the network is read here, without the kernel's rights. */
+/* A page as text with links and forms. What comes from the network is read here, without the kernel's rights. */
 
 #include "ao.h"
+#include "../net/net.h"
 
-#define URL_MAX   1024
-#define RAW_MAX   (1024 * 1024)
 #define TEXT_MAX  (512 * 1024)
 #define LINK_MAX  4095
 #define HREF_MAX  (256 * 1024)
 #define FORM_MAX  64
 #define CONTROL_MAX 1024
-#define DATA_MAX  (32 * 1024)           /* what a form may send */
 
 /* What is known about a character, besides which link it belongs to (1 on; 0: none). */
 #define A_LINK    0x0FFF
@@ -59,18 +51,11 @@ typedef struct {
 void html_read(page_t* p, const char* raw, int n, const char* target);
 void text_read(page_t* p, const char* raw, int n);      /* a text file */
 
-/* forms.c. control_show writes what the control looks like into the page's text; cursor: the place in a text field that has to be seen. */
+/* controls.c. control_show writes what the control looks like into the page's text; cursor: the place in a text field that has to be seen. */
 void control_show(page_t* p, control_t* c, int cursor);
 const char* control_option(const page_t* p, const control_t* c, int i, int text);
 int control_press(page_t* p, control_t* c, int key);     /* ticks it or chooses the next one (key: that starts with this letter). 0: it does not do that */
 /* The form's names and values with '&' between them, sent with this button (0: Enter). The length, or -1: too much. */
 int form_data(const page_t* p, int form, const control_t* button, char* out, int max);
-
-/* What ref means in the page at base, without the part after '#'. out has room for URL_MAX. 0, or -1: not a web address, or too long. */
-int url_join(const char* base, const char* ref, char* out);
-
-/* Gets url, which becomes the address it was found at. *data: what to send to it, or 0; becomes 0 if a redirect led to a page that does not want it. Returns the bytes in raw, or -1: *why says what is wrong. */
-typedef struct { char type[32]; int status, whole; } reply_t;
-int fetch(char* url, const char** data, char* raw, reply_t* reply, int (*progress)(int bytes), const char** why);    /* progress: not 0 to stop */
 
 #endif
