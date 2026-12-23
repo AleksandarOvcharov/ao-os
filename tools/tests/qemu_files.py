@@ -120,7 +120,7 @@ def slow_disk(img):
         for _ in range(40):                     # Enter for the boot menu, until the shell is there
             q.type("\n"); time.sleep(1)
             try:
-                if "AO-OS:/>" in q.screen(): break
+                if "AO-OS:/user>" in q.screen(): break
             except AttributeError: pass         # the monitor gave no answer yet
         q.type("echo warmup\n"); time.sleep(2)
         q.type("clear\n"); q.type("write slow.txt it-is-there\n")
@@ -138,13 +138,13 @@ def utf8(img):
         for _ in range(40):
             q.type("\n"); time.sleep(1)
             try:
-                if "AO-OS:/>" in q.screen(): break
+                if "AO-OS:/user>" in q.screen(): break
             except AttributeError: pass
         q.type("echo warmup\n"); time.sleep(1)
-        q.type("clear\n"); q.type("cat utf8.txt\n"); time.sleep(3)
-        text = q.screen().split("AO-OS")[0 if "cat utf8" not in q.screen() else 1]
+        q.type("clear\n"); q.type("cat /utf8.txt\n"); time.sleep(3)
+        text = q.screen().split("AO-OS")[0 if "cat /utf8" not in q.screen() else 1]
         shown = set(text) <= set(UTF8.decode() + "\n") and len(text) > 1000
-        q.type("edit utf8.txt\n"); time.sleep(3); q.type("end"); q.s.sendall(b"sendkey esc 20\n"); time.sleep(3)
+        q.type("edit /utf8.txt\n"); time.sleep(3); q.type("end"); q.s.sendall(b"sendkey esc 20\n"); time.sleep(3)
     finally:
         q.close()
     kept = b"end" in open(img, "rb").read() and open(img, "rb").read().count(UTF8[:14]) >= 690     # some cross a sector's end
@@ -159,7 +159,7 @@ def main():
     ok = True
     try:
         time.sleep(18)                          # boot
-        q.type("echo warmup\n"); time.sleep(3); q.type("\n"); time.sleep(2)   # the first keys after boot are unreliable
+        q.type("echo warmup\n"); time.sleep(3); q.type("\n"); time.sleep(2); q.type("cd /\n"); time.sleep(1)   # the first keys after boot are unreliable
         for command, done in (("files.aob", "files done, failures: 0"),
                               ("mount ramfs /ram", "Mounted ramfs"),
                               ("files.aob ram", "ram done, failures: 0")):

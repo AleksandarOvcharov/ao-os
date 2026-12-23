@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|typing|terminals|cyrillic|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|typing|terminals|cyrillic|folders|install]
 """
 import os, re, shutil, subprocess, sys, time
 import qemu_files
@@ -89,7 +89,7 @@ class Desktop(Qemu):
         while time.time() < end:
             self.key("ret"); time.sleep(1)
             try:
-                if "AO-OS:/>" in self.screen(): break
+                if "AO-OS:/user>" in self.screen(): break
             except Exception: pass
         time.sleep(1)
         self.type("echo warmup\n"); time.sleep(1); self.type("\n"); time.sleep(0.5)     # the first keys may get lost
@@ -129,9 +129,10 @@ def desktop(q):
     q.drag(tx + 100, ty - 10, 100, 767); q.shot("low")
     q.check("a window cannot be dragged under the bar", q.at(200, BAR - 10) == NAVY)
     q.drag(200, BAR - 10, tx + 200, ty - 10)
-    q.click(130, 420); q.type("rm paint.aob\n"); time.sleep(0.5)
+    q.click(130, 420); q.type("mount ramfs /bin\n"); time.sleep(0.5)      # hides the programs
     q.click(*icon(2), 2); q.shot("not_found")
     q.check("the bar says that a program is missing", q.word("notice") == int.from_bytes(b"Not ", "little"))
+    q.click(130, 420); q.type("umount /bin\n"); time.sleep(0.5)
 
     q.click(20, BAR + 12); q.point(60, BAR - 100); q.shot("menu")
     q.check("the start menu opens", q.at(150, BAR - 10) == GREY)
@@ -156,7 +157,7 @@ def settings(q):
     q.check("so is a typed one", q.at(900, 300) == (0x80, 0x40, 0x20))
     q.click(x + 24, y + 192); time.sleep(0.5)
     q.click(*close_box(2, 296)); time.sleep(0.5)
-    q.click(300, 300); q.say("cat /aode.cfg", "boot=1"); q.check("the color is in the file", "color=804020" in q.screen())
+    q.click(300, 300); q.say("cat /etc/aode.cfg", "boot=1"); q.check("the color is in the file", "color=804020" in q.screen())
 
     q.click(20, BAR + 12); q.click(60, menu(3)); time.sleep(2); q.shot("shell")
     q.check("Exit to shell", q.at(900, 300) == (0, 0, 0))
@@ -184,10 +185,10 @@ def notepad(q):
     q.check("it draws again in a new size", q.at(x + 200, y + 200) == WHITE and q.at(x + 450, y + 300) != WHITE)
     q.key("ctrl-q"); time.sleep(0.5); q.key("y"); time.sleep(1)
     q.check("Yes saves and closes", q.windows() == 1)
-    q.say("cat /note.txt", "helloabc")
+    q.say("cat note.txt", "helloabc")
 
     q.click(*icon(1), 2); time.sleep(1)
-    q.key("ctrl-o"); q.type("wc.aob\n"); time.sleep(1); q.shot("binary")
+    q.key("ctrl-o"); q.type("/bin/wc.aob\n"); time.sleep(1); q.shot("binary")
     q.key("ret"); q.key("ctrl-o"); q.type("nothing\n"); time.sleep(0.5); q.shot("missing"); q.key("ret")
     q.type("x"); q.key("ctrl-q"); q.key("n"); time.sleep(1)
     q.check("No closes without saving", q.windows() == 1)
@@ -205,7 +206,7 @@ def notepad(q):
     for _ in range(5): q.key("left")
     q.key("backspace"); q.type("i"); q.key("home"); q.type("c"); q.shot("name"); q.type("\n"); time.sleep(1); q.shot("pasted")
     q.key("ctrl-a"); q.key("ctrl-c"); q.key("ctrl-q"); time.sleep(1)
-    q.say("cat /clip.txt", "\none tw-ee\nAO-OS")
+    q.say("cat clip.txt", "\none tw-ee\nAO-OS")
 
     q.click(*icon(1), 2); time.sleep(1); q.key("ctrl-v"); time.sleep(0.3); q.shot("other")
     q.check("what was copied outlives the program", q.title(1) == "Notepad" and q.windows() == 2)
@@ -224,28 +225,30 @@ def files(q):
     q.key("n"); q.type("my docs\n"); time.sleep(0.5); q.shot("files")
     q.click(x + 60, y + 58 + 10, 2); time.sleep(0.5); q.shot("in_docs")
     q.key("backspace"); time.sleep(0.5)
-    row = (["my docs"] + sorted(APPS + ["note.txt"])).index("note.txt")
+    row = (["my docs"] + ["note.txt"]).index("note.txt")
     q.click(x + 60, y + 58 + 10 + row * 18, 2); time.sleep(1.5); q.shot("opened")
     q.check("a text file opens in notepad", q.windows() == 3)
     q.type("abc"); q.key("ctrl-s"); time.sleep(0.5); q.key("ctrl-q"); time.sleep(1)
     q.check("which leaves files open", q.windows() == 2)
     q.key("d"); time.sleep(0.3); q.shot("delete"); q.key("esc"); time.sleep(0.3)
-    q.click(130, 420); q.say("cat /note.txt", "abcfirst")
+    q.click(130, 420); q.say("cat note.txt", "abcfirst")
     q.click(300, BAR + 12); q.key("d"); q.key("y"); time.sleep(1); q.shot("deleted")
     q.click(130, 420); q.say("ls", "my docs")
     q.check("Delete deletes", "note.txt" not in q.screen())
-    q.click(300, BAR + 12)
+    q.click(300, BAR + 12); q.key("backspace"); time.sleep(0.3); q.shot("root"); q.key("ret"); time.sleep(0.5)     # bin is the first
     for _ in range(3): q.key("pgdn")
     q.key("ret"); time.sleep(0.5); q.shot("text_program"); q.key("ret")      # wc, the last one
     q.check("a program for the terminal is not started", q.windows() == 2)
-    row = (["my docs"] + APPS).index("paint.aob")
+    row = APPS.index("paint.aob")
     q.click(x + 60, y + 58 + 10 + row * 18, 2); time.sleep(1)
     q.check("a program with a window is", q.windows() == 3)
     q.type("q"); time.sleep(0.5)
-    q.key("pgup"); q.key("pgup"); q.key("d"); q.key("y"); time.sleep(0.5); q.shot("folder_deleted")
+    q.key("d"); q.key("y"); time.sleep(0.5); q.shot("protected"); q.key("ret")
+    q.key("backspace"); time.sleep(0.3); q.key("pgdn"); q.key("pgdn"); q.key("ret"); time.sleep(0.5); q.key("d"); q.key("y"); time.sleep(0.5); q.shot("folder_deleted")
     q.key("ctrl-q"); time.sleep(0.5)
     q.check("Ctrl+Q closes files", q.windows() == 1)
-    q.say("ls", "paint.aob"); q.check("Delete deletes an empty folder", "docs" not in q.screen())
+    q.say("ls", "welcome.txt"); q.check("Delete deletes an empty folder", "docs" not in q.screen())
+    q.say("ls /bin", "paint.aob")
 
 def leaving(q):
     q.wait_boot()
@@ -301,7 +304,7 @@ def clipboard(q):
     q.check("and it is copied and pasted", "\none-two-three" in q.screen())
 
     q.say("cat a.txt", "\none-two")
-    q.drag(x + 9 * 8, y + 8, x + 7 * 8, y + 24); q.key("ctrl-c"); q.type("clear\n")
+    q.drag(x + 13 * 8, y + 8, x + 7 * 8, y + 24); q.key("ctrl-c"); q.type("clear\n")
     q.key("ctrl-v"); time.sleep(1)
     q.check("a pasted command waits for Enter", q.screen().rstrip().endswith("> cat a.txt"))
     q.type("\n"); time.sleep(0.5)
@@ -350,7 +353,7 @@ def typing(q):
     q.check("which opens", q.wait_for("\none", 5))
     q.type("cat DO\t"); q.type("i\t"); q.check("and in a folder, in any case", line().endswith("> cat docs/inner.txt")); q.type("\n")
     q.check("which opens too", q.wait_for("\ndeep", 5))
-    q.type("pwd\n"); q.check("the folder is the same after it", q.wait_for("\n/\n", 5))
+    q.type("pwd\n"); q.check("the folder is the same after it", q.wait_for("\n/user\n", 5))
     q.type("clear\n"); q.type("cat o\t"); q.check("Tab stops where names differ", line().endswith("> cat ot"))
     q.type("\t"); time.sleep(0.5); seen = q.screen()
     q.check("and then shows them", "other.txt" in seen and "otter.txt" in seen and line().endswith("> cat ot"))
@@ -359,8 +362,8 @@ def typing(q):
     for _ in range(9): q.key("backspace")
     q.type("echo hi | note\t"); q.check("and a program after a pipe", line().endswith("| notepad.aob"))
     for _ in range(25): q.key("backspace")
-    q.type("cd do\t\n"); q.check("a folder's name can be used with its /", q.wait_for("AO-OS:/docs", 5) or q.wait_for("AO-OS:/DOCS", 1))
-    q.type("cd /\n"); q.type("aode\n"); time.sleep(2)
+    q.type("cd do\t\n"); q.check("a folder's name can be used with its /", q.wait_for("AO-OS:/user/docs", 5))
+    q.type("cd\n"); q.type("aode\n"); time.sleep(2)
 
     q.type("clear\n"); q.type("echo " + "0123456789" * 8); left(75); q.type("-"); q.key("backspace"); q.type("+"); q.shot("wrapped")
     q.type("\n"); time.sleep(0.5)
@@ -379,7 +382,7 @@ def terminals(q):
     x, y = window(2)
     q.check("the menu opens another terminal", q.windows() == 2 and q.title(1) == "Terminal 2" and q.at(x + 300, y + 200) == (0, 0, 0))
     q.type("cd docs\n"); q.type("write a.txt one-two\n"); time.sleep(0.5)
-    first(); q.say("pwd", "\n/\n"); q.say("cat docs/a.txt", "\none-two")
+    first(); q.say("pwd", "\n/user\n"); q.say("cat docs/a.txt", "\none-two")
     q.check("each has its own text", "write" not in q.screen())
     q.type("rm docs/a.txt\n"); second(); q.key("up"); q.key("ret"); time.sleep(0.5)
     first(); q.say("cat docs/a.txt", "\none-two"); q.check("and its own history", q.windows() == 2)
@@ -394,16 +397,16 @@ def terminals(q):
     first(); q.key("esc"); time.sleep(1)
     q.say("cat y.txt", "\nabcdef"); q.say("cat docs/x.txt", "\nonetwo")
 
-    second(); q.type("/fm.aob\n"); time.sleep(1); q.shot("programs")
+    second(); q.type("fm\n"); time.sleep(1); q.shot("programs")
     first(); q.say("ps", "RUNNING"); q.check("a program runs in one beside the shell of the other", " fm" in q.screen())
     q.type("fm.aob\n"); time.sleep(1); q.shot("both"); second(); q.key("ctrl-c"); time.sleep(0.5); q.type("write c.txt back\n"); time.sleep(0.5); q.shot("one")
     first(); q.key("ctrl-c"); time.sleep(0.5); q.say("cat docs/c.txt", "\nback")
     q.say("ps", "RUNNING"); q.check("Ctrl+C ends only the one in front", " fm" not in q.screen())
 
-    q.type("cp paint.aob p1\n"); second(); q.type("cp /snake.aob s1\n"); q.type("tree\n"); first(); q.type("cp notepad.aob n1\n"); second(); q.type("cp /wc.aob w1\n"); time.sleep(2)
+    q.type("cp /bin/paint.aob p1\n"); second(); q.type("cp /bin/snake.aob s1\n"); q.type("tree\n"); first(); q.type("cp /bin/notepad.aob n1\n"); second(); q.type("cp /bin/wc.aob w1\n"); time.sleep(2)
     first(); q.say("wc p1", size("paint")); q.say("wc docs/s1", size("snake")); q.say("wc n1", size("notepad")); q.say("wc docs/w1", size("wc"))
 
-    second(); q.type("cd /gone\n"); time.sleep(0.5)
+    second(); q.type("cd /user/gone\n"); time.sleep(0.5)
     first(); q.type("rmdir gone\n"); second(); q.type("write lost.txt x\n"); time.sleep(0.5); q.shot("gone")
     first(); q.say("ls", "docs"); q.check("nothing is written elsewhere when the folder is gone", "lost.txt" not in q.screen())
 
@@ -428,7 +431,7 @@ def terminals(q):
 def cyrillic(q):
     word, page = "\u0437\u0434\u0440\u0430\u0432\u0435\u0439", "\u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0430"
     q.wait_boot()
-    q.say("cat odd.txt", "\n" + word + "  ?")                      # what the page does not have is a ?
+    q.say("cat /odd.txt", "\n" + word + "  ?")                      # what the page does not have is a ?
     q.type("clear\n"); q.type("echo "); q.key("alt-shift"); q.type("zdrawej"); q.key("alt-shift"); q.type(" abc\n"); time.sleep(0.5); q.shot("shell")
     q.check("Alt+Shift changes the letters", "\n" + word + " abc" in q.screen())
     q.type("keyb bg\n"); q.type("write "); q.type("PISMO.txt"); q.type(" strANica\n"); time.sleep(0.5); q.type("clear\n")
@@ -441,15 +444,41 @@ def cyrillic(q):
 
     q.type("aode\n"); time.sleep(2)
     q.click(*icon(1), 2); time.sleep(1)
-    q.key("ctrl-o"); q.type("utf8.txt\n"); time.sleep(0.5)
+    q.key("ctrl-o"); q.type("/utf8.txt\n"); time.sleep(0.5)
     q.click(1024 - 56 - 28 + 4, BAR + 12); q.click(300, 200); q.key("pgup"); q.type("Bylgariq "); time.sleep(0.5); q.shot("notepad")
     q.key("ctrl-s"); time.sleep(1); q.key("ctrl-q"); time.sleep(1)
     q.check("the bar's button changes the letters, and Ctrl+Q works with them", q.windows() == 1 and q.word("bulgarian") == 1)
-    q.key("alt-shift"); q.say("cat utf8.txt", "\u0411\u044a\u043b\u0433\u0430\u0440\u0438\u044f")
+    q.key("alt-shift"); q.say("cat /utf8.txt", "\u0411\u044a\u043b\u0433\u0430\u0440\u0438\u044f")
     data = open(q.disk, "rb").read()
     q.check("a UTF-8 file stays UTF-8", "\u0411\u044a\u043b\u0433\u0430\u0440\u0438\u044f".encode() in data)
     q.check("a new file has one byte for a letter", page.encode("cp1251") in data)
     q.check("a name is on the disk in Unicode", "\u041f\u0418\u0421\u041c\u041e".encode("utf-16-le")[:10] in data)
+
+def folders(q):
+    """A disk with nothing but a file on it gets the system's folders at the first start."""
+    q.wait_boot()
+    q.say("cat welcome.txt", "This folder is yours")
+    q.say("ls /", "[DIR] user"); seen = q.screen()
+    q.check("all folders are there", all("[DIR] " + f in seen for f in ("bin", "dev", "etc", "proc", "tmp")) and "MINE.TXT" in seen)
+    q.say("ls /bin", "wc.aob"); q.say("cat /etc/version", "programs ")
+    q.type("write a.txt one\n"); q.say("cat a.txt | sort", "\none"); q.say("cat a.txt | wc", "3")      # no .aob, from /bin
+    q.say("which paint", "/bin/paint.aob"); q.say("nonsense", "Unknown command")
+    q.type("cd /tmp\n"); q.type("cp /bin/wc.aob mine.aob\n"); time.sleep(0.5); q.say("cat /user/a.txt | mine", "3")
+    q.say("ls", "mine.aob"); q.type("cd\n")
+    q.type("cd /dev\n"); q.say("ls", "random"); q.type("cd ../proc/net\n"); q.say("ls", "arp"); q.say("cat ../processes", "kernel"); q.say("cat arp", "\n"); q.type("cd\n")
+    for command in ("rm /bin/paint.aob", "rm /BIN/PAINT.AOB", "rmdir /user", "write /etc/version x", "mv /bin/wc.aob w", "cp a.txt /bin/wc.aob"):
+        q.say(command, "belongs to the system")
+    q.say("rmdir /tmp", "belongs to the system")
+    q.type("cp /bin/wc.aob /bin/count.aob\n"); time.sleep(0.5); q.say("cat a.txt | count", "3")
+    q.say("rm /bin/count.aob", "File removed")
+    q.say("cat /dev/random | wc", "AO-OS")
+    q.type("reboot\n"); time.sleep(3); q.wait_boot()
+    q.say("cat a.txt", "\none"); q.say("ls /bin", "wc.aob")
+    q.say("ls /tmp", "No files found")
+    q.type("mount root /all\n"); q.type("write /all/etc/version old\n"); q.type("rm /all/bin/paint.aob\n"); q.type("write /all/bin/wc.aob bad\n"); time.sleep(0.5)
+    q.say("ls /bin", "wc.aob (3 bytes)"); q.type("reboot\n"); time.sleep(3); q.wait_boot()
+    q.say("ls /bin", "paint.aob"); q.check("another version's programs are renewed", "wc.aob (3 bytes)" not in q.screen())
+    q.say("cat a.txt", "\none")
 
 def install(q):
     q.wait_boot()
@@ -471,10 +500,10 @@ def install(q):
     q.key("esc"); q.type("\n"); time.sleep(2); q.shot("esc")
     q.check("it offers the shell before the desktop", "Press Esc for the shell." in q.screen())
     q.check("Esc at boot stays in the shell", q.at(900, 300) != TEAL)
-    q.say("cat /aode.cfg", "boot=1")
+    q.say("cat /etc/aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, typing, terminals, cyrillic, install]
+PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, typing, terminals, cyrillic, folders, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
@@ -485,10 +514,10 @@ def run(part):
     qemu_files.PORT = PORT + PARTS.index(part)
     empty = os.path.join(here, "empty.img")
     open(empty, "wb").write(bytes(1440 * 1024))
+    if part is folders: qemu_files.make_disk(empty, {"MINE    TXT": b"mine\n"})
     if part is cyrillic:
         text = "\u0437\u0434\u0440\u0430\u0432\u0435\u0439 \u201e\u4e2d\u201c\n".encode()
-        note = open(os.path.join(ROOT, "build", "apps", "notepad.aob"), "rb").read()
-        qemu_files.make_disk(empty, {"NOTEPAD AOB": note, "ODD     TXT": text, "UTF8    TXT": text[:15]})
+        qemu_files.make_disk(empty, {"ODD     TXT": text, "UTF8    TXT": text[:15]})
     q = Desktop(empty)
     q.disk = empty
     q.dir = here

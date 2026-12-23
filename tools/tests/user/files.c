@@ -107,13 +107,13 @@ void _start(void) {
     int seen_dir = 0, seen_file = 0, count = 0;
     ao_dirent_t e;
     while (ao_readdir(count, &e) == 1) {
-        if (ao_strcmp(e.name, "SUBDIR") == 0 && e.is_dir) seen_dir = 1;
-        if (ao_strcmp(e.name, "BIG.DAT") == 0 && !e.is_dir && e.size == 0) seen_file = 1;
+        if (ao_strcmp(e.name, "subdir") == 0 && e.is_dir) seen_dir = 1;
+        if (ao_strcmp(e.name, "big.dat") == 0 && !e.is_dir && e.size == 0) seen_file = 1;
         count++;
     }
     check("readdir", seen_dir && seen_file && ao_readdir(count, &e) == 0);
-    ao_dirent_t batch[8];
-    check("readdir-batch", count <= 8 && ao_readdir_n(0, batch, 8) == count && ao_readdir_n(count, batch, 8) == 0
+    static ao_dirent_t batch[32];
+    check("readdir-batch", count <= 32 && ao_readdir_n(0, batch, 32) == count && ao_readdir_n(count, batch, 8) == 0
           && ao_readdir_n(count - 1, batch, 8) == 1);
     check("unlink", ao_unlink("big.dat") == 0 && ao_open("big.dat") == -1 && ao_unlink("big.dat") == -1);
     ao_unlink("made.dat");
@@ -126,8 +126,8 @@ void _start(void) {
     ao_open_mode("inner.txt", AO_O_WRITE);
     int in_sub = 0, in_root = 0;
     for (count = 0; ao_readdir(count, &e) == 1; count++) {
-        if (ao_strcmp(e.name, "INNER.TXT") == 0) in_sub = 1;
-        if (ao_strcmp(e.name, "IN.TXT") == 0) in_root = 1;
+        if (ao_strcmp(e.name, "inner.txt") == 0) in_sub = 1;
+        if (ao_strcmp(e.name, "in.txt") == 0) in_root = 1;
     }
     check("cwd-readdir", in_sub && !in_root);
     check("chdir-back", ao_chdir("..") == 0 && ao_getcwd(cwd, sizeof(cwd)) == 1 && ao_chdir("nothere") == -1);
