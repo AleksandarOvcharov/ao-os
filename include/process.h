@@ -70,6 +70,7 @@ typedef struct {
     int is_user;                /* 1 = ring 3 process */
     int exit_code;
     uint64_t parent_pid;        /* only the parent (or the shell) may wait */
+    struct terminal* term;      /* where it prints and gets keys, its parent's; 0: the first (terminal.h) */
     int detached;               /* 1 = background process, reap automatically */
     uint64_t wake_tick;
     int urgent;                 /* runs as soon as it wakes, not when its turn comes */
@@ -120,18 +121,18 @@ int process_unmap_user_page(process_t* p, uint64_t virt);   /* gives the page ba
 int process_zero_user(process_t* p, uint64_t virt, uint64_t size);
 int process_setup_user_args(process_t* p, const char* full_cmd);
 
-/* Keyboard input ownership. There is one global PS/2 keyboard ring buffer
- * (keyboard.c) with no per-process queues, so with multiple processes able
+/* Keyboard input ownership. A terminal has one queue of keys and no queues for
+ * its processes, so with multiple processes able
  * to call ao_getchar()/ao_readline() concurrently (any backgrounded job),
  * keystrokes meant for whichever one the user is actually looking at could
  * otherwise be stolen by any other process also polling for input. Only
  * the foreground pid's SYS_GETCHAR/SYS_READLINE are allowed to consume
  * from the buffer (see syscall.c); everyone else just never reads from it.
- * Defaults to 0 (no user process - i.e. only the kernel/shell's own direct
+ * Defaults to 0 in each terminal (no user process - i.e. only the kernel/shell's own direct
  * keyboard_getchar() calls go through). Set/restored around a *foreground*
  * aob_spawn waits; a background ('&') job is never made
  * foreground, so it can never consume input meant for the shell. */
-void process_set_foreground(uint64_t pid);
+void process_set_foreground(uint64_t pid);     /* in the caller's terminal, as the next two */
 int process_is_foreground(uint64_t pid);
 uint64_t process_foreground(void);
 

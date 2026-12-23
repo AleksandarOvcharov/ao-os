@@ -22,7 +22,7 @@ void aode_launch(const char* cmdline) {
     aob_header_t h;
     if (fs_read_at(name, 0, (char*)&h, sizeof h) != (int)sizeof h || h.magic != AOB_MAGIC) { not_found(name); return; }
     if (!(h.flags & AOB_FLAG_WINDOW)) {
-        if (termwin_run(cmdline) != 0) taskbar_say("The terminal is busy");
+        if (termwin_run(cmdline) != 0) taskbar_say("No room for another terminal");
         return;
     }
     int pid = aob_start(name, cmdline, -1, -1);

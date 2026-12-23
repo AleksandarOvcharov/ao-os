@@ -3,76 +3,81 @@
 #include "shell_internal.h"
 #include "commands.h"
 #include "process.h"
+#include "entropy.h"
+#include "fs.h"
 
 typedef struct {
     const char* name;
     void (*with_args)(const char* args);
     void (*no_args)(void);
     int bare;          /* matches only when nothing follows the name */
+    int shares;        /* it uses something that there is only one of: one terminal at a time */
 } command_t;
 
+enum { FILES = 1, NET, LIST };      /* static buffers; static buffers and connections; the list of fs_list() */
+
 static const command_t commands[] = {
-    { "help",        0, cmd_help, 0 },
-    { "clear",       0, cmd_clear, 0 },
-    { "aode",        cmd_aode, 0, 0 },
-    { "echo",        cmd_echo, 0, 0 },
-    { "about",       0, cmd_about, 0 },
-    { "kernel",      cmd_kernel, 0, 0 },
-    { "sysinfo",     0, cmd_sysinfo, 0 },
-    { "diskinfo",    0, cmd_diskinfo, 0 },
-    { "netstat",     0, cmd_netstat, 0 },
-    { "ping",        cmd_ping, 0, 0 },
-    { "netconf",     0, cmd_netconf, 0 },
-    { "dhcp",        0, cmd_dhcp, 0 },
-    { "nslookup",    cmd_nslookup, 0, 0 },
-    { "wget",        cmd_wget, 0, 0 },
-    { "udp-send",    cmd_udp_send, 0, 0 },
-    { "udp-listen",  0, cmd_udp_listen, 0 },
-    { "tcp-connect", cmd_tcp_connect, 0, 0 },
-    { "tcp-send",    cmd_tcp_send, 0, 0 },
-    { "tcp-recv",    0, cmd_tcp_recv, 0 },
-    { "tcp-close",   0, cmd_tcp_close, 0 },
-    { "tcp-status",  0, cmd_tcp_status, 0 },
-    { "sconsole",    cmd_sconsole, 0, 0 },
-    { "checkfs",     0, cmd_checkfs, 1 },
-    { "mount",       cmd_mount, 0, 0 },
-    { "umount",      cmd_umount, 0, 0 },
-    { "mounts",      0, cmd_mounts, 1 },
-    { "install",     0, cmd_install, 1 },
-    { "mkdir",       cmd_mkdir, 0, 0 },
-    { "rmdir",       cmd_rmdir, 0, 0 },
-    { "cd",          cmd_cd, 0, 0 },
-    { "pwd",         0, cmd_pwd, 0 },
-    { "ls",          0, cmd_ls, 0 },
-    { "cat",         cmd_cat, 0, 0 },
-    { "edit",        cmd_edit, 0, 0 },
-    { "write",       cmd_write, 0, 0 },
-    { "rm",          cmd_rm, 0, 0 },
-    { "touch",       cmd_touch, 0, 0 },
-    { "mem",         0, cmd_mem, 0 },
-    { "uptime",      0, cmd_uptime, 0 },
-    { "color",       cmd_color, 0, 0 },
-    { "reboot",      0, cmd_reboot, 0 },
-    { "shutdown",    0, cmd_shutdown, 0 },
-    { "divan",       0, cmd_divan, 0 },
-    { "cp",          cmd_cp, 0, 0 },
-    { "mv",          cmd_mv, 0, 0 },
-    { "rename",      cmd_rename, 0, 0 },
-    { "which",       cmd_which, 0, 0 },
-    { "tree",        0, cmd_tree, 0 },
-    { "date",        0, cmd_date, 0 },
-    { "hexdump",     cmd_hexdump, 0, 0 },
-    { "wc",          cmd_wc, 0, 0 },
-    { "head",        cmd_head, 0, 0 },
-    { "sleep",       cmd_sleep, 0, 0 },
-    { "history",     0, cmd_history, 0 },
-    { "keyb",        cmd_keyb, 0, 0 },
-    { "neofetch",    0, cmd_neofetch, 0 },
-    { "calc",        cmd_calc, 0, 0 },
-    { "waitpid",     cmd_waitpid, 0, 0 },
-    { "ps",          0, cmd_ps, 0 },
-    { "reap",        0, cmd_reap, 0 },
-    { "kill",        cmd_kill, 0, 0 },
+    { "help",        0, cmd_help, 0, 0 },
+    { "clear",       0, cmd_clear, 0, 0 },
+    { "aode",        cmd_aode, 0, 0, 0 },
+    { "echo",        cmd_echo, 0, 0, 0 },
+    { "about",       0, cmd_about, 0, 0 },
+    { "kernel",      cmd_kernel, 0, 0, 0 },
+    { "sysinfo",     0, cmd_sysinfo, 0, 0 },
+    { "diskinfo",    0, cmd_diskinfo, 0, 0 },
+    { "netstat",     0, cmd_netstat, 0, 0 },
+    { "ping",        cmd_ping, 0, 0, NET },
+    { "netconf",     0, cmd_netconf, 0, 0 },
+    { "dhcp",        0, cmd_dhcp, 0, NET },
+    { "nslookup",    cmd_nslookup, 0, 0, NET },
+    { "wget",        cmd_wget, 0, 0, NET },
+    { "udp-send",    cmd_udp_send, 0, 0, NET },
+    { "udp-listen",  0, cmd_udp_listen, 0, NET },
+    { "tcp-connect", cmd_tcp_connect, 0, 0, NET },
+    { "tcp-send",    cmd_tcp_send, 0, 0, NET },
+    { "tcp-recv",    0, cmd_tcp_recv, 0, NET },
+    { "tcp-close",   0, cmd_tcp_close, 0, NET },
+    { "tcp-status",  0, cmd_tcp_status, 0, NET },
+    { "sconsole",    cmd_sconsole, 0, 0, 0 },
+    { "checkfs",     0, cmd_checkfs, 1, 0 },
+    { "mount",       cmd_mount, 0, 0, 0 },
+    { "umount",      cmd_umount, 0, 0, 0 },
+    { "mounts",      0, cmd_mounts, 1, 0 },
+    { "install",     0, cmd_install, 1, 0 },
+    { "mkdir",       cmd_mkdir, 0, 0, 0 },
+    { "rmdir",       cmd_rmdir, 0, 0, 0 },
+    { "cd",          cmd_cd, 0, 0, 0 },
+    { "pwd",         0, cmd_pwd, 0, 0 },
+    { "ls",          0, cmd_ls, 0, LIST },
+    { "cat",         cmd_cat, 0, 0, FILES },
+    { "edit",        cmd_edit, 0, 0, 0 },
+    { "write",       cmd_write, 0, 0, 0 },
+    { "rm",          cmd_rm, 0, 0, 0 },
+    { "touch",       cmd_touch, 0, 0, 0 },
+    { "mem",         0, cmd_mem, 0, 0 },
+    { "uptime",      0, cmd_uptime, 0, 0 },
+    { "color",       cmd_color, 0, 0, 0 },
+    { "reboot",      0, cmd_reboot, 0, 0 },
+    { "shutdown",    0, cmd_shutdown, 0, 0 },
+    { "divan",       0, cmd_divan, 0, 0 },
+    { "cp",          cmd_cp, 0, 0, FILES },
+    { "mv",          cmd_mv, 0, 0, FILES },
+    { "rename",      cmd_rename, 0, 0, FILES },
+    { "which",       cmd_which, 0, 0, LIST },
+    { "tree",        0, cmd_tree, 0, LIST },
+    { "date",        0, cmd_date, 0, 0 },
+    { "hexdump",     cmd_hexdump, 0, 0, FILES },
+    { "wc",          cmd_wc, 0, 0, FILES },
+    { "head",        cmd_head, 0, 0, FILES },
+    { "sleep",       cmd_sleep, 0, 0, 0 },
+    { "history",     0, cmd_history, 0, 0 },
+    { "keyb",        cmd_keyb, 0, 0, 0 },
+    { "neofetch",    0, cmd_neofetch, 0, 0 },
+    { "calc",        cmd_calc, 0, 0, 0 },
+    { "waitpid",     cmd_waitpid, 0, 0, 0 },
+    { "ps",          0, cmd_ps, 0, 0 },
+    { "reap",        0, cmd_reap, 0, 0 },
+    { "kill",        cmd_kill, 0, 0, 0 },
 };
 
 const char* shell_builtin(int i) {
@@ -85,13 +90,30 @@ int shell_is_builtin(const char* name) {
     return 0;
 }
 
+static void take(int what) {
+    static volatile int taken[LIST];
+    if (what == LIST) fs_lock();
+    while (what > 0 && what < LIST) {
+        uint64_t flags = arch_irq_save();
+        int mine = !taken[what];
+        taken[what] = 1;
+        arch_irq_restore(flags);
+        if (mine) return;
+        process_idle();
+    }
+    if (what == -LIST) fs_unlock();
+    else if (what < 0) taken[-what] = 0;
+}
+
 static int run_builtin(const char* line, size_t name_len, const char* args) {
     for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++) {
         const command_t* c = &commands[i];
         if (strlen(c->name) != name_len || strncmp(line, c->name, name_len) != 0) continue;
         if (c->bare && line[name_len]) continue;
+        take(c->shares);
         if (c->with_args) c->with_args(args);
         else c->no_args();
+        take(-c->shares);
         return 1;
     }
     return 0;

@@ -50,6 +50,7 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
             p->state = PROC_LOADING;
             p->pid = next_pid++;
             p->parent_pid = current_process->pid;
+            p->term = current_process->term;
             break;
         }
     }

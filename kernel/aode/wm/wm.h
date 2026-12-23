@@ -4,6 +4,7 @@
 /* What wm/ shares with core/, draw/ and programs/. The rest of AODE uses only aode_internal.h. */
 
 #include "../aode_internal.h"
+#include "terminal.h"
 
 #define BORDER    4
 #define TITLE_H   20
@@ -14,7 +15,8 @@
 typedef struct {
     int used, id;               /* id counts up: also the order they were opened in */
     char title[32];
-    uint64_t pid;               /* 0: the terminal */
+    uint64_t pid;               /* its program or shell; 0: the first terminal */
+    terminal_t* term;           /* the terminal in it, or 0 */
     int x, y;                   /* the frame's corner on the screen */
     int w, h;                   /* the inside */
     uint32_t* pixels;           /* w*h */
@@ -74,13 +76,14 @@ void input_run(void);
 /* ../programs/termwin.c */
 int  termwin_open(void);        /* 0, or -1 */
 void termwin_close(void);
-window_t* termwin(void);
+void termwin_gone(window_t* win);       /* its shell ended: before window_remove() */
+void termwin_ask_close(window_t* win);
 int  termwin_run(const char* cmdline);
 
 /* ../programs/termclip.c */
-void termclip_reset(void);
-int  termclip_mouse(const mouse_event_t* e);
-void termclip_key(uint8_t k);
+void termclip_reset(terminal_t* t);
+int  termclip_mouse(terminal_t* t, const mouse_event_t* e);
+void termclip_key(window_t* win, uint8_t k);
 void termclip_run(void);        /* called again and again */
 
 #endif

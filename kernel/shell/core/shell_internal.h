@@ -7,11 +7,6 @@
 #include "string.h"
 #include "vga.h"
 
-#define MAX_COMMAND_LENGTH 256
-
-extern char command_buffer[MAX_COMMAND_LENGTH];
-extern int command_index;
-
 /* history.c */
 void history_reset(void);
 void history_add(const char* cmd);
@@ -20,8 +15,6 @@ void history_down(void);
 void history_stop_browsing(void);
 
 /* line.c */
-int line_cursor(void);
-void line_reset(void);          /* the line was emptied */
 void line_move(int cells);
 void line_end(void);
 void line_insert(char c);

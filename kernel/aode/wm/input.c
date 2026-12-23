@@ -16,7 +16,7 @@ static void to_program(window_t* win, const mouse_event_t* e) {
     r.y -= win->y + BORDER + TITLE_H;
     r.col = r.x / 8;
     r.row = r.y / 16;
-    if (win->pid || !termclip_mouse(&r)) window_push_event(win, &r);
+    if (!win->term || !termclip_mouse(win->term, &r)) window_push_event(win, &r);
 }
 
 static int still_there(const window_t* win) {
@@ -72,10 +72,10 @@ static void key(uint8_t k) {
         return;
     } else if (k == KEY_ALT_F4) {
         window_ask_close(win);
-    } else if (win->pid) {
-        window_push_key(win, k);
+    } else if (win->term) {
+        termclip_key(win, k);
     } else {
-        termclip_key(k);
+        window_push_key(win, k);
     }
 }
 

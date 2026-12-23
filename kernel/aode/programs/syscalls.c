@@ -92,7 +92,7 @@ int aode_getkey(void) {
 int aode_mouse_event(mouse_event_t* out) {
     uint64_t flags = arch_irq_save();
     window_t* win = window_of(me());
-    if (!win && process_is_foreground(me())) win = termwin();
+    if (!win && process_is_foreground(me())) win = terminal_current()->window;
     int have = win ? window_pop_event(win, out) : 0;
     arch_irq_restore(flags);
     return have;
@@ -101,7 +101,7 @@ int aode_mouse_event(mouse_event_t* out) {
 void aode_mouse(int* x, int* y, int* buttons) {
     uint64_t flags = arch_irq_save();
     window_t* win = window_of(me());
-    if (!win) win = termwin();
+    if (!win) win = terminal_current()->window;
     if (win) {
         *x -= win->x + BORDER;
         *y -= win->y + BORDER + TITLE_H;

@@ -14,7 +14,7 @@ void quit_reset(void) { quitting = 0; last = 0; }
 void aode_quit(void) { quitting = 1; }
 
 void aode_quit_then(void (*then)(void)) {
-    if (!shell_at_prompt()) {                   /* an editor there may hold unsaved text */
+    if (!shell_at_prompt(&terminal_first()->shell)) {                   /* an editor there may hold unsaved text */
         termwin_show();
         taskbar_say("The terminal is busy");
         return;
@@ -40,7 +40,10 @@ int quit_sweep(void) {
     window_t* stack[MAX_WINDOWS];
     int n = window_stack(stack), left = 0;
     for (int i = 0; i < n; i++) {
-        if (stack[i]->dead) window_remove(stack[i]);
+        if (stack[i]->dead) {
+            if (stack[i]->term) termwin_gone(stack[i]);
+            window_remove(stack[i]);
+        }
         else if (stack[i]->pid) left++;
     }
     return left;

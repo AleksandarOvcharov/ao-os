@@ -4,7 +4,7 @@
 #include "scancode.h"
 #include "entropy.h"
 #include "ksignal.h"
-#include "vga.h"
+#include "terminal.h"
 
 /* Ring buffer for interrupt-driven keyboard input */
 #define KB_BUFFER_SIZE 256
@@ -12,23 +12,23 @@ static unsigned char kb_buffer[KB_BUFFER_SIZE];
 static volatile int kb_head = 0;
 static volatile int kb_tail = 0;
 
-/* While the desktop runs it takes the keys and gives the terminal its share. */
-static unsigned char term_keys[KB_BUFFER_SIZE];
-static volatile int tk_head, tk_tail, redirected;
+/* While the desktop runs it takes the keys and gives each terminal its share. */
+static volatile int redirected;
 
 void keyboard_redirect(int on) {
-    tk_head = tk_tail = 0;
+    terminal_t* t = terminal_first();
+    t->key_head = t->key_tail = 0;
     redirected = on;
 }
 
-void keyboard_give(unsigned char ch) {
-    int next = (tk_head + 1) % KB_BUFFER_SIZE;
-    if (next == tk_tail) return;
-    term_keys[tk_head] = ch;
-    tk_head = next;
+void keyboard_give(terminal_t* t, unsigned char ch) {
+    int next = (t->key_head + 1) % TERMINAL_KEYS;
+    if (next == t->key_tail) return;
+    t->keys[t->key_head] = ch;
+    t->key_head = next;
 }
 
-int keyboard_given(void) { return tk_head != tk_tail; }
+int keyboard_given(const terminal_t* t) { return t->key_head != t->key_tail; }
 
 /* Timeout for PS/2 controller waits */
 #define PS2_TIMEOUT 100000
@@ -106,10 +106,11 @@ void keyboard_irq_handler(void) {
 
 unsigned char keyboard_getchar(void) {
     unsigned char ch = 0;
+    terminal_t* t = terminal_current();
     if (!redirected) ch = keyboard_take();
-    else if (tk_tail != tk_head) {
-        ch = term_keys[tk_tail];
-        tk_tail = (tk_tail + 1) % KB_BUFFER_SIZE;
+    else if (keyboard_given(t)) {
+        ch = t->keys[t->key_tail];
+        t->key_tail = (t->key_tail + 1) % TERMINAL_KEYS;
     }
     return ch >= KEY_UP + KEY_SHIFT && ch <= KEY_PAGEDOWN + KEY_SHIFT ? ch - KEY_SHIFT : ch;
 }

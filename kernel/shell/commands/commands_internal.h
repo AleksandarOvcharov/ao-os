@@ -26,13 +26,6 @@
 #include "aode.h"
 
 // ═══════════════════════════════════════════════════════════════════
-// history — show command history
-// ═══════════════════════════════════════════════════════════════════
-
-extern char history[10][256];
-
-extern int history_count;
-
 #define WGET_PRINT_LIMIT 8192
 
 typedef struct {

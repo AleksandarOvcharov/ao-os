@@ -35,11 +35,12 @@ uint8_t window_pop_key(window_t* win) {
     return key;
 }
 
-/* The terminal is only put away: the shell lives in it. A program is asked to
+/* The first terminal is only put away: the machine's shell lives in it. A program is asked to
  * end, and made to end the second time, unless it took a key or a click since
  * then: it may have asked about unsaved text and been told to stay. */
 void window_ask_close(window_t* win) {
     if (!win->pid) { wm_minimize(win->id); return; }
+    if (win->term) { termwin_ask_close(win); return; }
     signal_post(process_get(win->pid), win->closing ? SIGKILL : SIGTERM);
     win->closing = 1;
 }

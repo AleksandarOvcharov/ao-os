@@ -1,22 +1,21 @@
 /* The process table and simple queries. */
 #include "process_internal.h"
+#include "terminal.h"
 
 process_t processes[MAX_PROCESSES];
 
 process_t* current_process = 0;
 
-static uint64_t foreground_pid = 0;  /* see process_set_foreground() in process.h */
-
 void process_set_foreground(uint64_t pid) {
-    foreground_pid = pid;
+    terminal_current()->foreground = pid;
 }
 
 uint64_t process_foreground(void) {
-    return foreground_pid;
+    return terminal_current()->foreground;
 }
 
 int process_is_foreground(uint64_t pid) {
-    return foreground_pid == pid;
+    return process_foreground() == pid;
 }
 
 void process_init(void) {
@@ -31,6 +30,7 @@ void process_init(void) {
     p->state = PROC_RUNNING;
     strcpy(p->name, "kernel");
     p->is_user = 0;
+    p->term = 0;
     strcpy(p->cwd, "/");
     p->kernel_stack = (uint8_t*)stack_bottom;
     *(uint64_t*)(uintptr_t)p->kernel_stack = STACK_GUARD;

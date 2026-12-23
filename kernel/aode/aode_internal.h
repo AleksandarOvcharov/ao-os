@@ -49,7 +49,6 @@ void canvas_box(canvas_t* c, int x, int y, int w, int h, int pressed);   /* a gr
 void aode_damage(int x, int y, int w, int h);   /* draw this area again soon */
 void aode_launch(const char* cmdline);          /* "/paint.aob args"; the bar says why if it does not start */
 void aode_quit(void);                           /* back to the shell */
-void aode_quit_then(void (*then)(void));        /* and then this, unless a program stays open */
 
 /* core/quit.c, for the main loop */
 void quit_reset(void);
@@ -97,7 +96,8 @@ void menu_press(int x, int y);
 void menu_key(uint8_t key);                     /* while it is open: the arrows, Enter and Esc */
 
 /* ── programs/termwin.c ─────────────────────────────────────────────────── */
-void termwin_show(void);                        /* brings the terminal to the front */
+void termwin_show(void);                        /* brings the first terminal to the front */
+void termwin_new(void);                         /* opens another one */
 
 /* ── core/config.c ───────────────────────────────────────────────────────────── */
 typedef struct {

@@ -19,13 +19,14 @@ void keyboard_init(void);
 int keyboard_bulgarian(void);
 void keyboard_set_bulgarian(int on);
 void keyboard_irq_handler(void);
-unsigned char keyboard_getchar(void);       /* the next key for the terminal, or 0 */
+unsigned char keyboard_getchar(void);       /* the next key for the caller's terminal, or 0 */
 
 /* For the desktop: after keyboard_redirect(1) it takes every key with
- * keyboard_take() and passes the terminal's on with keyboard_give(). */
+ * keyboard_take() and passes a terminal's on with keyboard_give(). */
 void keyboard_redirect(int on);
 unsigned char keyboard_take(void);
-void keyboard_give(unsigned char ch);
-int keyboard_given(void);                   /* 1 while the terminal has not taken all of it */
+struct terminal;
+void keyboard_give(struct terminal* t, unsigned char ch);
+int keyboard_given(const struct terminal* t);                  /* 1 while the terminal has not taken all of it */
 
 #endif

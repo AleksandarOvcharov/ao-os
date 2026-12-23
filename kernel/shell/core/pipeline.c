@@ -2,6 +2,7 @@
 #include "shell_internal.h"
 #include "aob.h"
 #include "pipe.h"
+#include "pmm.h"
 #include "process.h"
 #include "vga.h"
 
@@ -20,10 +21,15 @@ static int is_printer(const char* s, size_t name_len) {
 
 /* shortcut: a command's output is collected whole before the program starts, up
  * to 64 KiB; stream it if bigger files need piping. */
-static char output[0x10000];
+#define OUTPUT_MAX 0x10000
 
 static void run_from_command(char* left, const char* name, char* right) {
-    terminal_capture_start(output, sizeof(output));
+    char* output = (char*)(uintptr_t)pmm_alloc_pages(OUTPUT_MAX / PAGE_SIZE);
+    if (!output) {
+        shell_error("Error: not enough memory\n", 0);
+        return;
+    }
+    terminal_capture_start(output, OUTPUT_MAX);
     shell_execute_command(left);
     uint32_t len = terminal_capture_stop();
     if (len >= 2 && output[len - 1] == '\n' && output[len - 2] == '\n') len--;    /* cat adds a line */
@@ -31,6 +37,7 @@ static void run_from_command(char* left, const char* name, char* right) {
     int pidx = pipe_create();
     if (pidx < 0) {
         shell_error("Error: no free pipes\n", 0);
+        pmm_free_pages((uint64_t)(uintptr_t)output, OUTPUT_MAX / PAGE_SIZE);
         return;
     }
     int pid = aob_spawn(name, right, 1, pidx, -1);
@@ -41,6 +48,7 @@ static void run_from_command(char* left, const char* name, char* right) {
         pipe_write(pidx, output, len);           /* stops early if the program quits */
     }
     pipe_close_write_end(pidx);
+    pmm_free_pages((uint64_t)(uintptr_t)output, OUTPUT_MAX / PAGE_SIZE);
     if (pid > 0) process_wait((uint64_t)pid);
 }
 

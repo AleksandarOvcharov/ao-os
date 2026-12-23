@@ -83,8 +83,9 @@ int aode_set_boot(int on) {
 }
 
 void aode_abandon(void) {
+    if (process_get_current()) process_get_current()->term = 0;
     if (!active) return;
     active = 0;
-    terminal_to_window(0, 0, 0);
+    terminal_to_window(0, 0, 0, 0);
     terminal_repaint();
 }

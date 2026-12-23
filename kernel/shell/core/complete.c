@@ -64,18 +64,19 @@ static void offer_all(match_t* m, const char* dir, int command) {
 }
 
 void shell_complete(void) {
+    shell_t* sh = shell_self();
     char dir[MAX_COMMAND_LENGTH], typed[MAX_COMMAND_LENGTH];
-    int end = line_cursor(), start = end, base, before;
-    while (start > 0 && command_buffer[start - 1] != ' ' && command_buffer[start - 1] != '|') start--;
-    for (base = end; base > start && command_buffer[base - 1] != '/'; base--) { }
-    for (before = start; before > 0 && command_buffer[before - 1] == ' '; before--) { }
-    int command = base == start && (before == 0 || command_buffer[before - 1] == '|');
+    int end = sh->at, start = end, base, before;
+    while (start > 0 && sh->line[start - 1] != ' ' && sh->line[start - 1] != '|') start--;
+    for (base = end; base > start && sh->line[base - 1] != '/'; base--) { }
+    for (before = start; before > 0 && sh->line[before - 1] == ' '; before--) { }
+    int command = base == start && (before == 0 || sh->line[before - 1] == '|');
 
     int n = base - start;
-    memcpy(dir, command_buffer + start, (size_t)n);
+    memcpy(dir, sh->line + start, (size_t)n);
     if (n > 1) n--;                             /* the last '/', unless it is the root */
     dir[n] = '\0';
-    memcpy(typed, command_buffer + base, (size_t)(end - base));
+    memcpy(typed, sh->line + base, (size_t)(end - base));
     typed[end - base] = '\0';
 
     match_t m = { .typed = typed, .len = end - base };
@@ -91,7 +92,7 @@ void shell_complete(void) {
         offer_all(&m, dir, command);
         terminal_writestring("\n");
         shell_print_prompt();
-        terminal_writestring(command_buffer);
-        line_move(end - command_index);
+        terminal_writestring(sh->line);
+        line_move(end - sh->length);
     }
 }

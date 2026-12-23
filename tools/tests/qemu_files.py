@@ -93,7 +93,7 @@ class Qemu:
     def screen(self):
         """The last 30 lines of the terminal. The screen is a framebuffer, so this reads the terminal's own
         history out of the kernel's memory (addresses from the symbol table; the kernel is identity-mapped)."""
-        cur = int(re.search(r"[0-9a-f]{8,}:\s+0x([0-9a-f]+)", self.cmd("xp /1xw 0x%x" % SYMS["current_line"], 0.3)).group(1), 16)
+        cur = int(re.search(r"[0-9a-f]{8,}:\s+0x([0-9a-f]+)", self.cmd("xp /1xw 0x%x" % SYMS["first_terminal"], 0.3)).group(1), 16)
         first = max(0, cur - 29)
         data = []
         for line in self.cmd("xp /%dxb 0x%x" % (30 * STRIDE, SYMS["term_buffer"] + first * STRIDE), 1.2).splitlines():

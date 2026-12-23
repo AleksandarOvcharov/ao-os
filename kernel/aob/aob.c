@@ -96,6 +96,6 @@ int aob_spawn(const char* filename, const char* cmdline, int background, int std
     if (stdin_pipe < 0) { if (!aode_active()) mouse_flush(); process_set_foreground((uint64_t)pid); }
     process_wait((uint64_t)pid);
     if (stdin_pipe < 0) process_set_foreground(0);
-    if (gfx_take_dirty()) terminal_repaint();     /* it drew over the terminal */
+    if (gfx_take_dirty() || aode_active()) terminal_repaint();     /* it drew over the terminal; which one is not known */
     return 0;
 }

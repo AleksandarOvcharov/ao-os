@@ -33,13 +33,14 @@ static void add(const char* text, void (*run)(void), int line) {
 void menu_init(int y) {
     bar_y = y;
     menu_open = count = 0;
-    for (int i = 0; i < app_count && count < MAX_ITEMS - 5; i++) {
+    for (int i = 0; i < app_count && count < MAX_ITEMS - 6; i++) {
         aob_header_t h;
         memcpy(&h, apps[i].data, sizeof h);
         if (h.flags & AOB_FLAG_WINDOW) add(apps[i].name, 0, 0);
     }
     add("fm.aob", 0, 0);                /* the rest print something and end: they are for the terminal */
     add("Terminal", termwin_show, 1);
+    add("New terminal", termwin_new, 0);
     add("Exit to shell", aode_quit, 1);
     add("Restart", restart, 0);
     add("Shut down", shut_down, 0);

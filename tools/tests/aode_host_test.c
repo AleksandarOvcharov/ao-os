@@ -61,8 +61,9 @@ static void (*then)(void);
 void aode_quit_then(void (*f)(void)) { then = f; }
 void system_reboot(void) {}
 void system_shutdown(void) { quits = 0; }
-static int shown;
+static int shown, opened;
 void termwin_show(void) { shown++; }
+void termwin_new(void) { opened++; }
 
 static uint32_t screen[W * H];
 
@@ -167,8 +168,8 @@ static void test_taskbar(void) {
     taskbar_tick();
     CHECK(click(80, bar) && activated == 4);            /* gone after three seconds */
 
-    CHECK(click(20, bar));              /* the menu: paint, snake, fm, Terminal, Exit, Restart, Shut down */
-    int top = H - TASKBAR_HEIGHT - 7 * 20 - 3;
+    CHECK(click(20, bar));              /* the menu: paint, snake, fm, Terminal, New terminal, Exit, Restart, Shut down */
+    int top = H - TASKBAR_HEIGHT - 8 * 20 - 3;
     CHECK(mouse(1, 50, top + 5));
     draw();
     CHECK(screen[(top + 2) * W + 100] == C_TITLE);
@@ -189,11 +190,13 @@ static void test_taskbar(void) {
     click(20, bar);
     CHECK(click(50, top + 65) && shown == 1);
     click(20, bar);
-    CHECK(click(50, top + 85) && quits == 1);
+    CHECK(click(50, top + 85) && opened == 1);
     click(20, bar);
-    CHECK(click(50, top + 105) && then == system_reboot);
+    CHECK(click(50, top + 105) && quits == 1);
     click(20, bar);
-    CHECK(click(50, top + 125) && then == system_shutdown);
+    CHECK(click(50, top + 125) && then == system_reboot);
+    click(20, bar);
+    CHECK(click(50, top + 145) && then == system_shutdown);
 
     menu_show(1);                                       /* by keyboard */
     launched[0] = '\0';

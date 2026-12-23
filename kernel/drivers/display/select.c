@@ -4,50 +4,48 @@
 #include "display_internal.h"
 #include "entropy.h"
 
-#define WIDTH (TERM_MAX_WIDTH + 1)
-
-static int from, to;                            /* line * WIDTH + column */
-
-static int place(int col, int row) {
-    int line = first_visible_line() + (row < 0 ? 0 : row >= term_rows ? term_rows - 1 : row);
+static int place(const terminal_t* t, int col, int row) {
+    int line = first_visible_line(t) + (row < 0 ? 0 : row >= t->rows ? t->rows - 1 : row);
     if (line >= TERM_HISTORY) line = TERM_HISTORY - 1;
-    return line * WIDTH + (col < 0 ? 0 : col > term_cols ? term_cols : col);
+    return line * (t->stride + 1) + (col < 0 ? 0 : col > t->cols ? t->cols : col);
 }
 
-static int first(void) { return from < to ? from : to; }
-static int last(void) { return from < to ? to : from; }
+static int first(const terminal_t* t) { return t->select_from < t->select_to ? t->select_from : t->select_to; }
+static int last(const terminal_t* t) { return t->select_from < t->select_to ? t->select_to : t->select_from; }
 
-int terminal_is_selected(int line, int col) {
-    int at = line * WIDTH + col;
-    return at >= first() && at < last();
+int terminal_is_selected(const terminal_t* t, int line, int col) {
+    int at = line * (t->stride + 1) + col;
+    return at >= first(t) && at < last(t);
 }
 
-void terminal_select(int col, int row, int start) {
-    to = place(col, row);
-    if (start) from = to;
-    terminal_render();
+void terminal_select(terminal_t* t, int col, int row, int start) {
+    t->select_to = place(t, col, row);
+    if (start) t->select_from = t->select_to;
+    render(t);
 }
 
-void terminal_select_none(void) {
-    if (from == to) return;
-    from = to = 0;
-    terminal_render();
+void terminal_select_none(terminal_t* t) {
+    if (t->select_from == t->select_to) return;
+    t->select_from = t->select_to = 0;
+    render(t);
 }
 
-uint32_t terminal_selected_max(void) {
-    return from == to ? 0 : (uint32_t)(last() / WIDTH - first() / WIDTH + 1) * WIDTH;
+uint32_t terminal_selected_max(const terminal_t* t) {
+    int width = t->stride + 1;
+    return t->select_from == t->select_to ? 0 : (uint32_t)((last(t) / width - first(t) / width + 1) * width);
 }
 
-uint32_t terminal_selected(char* out, uint32_t max) {
+uint32_t terminal_selected(const terminal_t* t, char* out, uint32_t max) {
     uint64_t flags = arch_irq_save();           /* a program may be writing to it */
     uint32_t n = 0;
-    int a = first(), b = last();
-    for (int line = a / WIDTH; a != b && line <= b / WIDTH; line++) {
-        int col = line == a / WIDTH ? a % WIDTH : 0, end = line == b / WIDTH ? b % WIDTH : term_cols;
-        int wrapped = end == term_cols && term_buffer[line][term_cols - 1] != ' ';
-        while (end > col && term_buffer[line][end - 1] == ' ') end--;   /* it is filled up with spaces */
-        for (; col < end && n < max; col++) out[n++] = (unsigned char)term_buffer[line][col] < ' ' ? ' ' : term_buffer[line][col];
-        if (line < b / WIDTH && !wrapped && n < max) out[n++] = '\n';
+    int a = first(t), b = last(t), width = t->stride + 1;
+    for (int line = a / width; a != b && line <= b / width; line++) {
+        const char* text = t->text + line * t->stride;
+        int col = line == a / width ? a % width : 0, end = line == b / width ? b % width : t->cols;
+        int wrapped = end == t->cols && text[t->cols - 1] != ' ';
+        while (end > col && text[end - 1] == ' ') end--;        /* it is filled up with spaces */
+        for (; col < end && n < max; col++) out[n++] = (unsigned char)text[col] < ' ' ? ' ' : text[col];
+        if (line < b / width && !wrapped && n < max) out[n++] = '\n';
     }
     arch_irq_restore(flags);
     return n;

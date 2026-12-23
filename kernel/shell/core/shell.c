@@ -1,20 +1,15 @@
 /* The interactive shell: prompt, line input and the main loop. */
 #include "shell_internal.h"
+#include "terminal.h"
+#include "ksignal.h"
 #include "keyboard.h"
 #include "cp1251.h"
 #include "fs.h"
 #include "process.h"
 
-char command_buffer[MAX_COMMAND_LENGTH];
-int command_index = 0;
-static uint8_t user_color = 0;
+shell_t* shell_self(void) { return &terminal_current()->shell; }
 
-static volatile int waiting;                    /* at the prompt, not running a command */
-
-static volatile int running;
-
-int shell_is_running(void) { return running; }
-int shell_at_prompt(void) { return waiting && command_index == 0; }
+int shell_at_prompt(const shell_t* sh) { return sh->waiting && sh->length == 0; }
 
 void shell_print_prompt(void) {
     uint8_t prompt_color = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
@@ -27,17 +22,17 @@ void shell_print_prompt(void) {
     
     terminal_setcolor(prompt_color);
     terminal_writestring("> ");
-    terminal_setcolor(user_color);
+    terminal_setcolor(shell_self()->color);
 }
 
 void shell_clear_command(void) {
-    memset(command_buffer, 0, MAX_COMMAND_LENGTH);
-    command_index = 0;
-    line_reset();
+    shell_t* sh = shell_self();
+    memset(sh->line, 0, MAX_COMMAND_LENGTH);
+    sh->length = sh->at = 0;
 }
 
 void shell_set_color(uint8_t color) {
-    user_color = color;
+    shell_self()->color = color;
     terminal_setcolor(color);
 }
 
@@ -50,14 +45,17 @@ void shell_error(const char* a, const char* b) {
     terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
 }
 
-void shell_init(void) {
+void shell_reset(void) {
+    shell_set_color(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
     terminal_clear();
-    
     history_reset();
-    
+    shell_clear_command();
+}
+
+void shell_init(void) {
+    shell_reset();
     uint8_t title_color = vga_entry_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK);
     uint8_t normal_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
-    user_color = normal_color;
     
     terminal_setcolor(title_color);
     terminal_writestring("========================================\n");
@@ -69,18 +67,19 @@ void shell_init(void) {
     terminal_writestring("\n");
     terminal_writestring("Type 'help' for available commands.\n");
     terminal_writestring("\n");
-    
-    shell_clear_command();
 }
 
 void shell_run(void) {
+    shell_t* sh = shell_self();
     shell_print_prompt();
     
     while (1) {
         unsigned char c = keyboard_getchar();
 
         if (c == 0) {
-            waiting = 1;
+            if (sh->closing) return;
+            sh->waiting = 1;
+            signal_interrupted();               /* kill ends the shell of a window */
             process_idle();
             continue;
         }
@@ -108,12 +107,13 @@ void shell_run(void) {
         } else if (c == '\n') {
             line_end();
             terminal_putchar('\n');
-            command_buffer[command_index] = '\0';
-            history_add(command_buffer);
-            waiting = 0;
-            running = 1;
-            shell_execute_command(command_buffer);
-            running = 0;
+            sh->line[sh->length] = '\0';
+            history_add(sh->line);
+            sh->waiting = 0;
+            sh->running = 1;
+            if (fs_cwd_lost()) shell_error("This folder was removed. The command was not run.", 0);
+            else shell_execute_command(sh->line);
+            sh->running = 0;
             shell_clear_command();
             history_stop_browsing();
             shell_print_prompt();
