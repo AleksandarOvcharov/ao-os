@@ -292,6 +292,11 @@ static inline int ui_dialog(const char* text, const char* labels, char* field, i
                 if (field) {
                     int size = (int)ao_strlen(field);
                     if (e.key == '\b' && size) field[size - 1] = '\0';
+                    if (e.key == UI_CTRL('v')) {        /* the first line of what was copied */
+                        int n = ao_clip_get(field + size, (uint32_t)(max - 1 - size)), i = size;
+                        while (i < max - 1 && i < size + n && field[i] >= ' ' && field[i] < 127) i++;
+                        field[i] = '\0';
+                    }
                     if (e.key >= ' ' && e.key < 127 && size < max - 1) { field[size] = (char)e.key; field[size + 1] = '\0'; }
                 } else {
                     for (int i = 0; i < n; i++) if ((e.key | 0x20) == (b[i].label[0] | 0x20)) answer = i;
