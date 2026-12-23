@@ -191,7 +191,20 @@ def notepad(q):
     q.type("x"); q.key("ctrl-q"); q.key("n"); time.sleep(1)
     q.check("No closes without saving", q.windows() == 1)
 
-    q.click(*icon(1), 2); time.sleep(1); q.type("x")
+    q.click(*icon(1), 2); time.sleep(1)
+    x, y = window(4)
+    q.type("one two\nthree\n")
+    q.drag(x + 4, y + 70, x + 4 + 3 * 8, y + 70); q.shot("selected")
+    q.check("a drag selects", q.at(x + 5, y + 63) == NAVY and q.at(x + 4 + 3 * 8 + 5, y + 63) == WHITE)
+    q.key("ctrl-c"); q.key("ctrl-a"); q.key("right"); q.key("ctrl-v"); q.key("ctrl-v")      # one two/three/oneone
+    for _ in range(3): q.key("shift-left")
+    q.key("ctrl-x"); q.key("up"); q.key("ctrl-v"); q.key("shift-up"); q.type("-")           # one tw-ee/one
+    q.key("ctrl-s"); q.type("clip.txt\n"); time.sleep(1); q.shot("pasted")
+    q.key("ctrl-a"); q.key("ctrl-c"); q.key("ctrl-q"); time.sleep(1)
+    q.say("cat /clip.txt", "one tw-ee")
+
+    q.click(*icon(1), 2); time.sleep(1); q.key("ctrl-v"); time.sleep(0.3); q.shot("other")
+    q.check("what was copied outlives the program", q.title(1) == "Notepad" and q.windows() == 2)
     q.click(20, BAR + 12); q.click(60, menu(3)); time.sleep(2); q.shot("exit_asks")
     q.check("Exit to shell waits for unsaved text", q.windows() == 2 and q.at(900, 600) == TEAL)
     q.key("esc"); time.sleep(1.5); q.type("y")

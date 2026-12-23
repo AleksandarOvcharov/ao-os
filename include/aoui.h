@@ -43,9 +43,11 @@ typedef struct {
 static int ui_w, ui_h;          /* the window's inside */
 static int ui_windowed;         /* 0: the whole screen, without the desktop */
 static void (*ui_draw)(void);   /* the program's own drawing, for what a box covered */
-static volatile int ui_closing;
+static volatile int ui_closing, ui_copying;
+static int ui_drags;            /* set it to 1 to get the moves with the left button down as well */
 
 static void ui_on_term(int sig) { (void)sig; ui_closing = 1; }
+static void ui_on_int(int sig) { (void)sig; ui_copying = 1; }
 
 /* 0, or -1 (with a message in the terminal) if there is nothing to draw on. */
 static inline int ui_open(const char* title, int w, int h, void (*draw)(void)) {
@@ -59,11 +61,12 @@ static inline int ui_open(const char* title, int w, int h, void (*draw)(void)) {
     ui_h = s.height;
     ui_draw = draw;
     ao_signal(SIGTERM, ui_on_term);
+    ao_signal(SIGINT, ui_on_int);           /* without the desktop: there Ctrl+C is a key like the others */
     return 0;
 }
 
 /* Waits for a key, a mouse button, the wheel or a new size. Closing the window and Ctrl+Q give UI_CLOSE.
- * Moves of the mouse are left out, so a program may draw everything again after each event. */
+ * Moves of the mouse are left out (but see ui_drags), so a program may draw everything again after each event. */
 static inline void ui_wait(ui_event_t* e) {
     for (;;) {
         int w, h;
@@ -75,9 +78,11 @@ static inline void ui_wait(ui_event_t* e) {
             return;
         }
         e->key = ao_getkey();
+        if (ui_copying) { ui_copying = 0; e->key = UI_CTRL('c'); }
         if (e->key) { e->type = e->key == UI_CTRL('q') ? UI_CLOSE : UI_KEY; return; }
         if (ao_mouse_event(&e->mouse) == 1) {
-            if (e->mouse.type == AO_MOUSE_MOVED || e->mouse.type == AO_MOUSE_RELEASED) continue;
+            if (e->mouse.type == AO_MOUSE_RELEASED) continue;
+            if (e->mouse.type == AO_MOUSE_MOVED && !(ui_drags && (e->mouse.buttons & AO_MOUSE_LEFT))) continue;
             e->type = UI_MOUSE;
             return;
         }
