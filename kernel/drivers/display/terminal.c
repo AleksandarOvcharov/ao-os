@@ -11,6 +11,7 @@ int term_cols = 80;
 int term_rows = 25;
 int scroll_offset = 0;
 int current_line = 0;
+int lines_below = 0;            /* of a text that the cursor went back into: they stay on the screen */
 size_t terminal_column;
 uint8_t terminal_color;
 uint16_t* vga_memory;
@@ -65,6 +66,7 @@ void terminal_setcolor(uint8_t color) {
 void terminal_newline(void) {
     terminal_column = 0;
     current_line++;
+    if (lines_below) lines_below--;
 
     if (current_line >= TERM_HISTORY) {
         for (int i = 0; i < TERM_HISTORY - 1; i++) {
@@ -133,7 +135,7 @@ void terminal_writestring(const char* data) {
 
 void terminal_clear(void) {
     terminal_select_none();
-    current_line = 0;
+    current_line = lines_below = 0;
     terminal_column = 0;
     scroll_offset = 0;
 
@@ -175,6 +177,18 @@ void terminal_scroll_down(void) {
     }
     terminal_render();
     terminal_update_cursor();
+}
+
+void terminal_move_cursor(int cells) {
+    int at = current_line * term_cols + (int)terminal_column + cells, line = at / term_cols;
+    if (at < 0 || line >= TERM_HISTORY) return;
+    lines_below += current_line - line;
+    if (lines_below < 0) lines_below = 0;
+    current_line = line;
+    terminal_column = (size_t)(at % term_cols);
+    scroll_offset = 0;
+    terminal_render();
+    if (cursor_visible) terminal_update_cursor();
 }
 
 int terminal_get_row(void) {

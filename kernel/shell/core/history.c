@@ -28,16 +28,9 @@ void history_add(const char* cmd) {
     if (history_count < HISTORY_SIZE) history_count++;
 }
 
-static void clear_current_line(void) {
-    for (int i = 0; i < command_index; i++) terminal_backspace();
-}
-
 static void load(int index) {
     if (index < 0 || index >= history_count) return;
-    clear_current_line();
-    strcpy(command_buffer, history[index]);
-    command_index = strlen(command_buffer);
-    terminal_writestring(command_buffer);
+    line_set(history[index]);
 }
 
 void history_up(void) {
@@ -57,7 +50,6 @@ void history_down(void) {
         load(--history_index);
     } else {
         browsing_history = 0;
-        clear_current_line();
-        shell_clear_command();
+        line_set("");
     }
 }

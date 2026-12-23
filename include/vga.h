@@ -48,6 +48,7 @@ void terminal_scroll_down(void);
 int terminal_get_row(void);
 int terminal_get_column(void);
 void terminal_set_cursor(int row, int col);
+void terminal_move_cursor(int cells);    /* back (negative) or forward in a text that may go over several lines */
 void terminal_capture_start(char* buf, uint32_t max);
 uint32_t terminal_capture_stop(void);
 int terminal_cols(void);

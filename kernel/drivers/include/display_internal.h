@@ -12,6 +12,7 @@ extern int term_cols;
 extern int term_rows;
 extern int scroll_offset;
 extern int current_line;
+extern int lines_below;
 extern size_t terminal_column;
 extern uint8_t terminal_color;
 extern uint16_t* vga_memory;

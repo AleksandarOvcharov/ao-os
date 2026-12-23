@@ -13,7 +13,7 @@ uint16_t vga_entry(unsigned char uc, uint8_t color) {
 }
 
 int first_visible_line(void) {
-    int start_line = current_line - term_rows + 1 - scroll_offset;
+    int start_line = current_line + lines_below - term_rows + 1 - scroll_offset;
     return start_line < 0 ? 0 : start_line;
 }
 

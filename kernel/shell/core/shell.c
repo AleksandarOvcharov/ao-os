@@ -32,6 +32,7 @@ void shell_print_prompt(void) {
 void shell_clear_command(void) {
     memset(command_buffer, 0, MAX_COMMAND_LENGTH);
     command_index = 0;
+    line_reset();
 }
 
 void shell_set_color(uint8_t color) {
@@ -97,7 +98,12 @@ void shell_run(void) {
             history_up();
         } else if (c == KEY_DOWN) {
             history_down();
+        } else if (c == KEY_LEFT) {
+            line_move(-1);
+        } else if (c == KEY_RIGHT) {
+            line_move(1);
         } else if (c == '\n') {
+            line_end();
             terminal_putchar('\n');
             command_buffer[command_index] = '\0';
             history_add(command_buffer);
@@ -109,14 +115,9 @@ void shell_run(void) {
             history_stop_browsing();
             shell_print_prompt();
         } else if (c == '\b') {
-            if (command_index > 0) {
-                command_index--;
-                command_buffer[command_index] = '\0';
-                terminal_backspace();
-            }
-        } else if (c < 0x80 && command_index < MAX_COMMAND_LENGTH - 1) {
-            command_buffer[command_index++] = c;
-            terminal_putchar(c);
+            line_erase(1);
+        } else if (c >= ' ' && c < 0x7F) {
+            line_insert((char)c);
         }
     }
 }
