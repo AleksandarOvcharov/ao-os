@@ -52,6 +52,8 @@ def usb_stick(here):
 def use(q):
     q.check("UEFI starts AO OS", q.wait_shell())
     q.say("ls /bin", "wc.aob"); q.say("cat welcome.txt", "This folder is yours"); q.say("mounts", "/ FAT16")
+    n = os.environ.get("AO_SMP", "2")
+    q.say("sysinfo", " x " + n if n != "1" else "Arch:")                  # the other processors have started
     t, n = time.time(), q.word("system_ticks"); time.sleep(5)
     rate = (q.word("system_ticks") - n) / (time.time() - t)
     q.check("the clock is right (%.1f ticks a second)" % rate, (60 if os.name == "nt" else 97) < rate < 103)     # Windows may wake QEMU only 64 times a second

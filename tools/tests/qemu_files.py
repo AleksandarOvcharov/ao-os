@@ -13,15 +13,19 @@ MKFS = os.path.join(ROOT, "build", "mkfs-ao" + EXE)
 PORT = 5611
 KEYS = {' ': 'spc', '.': 'dot', '-': 'minus', '/': 'slash', '\n': 'ret'}
 
-def build_disk():
+def program(name):
+    """tools/tests/user/<name>.c as an executable of AO OS."""
     os.makedirs(OUT, exist_ok=True)
-    linked = os.path.join(OUT, "files.out")
-    aob = os.path.join(OUT, "files.aob")
+    linked = os.path.join(OUT, name + ".out")
+    aob = os.path.join(OUT, name + ".aob")
     subprocess.check_call(os.environ.get("AO_CC", "x86_64-elf-gcc").split() + ["-std=gnu99", "-ffreestanding", "-O2", "-nostdlib", "-mno-red-zone",
                            "-mno-sse", "-I" + os.path.join(ROOT, "include"), "-e", "_start", "-Wl,-Ttext-segment=0x200000",
-                           "-Wl,-z,max-page-size=4096", os.path.join(ROOT, "tools/tests/user/files.c"), "-o", linked])
-    subprocess.check_call([os.path.join(ROOT, "build", "aobcompile" + EXE), linked, aob, "files"])
-    return make_disk(os.path.join(OUT, "user.img"), {"FILES   AOB": open(aob, "rb").read(), "UTF8    TXT": UTF8})
+                           "-Wl,-z,max-page-size=4096", os.path.join(ROOT, "tools/tests/user", name + ".c"), "-o", linked])
+    subprocess.check_call([os.path.join(ROOT, "build", "aobcompile" + EXE), linked, aob, name])
+    return open(aob, "rb").read()
+
+def build_disk():
+    return make_disk(os.path.join(OUT, "user.img"), {"FILES   AOB": program("files"), "UTF8    TXT": UTF8})
 
 UTF8 = ("\u0437\u0434\u0440\u0430\u0432\u0435\u0439 " * 700).encode()     # more than cat reads at a time
 
@@ -68,7 +72,7 @@ class Qemu:
     greeted = False
     def __init__(self, img):
         args = ["qemu-system-x86_64"] + (img if isinstance(img, list) else ["-drive", "file=%s,format=raw,index=0,media=disk" % os.path.join(ROOT, "ao-os.iso"),
-                "-drive", "file=%s,format=raw,if=ide,index=1" % img]) + ([] if "-m" in img else ["-m", "32"]) + ["-accel", "tcg,tb-size=128", "-display", "none",      # it would reserve 1 GB each
+                "-drive", "file=%s,format=raw,if=ide,index=1" % img]) + ([] if "-m" in img else ["-m", "32"]) + ([] if "-smp" in img else ["-smp", os.environ.get("AO_SMP", "2")]) + ["-accel", "tcg,tb-size=128", "-display", "none",      # it would reserve 1 GB each
                 "-monitor", "tcp:127.0.0.1:%d,server,nowait" % PORT]
         self.p = subprocess.Popen(args)
         try:

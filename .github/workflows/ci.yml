@@ -55,6 +55,7 @@ jobs:
           - { name: USB devices, test: test-qemu-usb }
           - { name: UEFI and eMMC, test: test-qemu-uefi }
           - { name: The IOMMU, test: test-qemu-iommu }
+          - { name: Several processors, test: test-qemu-smp }
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15         # installing the tools alone has taken 6
