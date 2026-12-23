@@ -15,6 +15,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **Interrupt-Driven Keyboard**: PS/2 keyboard via IRQ1 with ring buffer (no polling)
 - **System folders**: `/bin`, `/etc`, `/dev`, `/proc`, `/tmp`, `/usb` and `/user` (see *Folders* below); system files cannot be deleted by mistake
 - **UEFI and laptops**: `make usb` builds an image that starts on a BIOS and on UEFI; eMMC storage; a clock without the old PIT (see *Laptops*)
+- **IOMMU** (Intel VT-d): a device reaches only the memory its driver gives it, and nothing without a driver; `sysinfo` shows whether it is on and what it has stopped
 - **USB**: keyboards, mice, hubs, and sticks and disks that show up at `/usb` when plugged in (`lsusb`); needs a USB 3 (xHCI) controller
 - **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names, Cyrillic included
 - **AODE, an optional desktop**: windows, icons, a taskbar, a start menu and a clipboard, with a file manager, a text editor and settings (`aode` starts it)
@@ -113,7 +114,7 @@ ao-os/
 │   ├── syscall/         # System call dispatch and handlers
 │   ├── ipc/             # Pipes
 │   ├── fs/              # VFS, FAT12/16/32 (fat/), RAM fs, /proc and /dev, system files (system.c)
-│   ├── drivers/         # display, input, storage, usb, pci, serial, time, net
+│   ├── drivers/         # display, input, storage, usb, pci, iommu, serial, time, net
 │   ├── net/             # core, link, ip, transport (udp, tcp/), dhcp, dns,
 │   │                    # http/, tls/
 │   ├── crypto/          # Hashes, HKDF, AEAD ciphers, X25519, RSA, ECDSA
@@ -323,6 +324,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
   saved as UTF-8 again; other programs show their bytes. Other scripts are not supported
 - FAT long names use the letters of that page; a name that fits 8.3 with both small and capital letters is stored in capitals. No permissions
 - `mount` and `umount` do not last over a restart
+- IOMMU: Intel's only, not AMD's; without one, or if it was switched off in the firmware, devices reach all memory. The graphics processor's own IOMMU stays off.
 - UEFI: 64-bit firmware without Secure Boot, a screen with 32-bit color, and no boot menu (`install` in the shell does the same).
   Whether a laptop starts from its eMMC after `install` depends on its firmware: the disk has no partition table.
 - USB: only xHCI controllers (computers since about 2012). Sticks need FAT12/16/32, not exFAT, NTFS or GPT, and

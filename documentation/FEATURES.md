@@ -138,6 +138,7 @@
   - Waits up to 10 seconds of real time for a slow disk, then gives up
   - Error detection and status checking
   - Graceful fallback when no disk is attached
+- **IOMMU**: Intel VT-d (`kernel/drivers/iommu/`), found through the ACPI table DMAR; every device with a driver has page tables of its own, `dma_alloc` gives it memory and `dma_free` takes it back
 - **eMMC**: the storage of small laptops, behind an SDHCI controller (`kernel/drivers/storage/mmc.c`)
 - **Clock**: the PIT, or the processor's own APIC timer when the PIT does not tick (`kernel/arch/x86_64/apic.c`)
 - **USB**: up to 4 xHCI controllers, hubs, devices that come and go while running (`kernel/drivers/usb/`)

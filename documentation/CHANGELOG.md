@@ -2,6 +2,11 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - IOMMU
+
+- On computers with Intel VT-d, devices reach only the memory their driver gives them, and those without a driver none. `sysinfo` says whether it is on and which device was stopped last.
+- Tests: `make test-qemu-iommu`.
+
 ## Unreleased - UEFI and laptops
 
 - AO OS starts on computers with UEFI. `make usb` builds `ao-os-usb.img`, for a stick that starts on both kinds; the screen has the resolution the firmware chose.
