@@ -20,6 +20,7 @@
 void keyboard_init(void);
 void keyboard_scancode(unsigned char scancode);     /* from an interrupt: what a PS/2 keyboard would send */
 void ps2_drain(void);
+void ps2_poll(void);                        /* for long waits with interrupts off: the controller holds only a few keys */
 /* Whether the letters are Bulgarian. Alt+Shift changes it too. */
 int keyboard_bulgarian(void);
 void keyboard_set_bulgarian(int on);

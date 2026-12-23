@@ -1,5 +1,6 @@
 /* PS/2 keyboard IRQ handler and input buffer */
 #include "keyboard.h"
+#include "mouse.h"
 #include "io.h"
 #include "scancode.h"
 #include "entropy.h"
@@ -90,8 +91,14 @@ void keyboard_init(void) {
 
 /* Called from IRQ1 handler in interrupt.asm */
 void keyboard_irq_handler(void) {
-    if ((inb(0x64) & 0x21) == 0x21) return;    /* a mouse byte: IRQ12 takes it */
+    if ((inb(0x64) & 0x21) != 0x01) return;    /* a mouse byte: IRQ12 takes it. None: ps2_poll() was first */
     keyboard_scancode(inb(0x60));
+}
+
+void ps2_poll(void) {
+    if (inb(0x64) == 0xFF) return;             /* no controller */
+    keyboard_irq_handler();
+    mouse_irq_handler();
 }
 
 void keyboard_scancode(unsigned char scancode) {

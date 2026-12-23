@@ -110,10 +110,8 @@ void mouse_init(void) {
 }
 
 void mouse_irq_handler(void) {
-    uint8_t status = inb(0x64);
-    if (!(status & 0x01)) return;
+    if ((inb(0x64) & 0x21) != 0x21) return; /* none, or a keyboard byte: reading it here would lose a key */
     uint8_t b = inb(0x60);
-    if (!(status & 0x20)) return;           /* a keyboard byte, not ours */
 
     if (cycle == 0 && !(b & 0x08)) return;  /* out of step: wait for a first byte */
     packet[cycle++] = b;

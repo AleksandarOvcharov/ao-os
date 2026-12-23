@@ -147,7 +147,12 @@ def slow_disk(img):
         ok = q.wait_for("File written", 60)
         print(("ok   " if ok else "FAIL ") + "write to a slow disk")
         if not ok: print(q.screen())
-        return ok
+        q.cmd("block_set_io_throttle ide0-hd1 0 0 0 1 0 0"); letters = "abcdefghijklmnopqrstuvwxyz"
+        q.type("write slow.txt again\n"); q.type("echo " + letters + "\n")
+        kept = q.wait_for("\n" + letters, 60)
+        print(("ok   " if kept else "FAIL ") + "no key is lost while the disk is busy")
+        if not kept: print(q.screen())
+        return ok and kept
     finally:
         q.close()
 

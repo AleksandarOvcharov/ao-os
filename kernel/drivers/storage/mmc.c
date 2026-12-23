@@ -6,6 +6,7 @@
 #include "pci.h"
 #include "string.h"
 #include "timer.h"
+#include "keyboard.h"
 #include "vmm.h"
 
 #define MAP_AT       0xFFFF800001000000ull      /* above what xhci.c takes */
@@ -63,6 +64,7 @@ static int wait_status(uint32_t bits, int ms) {
         uint32_t s = rd(R_STATUS);
         if (s & ST_ERROR) return -1;
         if (s & bits) { wr(R_STATUS, bits); return 0; }
+        ps2_poll();
     } while (stopwatch_ms(&t) <= ms);
     return -1;
 }

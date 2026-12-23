@@ -9,6 +9,7 @@ All notable changes to AO OS will be documented in this file.
 - The header of a program is checked in one place, and damaged files are refused with a reason.
 - A program that is ended for a mistake shows where in the program it was (`program+0x...`).
 - The format is described in `AOB.md`.
+- Keys typed while the disk is busy are no longer lost, and a mouse interrupt no longer takes a key.
 - Tests: `make test-kernel` and `make test-qemu-memory`.
 
 ## Unreleased - Memory

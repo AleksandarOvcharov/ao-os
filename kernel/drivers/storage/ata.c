@@ -3,6 +3,7 @@
 #include "klog.h"
 #include "entropy.h"
 #include "timer.h"
+#include "keyboard.h"
 
 static int ata_available = 0;
 static uint32_t ata_sector_count = 0;
@@ -15,8 +16,10 @@ static uint8_t ata_drive_select = 0xE0; /* 0xE0=master, 0xF0=slave */
 static int ata_wait_bsy(void) {
     for (int i = 0; i < 4; i++) inb(ATA_REG_STATUS);    /* 400 ns: BSY may not be up yet */
     stopwatch_t t = stopwatch_start();
-    while (stopwatch_ms(&t) < ATA_TIMEOUT_MS)
+    while (stopwatch_ms(&t) < ATA_TIMEOUT_MS) {
         if (!(inb(ATA_REG_STATUS) & ATA_STATUS_BSY)) return 0;
+        ps2_poll();
+    }
     return -1;
 }
 
