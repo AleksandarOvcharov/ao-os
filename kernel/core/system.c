@@ -1,19 +1,15 @@
 #include "system.h"
 #include "io.h"
+#include "keyboard.h"
 #include "vga.h"
 
 void system_reboot(void) {
-    uint8_t temp;
-    
     asm volatile("cli");
     
-    do {
-        temp = inb(0x64);
-        if (temp & 0x01)
-            inb(0x60);
-    } while (temp & 0x02);
-    
+    ps2_drain();
     outb(0x64, 0xFE);
+    for (int i = 0; i < 100000; i++) io_wait();
+    outb(0xCF9, 0x06);                  /* no PS/2 controller: the chipset's own reset */
     
     asm volatile("hlt");
 }

@@ -1,5 +1,6 @@
 /* PS/2 mouse: packets (four bytes with a wheel) on IRQ12 move the pointer */
 #include "mouse.h"
+#include "keyboard.h"
 #include "io.h"
 #include "idt.h"
 #include "gfx.h"
@@ -74,10 +75,18 @@ static void set_rate(uint8_t rate) {
 }
 
 void mouse_init(void) {
+    if (gfx_width()) {
+        max_x = gfx_width() - 1;
+        max_y = gfx_height() - 1;
+    }
+    mx = max_x / 2;
+    my = max_y / 2;
+    if (inb(0x64) == 0xFF) return;          /* no controller: the mouse is on USB */
+
     /* The keyboard interrupt would take the controller's answers off port 0x60. */
     uint64_t flags = arch_irq_save();
     command(0xAD);                          /* keyboard off: a key pressed now would pass for an answer */
-    while (inb(0x64) & 0x01) inb(0x60);
+    ps2_drain();
     command(0xA8);                          /* enable the second port */
     command(0x20);
     if (wait_output() != 0) { command(0xAE); arch_irq_restore(flags); return; }
@@ -97,13 +106,6 @@ void mouse_init(void) {
     send_mouse(0xF4);                       /* send packets */
     command(0xAE);                          /* keyboard on again */
     arch_irq_restore(flags);
-
-    if (gfx_width()) {
-        max_x = gfx_width() - 1;
-        max_y = gfx_height() - 1;
-    }
-    mx = max_x / 2;
-    my = max_y / 2;
     idt_unmask_irq(12);
 }
 
@@ -112,7 +114,6 @@ void mouse_irq_handler(void) {
     if (!(status & 0x01)) return;
     uint8_t b = inb(0x60);
     if (!(status & 0x20)) return;           /* a keyboard byte, not ours */
-    entropy_event(ENTROPY_KEYBOARD);
 
     if (cycle == 0 && !(b & 0x08)) return;  /* out of step: wait for a first byte */
     packet[cycle++] = b;
@@ -122,11 +123,16 @@ void mouse_irq_handler(void) {
 
     int dx = packet[1] - ((packet[0] & 0x10) ? 256 : 0);
     int dy = packet[2] - ((packet[0] & 0x20) ? 256 : 0);
-    int x = mx + dx, y = my - dy;           /* the mouse counts up as it moves away */
+    mouse_moved(dx, -dy, packet[0] & 0x07, packet_size == 4 ? (int8_t)packet[3] : 0);     /* it counts up as it moves away */
+}
+
+void mouse_moved(int dx, int dy, int buttons, int wheel) {
+    entropy_event(ENTROPY_KEYBOARD);
+    int x = mx + dx, y = my + dy;
     int old_x = mx, old_y = my, old_buttons = mbuttons;
     mx = x < 0 ? 0 : (x > max_x ? max_x : x);
     my = y < 0 ? 0 : (y > max_y ? max_y : y);
-    mbuttons = packet[0] & 0x07;
+    mbuttons = buttons;
     gfx_cursor_move(mx, my);
 
     if (mx != old_x || my != old_y) push(1, 0);
@@ -134,7 +140,7 @@ void mouse_irq_handler(void) {
         if ((mbuttons & b) && !(old_buttons & b)) push(2, b);
         if (!(mbuttons & b) && (old_buttons & b)) push(3, b);
     }
-    if (packet_size == 4 && packet[3]) push(4, (int8_t)packet[3] > 0 ? 1 : -1);
+    if (wheel) push(4, wheel > 0 ? 1 : -1);
 }
 
 void mouse_get(int* x, int* y, int* buttons) {

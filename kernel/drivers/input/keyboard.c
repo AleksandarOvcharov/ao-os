@@ -47,9 +47,15 @@ static int ps2_wait_output(void) {
     return -1;
 }
 
+/* Without a controller the port reads as 0xFF for ever. */
+void ps2_drain(void) {
+    for (int i = 0; i < PS2_TIMEOUT && (inb(0x64) & 0x01); i++) inb(0x60);
+}
+
 void keyboard_init(void) {
     kb_head = 0;
     kb_tail = 0;
+    if (inb(0x64) == 0xFF) return;             /* no controller: the keyboard is on USB */
 
     /* With the keyboard off and no interrupts, the only byte that can arrive
      * after command 0x20 is its answer, not a key pressed meanwhile. */
@@ -58,9 +64,7 @@ void keyboard_init(void) {
 
     /* Drain any stale data from the PS/2 controller output buffer.
      * If the buffer is full, the controller won't raise new IRQ1s. */
-    while (inb(0x64) & 0x01) {
-        inb(0x60);
-    }
+    ps2_drain();
 
     /* Try to read and update controller config to enable IRQ1 */
     if (ps2_wait_input() == 0) {
@@ -78,9 +82,7 @@ void keyboard_init(void) {
     }
 
     /* Drain again after configuration changes */
-    while (inb(0x64) & 0x01) {
-        inb(0x60);
-    }
+    ps2_drain();
 
     if (ps2_wait_input() == 0) outb(0x64, 0xAE);    /* keyboard on */
     arch_irq_restore(flags);
@@ -89,7 +91,10 @@ void keyboard_init(void) {
 /* Called from IRQ1 handler in interrupt.asm */
 void keyboard_irq_handler(void) {
     if ((inb(0x64) & 0x21) == 0x21) return;    /* a mouse byte: IRQ12 takes it */
-    unsigned char scancode = inb(0x60);
+    keyboard_scancode(inb(0x60));
+}
+
+void keyboard_scancode(unsigned char scancode) {
     entropy_event(ENTROPY_KEYBOARD);
     int bulgarian = keyboard_bulgarian();
     unsigned char ch = translate_scancode(scancode);
