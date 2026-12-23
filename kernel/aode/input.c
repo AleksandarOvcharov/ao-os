@@ -17,6 +17,7 @@ static void to_program(window_t* win, const mouse_event_t* e) {
     r.y -= win->y + BORDER + TITLE_H;
     r.col = r.x / 8;
     r.row = r.y / 16;
+    if (!win->pid) termwin_cell(r.x, r.y, &r.col, &r.row);
     window_push_event(win, &r);
 }
 

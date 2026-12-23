@@ -1,14 +1,33 @@
 /* What is around a window: border, title bar and buttons */
 #include "wm.h"
+#include "string.h"
 
 static int outer_w(const window_t* w) { return w->w + 2 * BORDER; }
 static int outer_h(const window_t* w) { return w->h + 2 * BORDER + TITLE_H; }
 static int close_x(const window_t* w) { return w->x + outer_w(w) - BORDER - BUTTON_W - 2; }
 
+/* The terminal's frame: dark and flat, the title in the middle. */
+static void dark_frame(canvas_t* c, const window_t* win, int focused) {
+    uint32_t face = focused ? C_TERM_FRAME : C_TERM_BACK, text = focused ? 0xE6E9F0 : 0x8A90A2;
+    int y = win->y + BORDER, x = close_x(win) + (BUTTON_W - 10) / 2;
+    canvas_fill(c, win->x, win->y, outer_w(win), outer_h(win), face);
+    canvas_text(c, win->x + (outer_w(win) - (int)strlen(win->title) * 8) / 2, y, win->title, text, NO_COLOR);
+    for (int i = 0; i < 9; i++) {                               /* a cross, two pixels thick */
+        canvas_fill(c, x + i, y + 4 + i, 2, 1, text);
+        canvas_fill(c, x + 8 - i, y + 4 + i, 2, 1, text);
+    }
+    canvas_fill(c, x - BUTTON_W, y + 11, 10, 2, text);
+}
+
 void frame_draw(canvas_t* c, const window_t* win, int focused) {
     if (win->x >= c->x + c->w || win->y >= c->y + c->h || win->x + outer_w(win) <= c->x || win->y + outer_h(win) <= c->y) return;
 
     int ix = win->x + BORDER, iy = win->y + BORDER;
+    if (!win->pid) {
+        dark_frame(c, win, focused);
+        canvas_blit(c, ix, iy + TITLE_H, win->w, win->h, win->pixels);
+        return;
+    }
     canvas_box(c, win->x, win->y, outer_w(win), outer_h(win), 0);
     canvas_fill(c, ix, iy, win->w, TITLE_H - 1, focused ? C_TITLE : C_SHADOW);
 

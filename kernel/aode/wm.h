@@ -12,6 +12,10 @@
 #define GRIP      14            /* the corner that resizes */
 #define WQUEUE    32
 
+#define C_TERM       0x161822   /* the terminal, and its frame: with the focus and without */
+#define C_TERM_FRAME 0x2C3142
+#define C_TERM_BACK  0x20232F
+
 typedef struct {
     int used, id;               /* id counts up: also the order they were opened in */
     char title[32];
@@ -68,6 +72,7 @@ void input_run(void);
 int  termwin_open(void);        /* 0, or -1 */
 void termwin_close(void);
 window_t* termwin(void);
+void termwin_cell(int x, int y, int* col, int* row);    /* which letter is at this place of the inside */
 int  termwin_run(const char* cmdline);
 
 #endif

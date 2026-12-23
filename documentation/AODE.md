@@ -33,6 +33,7 @@ The window system is a kernel subsystem, `kernel/aode/`. Applications are ordina
 | `frame.c` | title bars, borders, buttons; move and resize |
 | `input.c` | sends keys and mouse events to the right window |
 | `wallpaper.c` | the wallpaper: a dark sky and waves in the color from the settings |
+| `termfont.c` | the letters of the terminal's window, made by `tools/termfont.py` |
 | `desktop.c` | icons, starting programs |
 | `icons.c`, `icons_data.c` | drawing the icons; their pictures, made by `tools/icons.py` |
 | `taskbar.c` | menu, window buttons, clock |
