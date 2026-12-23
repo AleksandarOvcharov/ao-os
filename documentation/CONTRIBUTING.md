@@ -60,7 +60,7 @@ Always test your changes with:
 ```bash
 make iso
 make test-kernel test-aode test-fat test-ramfs test-shell test-net test-tls test-browser   # on this computer
-make test-qemu test-qemu-aode test-qemu-usb test-qemu-smp                                   # inside AO OS, in QEMU
+make test-qemu test-qemu-aode test-qemu-usb test-qemu-smp test-qemu-memory                  # inside AO OS, in QEMU
 make run
 ```
 
@@ -75,6 +75,7 @@ make run
 | `test-qemu` | file, memory and process calls of a program, UTF-8 files, a slow disk |
 | `test-qemu-aode` | the desktop, its programs, the command line, several terminals, Cyrillic and the installer, by mouse and keyboard |
 | `test-qemu-smp` | 1, 2, 4 and 8 processors: speed, many processes at once, killing one that runs elsewhere |
+| `test-qemu-memory` | memory at the first touch, mappings, what ends a program, running out, and the kernel's own protection |
 | `test-qemu-usb` | USB keyboard, mouse, sticks and hubs, pulling them out, and starting from a stick |
 
 GitHub runs all of them for every push to `main` and `aode-*` that changes more than documents, each QEMU group on a computer of its own, the first seven with the compiler's memory checkers.

@@ -2,6 +2,16 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Memory
+
+- A program gets a page of memory when it first touches it, not when it asks. The limit of 4 MB for each program is gone: a heap may have 1 GB, if the computer has it. The stack may have 1 MB instead of 16 KB. 1 MB always stays free for the kernel; a program that finds nothing left is ended with "Out of memory".
+- The stack, the heap and the mappings are at other addresses each time a program starts. The code is not: programs are linked for one address.
+- `ao_mmap(file, size)` and `ao_munmap`: up to eight pieces of memory apart from the heap, empty or with what is in a file, which is read only where it is touched.
+- Running over an end of the stack or the heap ends the program at once.
+- The kernel's code cannot be changed and its data cannot be run, also by the kernel itself; with SMEP it cannot run a program's memory. A page is missing below each kernel stack.
+- `ao_sbrk` has a new number (58, before 39), because it returns a whole address. Programs that use the heap must be compiled again; older ones are told that there is no memory.
+- Tests: `make test-qemu-memory`.
+
 ## Unreleased - Several processors
 
 - AO OS uses up to 16 processors. Programs run on them at the same time; the kernel runs on one at a time. In QEMU, four programs that compute are done about three times sooner with four processors.

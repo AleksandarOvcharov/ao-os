@@ -32,7 +32,8 @@
   - User programs execute in ring 3 with hardware-enforced privilege separation
   - Separate user code/data GDT segments with DPL=3
   - Per-process page tables with private CR3 values and private user pages
-  - Default user stack at 0x800000 (16KB); executable segments are mapped into each process address space
+  - Code and variables from 0x200000 to 0x800000; a stack of up to 1 MB, a heap of up to 1 GB and up to eight mappings (`ao_mmap`) at random addresses (`kernel/process/areas.c`)
+  - A page gets memory at the first touch, by the program or by a system call for it; touching anything else ends the program
   - TSS RSP0 ensures clean ring 3 → ring 0 transitions on interrupts
 - **Process Management**:
   - Create, terminate, wait, and list processes
@@ -73,6 +74,7 @@
   - **E820 Memory Map**: BIOS INT 0x15 detection in bootloader, accurate physical RAM layout
   - **Physical Page Frame Allocator (PMM)**: Bitmap-based, manages all 4KB pages up to 4 GB
   - **Virtual Memory Manager (VMM)**: 4-level page tables (PML4/PDPT/PD/PT), per-process address spaces, map/unmap 4KB pages, 2MB huge page splitting
+  - **Protection** (`kernel/memory/protect.c`): the kernel's code is read-only and nothing else runs (CR0.WP, NX), SMEP where the processor has it, a missing page below each kernel stack
   - **Kernel Heap**: 1 MB heap placed after kernel image (`_kernel_end`), backed by PMM
   - Dynamic memory allocation (kmalloc/kfree)
   - Block-based allocator with automatic merging

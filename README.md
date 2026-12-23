@@ -6,7 +6,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 
 - **Custom 2-Stage Bootloader**: No GRUB dependency, boots directly into 64-bit long mode with E820 memory detection
 - **64-bit Long Mode**: Full x86-64 kernel with proper GDT, TSS, and 4-level paging
-- **Memory Management**: E820 memory map, bitmap PMM (up to 4 GB), VMM with 4-level page tables
+- **Memory Management**: programs get memory when they touch it, at random addresses, and can map files; the kernel's code is read-only and its data does not run
 - **Process Management**: Process creation, background user jobs, round-robin scheduler for up to 16 processors, preemptive context switching
 - **User Mode (Ring 3)**: User programs run in ring 3 with kernel/user separation via GDT and page tables
 - **CPU Exception Handling**: All 22 CPU exceptions (ISR 0-21); a faulting user program is killed, a kernel fault shows a blue-screen register dump
@@ -64,6 +64,7 @@ make test-qemu # File, memory and process calls, UTF-8 files and a slow disk, in
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make test-qemu-usb # USB keyboard, mouse, sticks and hubs in QEMU, and starting from a stick
 make test-qemu-smp # 1, 2, 4 and 8 processors in QEMU
+make test-qemu-memory # The memory of programs and of the kernel in QEMU
 make clean    # Clean build files
 ```
 
@@ -343,8 +344,9 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
   It is slower than the hardware allows, and a hub works at USB 2 speed
 - When the computer's own disk has AO OS too, one started from a stick uses, and installs to, the computer's disk
 - Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)
-- Programs are position-dependent flat images linked at 0x200000 (no relocation or dynamic linking); there is no ELF support, by design
+- Programs are position-dependent flat images linked at 0x200000 (no relocation or dynamic linking), so their code is always at the same address; there is no ELF support, by design
 - Inter-process communication is limited to pipes: one `|` per line, from a program or a printing command (`cat`, `ls`, ...) into a program
+- Memory: the first 2 GB are used. There is no swapping, and memory that programs were promised can run out when they touch it. A mapped file is a copy: changes are not saved
 - Signals: SIGINT (Ctrl+C), SIGKILL, SIGTERM, SIGUSR1/2 and SIGCHLD. Handlers run
   one at a time; `ao_sleep_ticks`, `ao_waitpid` and `ao_accept` return early for
   them, other blocking calls finish first
