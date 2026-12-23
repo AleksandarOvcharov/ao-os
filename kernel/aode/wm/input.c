@@ -66,7 +66,11 @@ static void mouse(const mouse_event_t* e) {
 
 static void key(uint8_t k) {
     window_t* win = window_focused();
-    if (k == KEY_ALT_TAB) {
+    if (k == KEY_CTRL_ESC) {
+        menu_show(!menu_is_open());
+    } else if (menu_is_open()) {
+        menu_key(k);
+    } else if (k == KEY_ALT_TAB) {
         if (window_next()) wm_activate(window_next()->id);
     } else if (!win) {
         return;

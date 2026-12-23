@@ -129,6 +129,12 @@ def desktop(q):
     q.click(60, menu(6)); time.sleep(1); q.shot("snake")
     q.check("and starts snake", q.windows() == 2 and q.at(window(3)[0] + 300, window(3)[1] + 31) == (0x55,) * 3)
 
+    q.key("q"); time.sleep(0.5)
+    q.key("ctrl-esc"); q.key("up"); q.key("esc"); q.key("ctrl-esc")
+    for _ in range(2): q.key("down")
+    q.key("ret"); time.sleep(1); q.shot("by_keyboard")
+    q.check("Ctrl+Esc, the arrows and Enter start notepad", q.windows() == 2 and q.at(window(4)[0] + 100, window(4)[1] + 100) == WHITE)
+
 def settings(q):
     q.wait_boot()
     q.type("aode\n"); time.sleep(2)

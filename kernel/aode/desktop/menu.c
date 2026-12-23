@@ -2,6 +2,7 @@
 #include "../aode_internal.h"
 #include "aob.h"
 #include "apps.h"
+#include "keyboard.h"
 #include "string.h"
 #include "system.h"
 
@@ -82,12 +83,21 @@ static void choose(int item) {
     aode_launch(path);
 }
 
-void menu_point(int x, int y) {
-    if (!menu_open) return;
-    int now = menu_has(x, y) ? item_at(x, y) : -1;
-    if (now == hot) return;
-    hot = now;
+static void mark(int item) {
+    if (item == hot) return;
+    hot = item;
     aode_damage(0, menu_y(), MENU_W, menu_h());
+}
+
+void menu_point(int x, int y) {
+    if (menu_open) mark(menu_has(x, y) ? item_at(x, y) : -1);
+}
+
+void menu_key(uint8_t key) {
+    if (key == KEY_DOWN) mark((hot + 1) % count);
+    else if (key == KEY_UP) mark(hot > 0 ? hot - 1 : count - 1);
+    else if (key == '\n' && hot >= 0) choose(hot);
+    else if (key == 27) menu_show(0);
 }
 
 void menu_press(int x, int y) {

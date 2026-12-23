@@ -5,6 +5,7 @@
 #include "aode_internal.h"
 #include "aob.h"
 #include "apps.h"
+#include "keyboard.h"
 #include "rtc.h"
 #include "system.h"
 
@@ -190,6 +191,24 @@ static void test_taskbar(void) {
     CHECK(click(50, top + 105) && then == system_reboot);
     click(20, bar);
     CHECK(click(50, top + 125) && then == system_shutdown);
+
+    menu_show(1);                                       /* by keyboard */
+    launched[0] = '\0';
+    menu_key('\n');
+    CHECK(menu_is_open() && !launched[0]);              /* nothing is chosen yet */
+    menu_key('x');
+    menu_key(KEY_DOWN);
+    menu_key(KEY_DOWN);
+    menu_key('\n');
+    CHECK(!menu_is_open() && strcmp(launched, "/snake.aob") == 0);
+    menu_show(1);
+    menu_key(KEY_UP);                                   /* the last one, and around */
+    menu_key(KEY_DOWN);
+    menu_key('\n');
+    CHECK(strcmp(launched, "/paint.aob") == 0);
+    menu_show(1);
+    menu_key(27);
+    CHECK(!menu_is_open());
 
     strcpy(cfg, "color=FFFFFF\n");
     cfg_len = 13;

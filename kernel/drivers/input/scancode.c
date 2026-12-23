@@ -57,6 +57,7 @@ unsigned char translate_scancode(unsigned char scancode) {
 
     if (alt_pressed && scancode == 0x0F) return KEY_ALT_TAB;
     if (alt_pressed && scancode == 0x3E) return KEY_ALT_F4;
+    if (ctrl_pressed && scancode == 0x01) return KEY_CTRL_ESC;
 
     if (extended_key) {
         extended_key = 0;

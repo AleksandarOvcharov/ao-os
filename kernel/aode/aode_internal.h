@@ -94,6 +94,7 @@ void menu_draw(canvas_t* c);
 int  menu_has(int x, int y);                    /* 1 if it is open and this place is on it */
 void menu_point(int x, int y);                  /* the pointer is here */
 void menu_press(int x, int y);
+void menu_key(uint8_t key);                     /* while it is open: the arrows, Enter and Esc */
 
 /* ── programs/termwin.c ─────────────────────────────────────────────────── */
 void termwin_show(void);                        /* brings the terminal to the front */
