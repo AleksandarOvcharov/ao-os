@@ -50,6 +50,9 @@ int terminal_rows(void);
 /* Draws a cell of a terminal in its window (terminal.h). */
 typedef void (*terminal_cell_fn)(void* window, int row, int col, unsigned char ch, uint32_t fg, uint32_t bg);
 /* Writes one cell of the screen now, bypassing the history (the next redraw covers it). */
+/* A line of the history, after terminal_clear() a row of the screen: this text, and spaces. Shown by the next
+ * terminal_set_cursor(). */
+void terminal_put_line(int line, const char* text, int len, uint8_t color);
 void terminal_put_cell(int row, int col, char c, uint8_t color);
 void terminal_status_update(void);   /* redraws the status bar of a graphics mode */
 void terminal_cell_at(int x, int y, int* col, int* row);   /* text cell under a pixel (640x400 pixels in text mode) */

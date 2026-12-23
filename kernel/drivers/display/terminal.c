@@ -207,10 +207,19 @@ void terminal_move_cursor(int cells) {
     move_cursor(t);
 }
 
+void terminal_put_line(int line, const char* text, int len, uint8_t color) {
+    terminal_t* t = terminal_current();
+    if (line < 0 || line >= TERM_HISTORY || len > t->stride) return;
+    memset(t->text + line * t->stride, ' ', (size_t)t->stride);
+    memcpy(t->text + line * t->stride, text, (size_t)len);
+    memset(t->colors + line * t->stride, color, (size_t)t->stride);
+}
+
 void terminal_set_cursor(int row, int col) {
     terminal_t* t = terminal_current();
     if (row >= 0 && row < TERM_HISTORY) t->line = row;
     if (col >= 0 && col < t->cols) t->column = col;
+    render(t);
     show_cursor(t);
 }
 

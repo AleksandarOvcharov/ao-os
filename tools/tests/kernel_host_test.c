@@ -7,6 +7,7 @@
 #include "string.h"
 #include "keyboard.h"
 #include "scancode.h"
+#include "../../kernel/editor/editor_internal.h"
 #include "cp1251.h"
 
 void* malloc(__SIZE_TYPE__);
@@ -29,6 +30,50 @@ static const vfs_ops_t ops = {
 };
 
 static int cwd_is(const char* d) { return strcmp(vfs_getcwd(), d) == 0; }
+
+/* The editor's keys: each letter of keys is one, the others are typed. '|' in the result is the cursor. */
+static const char* edited(const char* text, const char* keys) {
+    static editor_t e;
+    static char out[128];
+    e.cols = 10; e.top = 0; e.size = e.cursor = (int)strlen(text);
+    memcpy(e.text, text, (size_t)e.size);
+    e.goal = edit_column(&e, e.cursor);
+    for (; *keys; keys++) {
+        static const char names[] = "<>^vHEDUN";
+        static const unsigned char codes[] = { KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_HOME, KEY_END, KEY_DELETE, KEY_PAGEUP, KEY_PAGEDOWN };
+        unsigned char key = (unsigned char)*keys;
+        for (int i = 0; names[i]; i++) if (names[i] == *keys) key = codes[i];
+        edit_key(&e, key, 3);
+        edit_follow(&e, 3);
+        int rows = 0;                               /* the cursor is on the screen */
+        for (int p = e.top; p >= 0 && p != edit_row(&e, e.cursor); p = edit_next_row(&e, p)) rows++;
+        if (rows > 2) return "off the screen";
+    }
+    memcpy(out, e.text, (size_t)e.cursor);
+    out[e.cursor] = '|';
+    memcpy(out + e.cursor + 1, e.text + e.cursor, (size_t)(e.size - e.cursor));
+    out[e.size + 1] = 0;
+    return out;
+}
+
+static void edit_checks(void) {
+    static const char* const cases[][3] = {
+        { "", "<>^vHED\bUN", "|" }, { "", "ab<x", "ax|b" }, { "one\ntwo", "Hx", "one\nx|two" },
+        { "one\ntwo", "^E!", "one!|\ntwo" }, { "one\ntwo", "^ED", "one|two" }, { "one\ntwo", "H\b", "one|two" },
+        { "one\ntwo", "D", "one\ntwo|" }, { "one\ntwo", "HDD", "one\n|o" },
+        { "long line\na\nother li", "^^", "long lin|e\na\nother li" },             /* the column is kept over a short line */
+        { "a\nb\nc\nd\ne\nf", "UU", "a\nb|\nc\nd\ne\nf" }, { "a\nb\nc\nd\ne", "UUN", "a\nb\nc|\nd\ne" },
+        { "0123456789abcdefghijxy", "^", "0123456789ab|cdefghijxy" },                  /* rows of a long line */
+        { "0123456789abcdefghijxy", "^^^", "01|23456789abcdefghijxy" }, { "0123456789abc", "^EH", "|0123456789abc" },
+        { "0123456789", "^", "|0123456789" }, { "0123456789\nz", "^", "0123456789|\nz" },
+        { "\tab\nabcdef", "^", "\tab|\nabcdef" }, { "\tab\nabc", "^", "|\tab\nabc" },
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        const char* got = edited(cases[i][0], cases[i][1]);
+        if (strcmp(got, cases[i][2])) printf("edit case %u: %s\n", i, got);
+        CHECK(strcmp(got, cases[i][2]) == 0);
+    }
+}
 
 int main(void) {
     char out[8];
@@ -85,6 +130,10 @@ int main(void) {
     CHECK(translate_scancode(0xE0) == 0 && translate_scancode(0x4B) == KEY_LEFT + KEY_SHIFT);
     CHECK(translate_scancode(0xE0) == 0 && translate_scancode(0x2A) == 0 && translate_scancode(0x1E) == 'A');
     CHECK(translate_scancode(0xAA) == 0 && translate_scancode(0x1E) == 'a');
+
+    CHECK(translate_scancode(0xE0) == 0 && translate_scancode(0x47) == KEY_HOME && translate_scancode(0x47) == 0);
+    CHECK(translate_scancode(0xE0) == 0 && translate_scancode(0x4F) == KEY_END && translate_scancode(0xE0) == 0 && translate_scancode(0x53) == KEY_DELETE);
+    edit_checks();
 
     /* Alt+Shift changes the letters, in any order, but not with another key in between */
     CHECK(translate_scancode(0x38) == 0 && translate_scancode(0x2A) == 0 && !keyboard_bulgarian());
