@@ -139,6 +139,30 @@ static void test_sizes(void) {
     close_all();
 }
 
+/* Something of the title can be dragged, whatever was done to the window. */
+static void reachable(const window_t* win) {
+    int found = 0;
+    for (int x = 0; x < W; x++) for (int y = 0; y < H - TASKBAR_HEIGHT; y++) found += frame_hit(win, x, y) == HIT_TITLE && y >= win->y + BORDER && y < win->y + BORDER + TITLE_H;
+    CHECK(found >= 40 * 16);
+}
+
+static void test_moves(void) {
+    window_reset(W, H);
+    window_t* win = window_open("", 300, 100, 1, 1);
+    window_move(win, 50, 60);
+    CHECK(win->x == 50 && win->y == 60);
+    static const int far[] = { -5000, 0, 5000 };
+    for (int i = 0; i < 9; i++) {
+        window_move(win, far[i % 3], far[i / 3]);
+        reachable(win);
+    }
+    window_move(win, -5000, 0);
+    CHECK(win->x < -200);                           /* most of it may leave the screen */
+    CHECK(window_resize(win, 96, 32) == 0);
+    reachable(win);
+    close_all();
+}
+
 static void event(window_t* win, int type, int x) {
     mouse_event_t e = { .type = type, .x = x };
     window_push_event(win, &e);
@@ -199,6 +223,7 @@ int main(void) {
     test_order();
     test_limits();
     test_sizes();
+    test_moves();
     test_queues();
     test_closing();
     if (failed) return 1;

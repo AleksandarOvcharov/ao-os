@@ -29,10 +29,7 @@ static int still_there(const window_t* win) {
 
 static void dragged(const mouse_event_t* e) {
     if (action == HIT_TITLE) {
-        window_damage(held);
-        held->x = e->x - grab_x;
-        held->y = e->y - grab_y < 0 ? 0 : e->y - grab_y;        /* the title stays reachable */
-        window_damage(held);
+        window_move(held, e->x - grab_x, e->y - grab_y);
     } else if (action == HIT_RESIZE) {
         window_resize(held, e->x - grab_x, e->y - grab_y);
     } else {

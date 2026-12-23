@@ -4,6 +4,8 @@
 #include "pmm.h"
 #include "string.h"
 
+#define KEEP (2 * BUTTON_W + 44)        /* this much of a title stays on the screen: the buttons and 40 pixels to drag */
+
 static window_t windows[MAX_WINDOWS];
 static int next_id, screen_w, screen_h;
 static int shut;                                /* the desktop is ending: programs get no more windows */
@@ -75,6 +77,14 @@ void window_remove(window_t* win) {
     free_surface(pixels, win->w, win->h);
 }
 
+void window_move(window_t* win, int x, int y) {
+    int outer = win->w + 2 * BORDER;
+    window_damage(win);
+    win->x = limit(x, KEEP - outer, screen_w - KEEP);
+    win->y = limit(y, 0, screen_h - TASKBAR_HEIGHT - BORDER - TITLE_H);
+    window_damage(win);
+}
+
 int window_resize(window_t* win, int w, int h) {
     w = limit(w, 96, screen_w);
     h = limit(h, 32, screen_h);
@@ -96,6 +106,7 @@ int window_resize(window_t* win, int w, int h) {
     window_damage(win);
     arch_irq_restore(flags);
     free_surface(old, old_w, old_h);
+    window_move(win, win->x, win->y);           /* a narrower one may have ended off the screen */
     return 0;
 }
 

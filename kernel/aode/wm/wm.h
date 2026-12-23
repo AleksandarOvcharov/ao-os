@@ -38,6 +38,7 @@ void window_shut(void);                         /* no window opens any more */
 window_t* window_open(const char* title, int w, int h, uint64_t pid, int resizable);
 void window_remove(window_t* win);
 int  window_resize(window_t* win, int w, int h);
+void window_move(window_t* win, int x, int y);   /* its title stays where the pointer can take it */
 void window_damage(const window_t* win);
 void window_damage_inside(const window_t* win, int x, int y, int w, int h);
 

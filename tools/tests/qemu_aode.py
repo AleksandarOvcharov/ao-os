@@ -124,6 +124,10 @@ def desktop(q):
     q.click(*close_box(2, 640)); time.sleep(1)
     q.check("its close button ends it", q.windows() == 1)
 
+    tx, ty = window(1)
+    q.drag(tx + 100, ty - 10, 100, 767); q.shot("low")
+    q.check("a window cannot be dragged under the bar", q.at(200, BAR - 10) == NAVY)
+    q.drag(200, BAR - 10, tx + 200, ty - 10)
     q.click(130, 420); q.type("rm paint.aob\n"); time.sleep(0.5)
     q.click(*icon(2), 2); q.shot("not_found")
     q.check("the bar says that a program is missing", q.word("notice") == int.from_bytes(b"Not ", "little"))
