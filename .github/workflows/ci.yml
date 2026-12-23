@@ -68,3 +68,7 @@ jobs:
         env:
           AO_NM: nm
         run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy test-qemu-uefi
+      - name: Keep devices away from memory with the IOMMU
+        env:
+          AO_NM: nm
+        run: make CC="gcc $FLAGS" LD="gcc" OBJCOPY=objcopy test-qemu-iommu

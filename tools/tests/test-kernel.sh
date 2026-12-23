@@ -8,5 +8,6 @@ mkdir -p "$ROOT/build"
 $CC -std=gnu99 -Wall -Wextra -Werror -fno-builtin -DRAMFS_HOST_TEST -I"$ROOT/include" -I"$ROOT/kernel/drivers/include" \
     "$ROOT/tools/tests/kernel_host_test.c" "$ROOT/kernel/fs/vfs/vfs.c" "$ROOT/kernel/fs/ramfs/ramfs.c" \
     "$ROOT/kernel/memory/pmm.c" "$ROOT/kernel/lib/string.c" "$ROOT/kernel/drivers/input/scancode.c" "$ROOT/kernel/editor/text.c" \
+    "$ROOT/kernel/drivers/iommu/dmar.c" \
     -o "$ROOT/build/kernel-host-test"
 "$ROOT/build/kernel-host-test"

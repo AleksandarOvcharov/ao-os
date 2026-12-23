@@ -1,4 +1,4 @@
-/* Host test: paths with directories (vfs.c over ramfs) and page ranges (pmm.c). */
+/* Host test: paths with directories (vfs.c over ramfs), page ranges (pmm.c) and the table of IOMMUs (dmar.c). */
 #include <stdio.h>
 #include <stdint.h>
 #include "ramfs.h"
@@ -9,6 +9,8 @@
 #include "scancode.h"
 #include "../../kernel/editor/editor_internal.h"
 #include "cp1251.h"
+#include "pci.h"
+#include "../../kernel/drivers/iommu/dmar.h"
 
 void* malloc(__SIZE_TYPE__);
 void free(void*);
@@ -22,6 +24,31 @@ char _kernel_start[1], _kernel_end[1];
 
 static int checks, failed;
 #define CHECK(x) do { checks++; if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); failed++; } } while (0)
+
+/* One bridge, at 0:1.0, with the buses 2 to 4 behind it. */
+uint32_t pci_config_read32(uint8_t bus, uint8_t slot, uint8_t function, uint8_t offset) {
+    return offset == 0x18 && !bus && slot == 1 && !function ? 0x00040200 : 0;
+}
+
+static void dmar_checks(void) {
+    static uint8_t t[] = {
+        [48] = 0, 0, 24, 0, 0, 0, 0, 0,  0, 0, 0xD6, 0xFE, 0, 0, 0, 0,  1, 8, 0, 0, 0, 0, 2, 0,        /* a unit for 0:2.0 */
+        0, 0, 48, 0, 1, 0, 0, 0,  0, 0, 0xD7, 0xFE, 0, 0, 0, 0,                                        /* one for the rest, */
+        3, 8, 0, 0, 0, 0xF0, 31, 0,  1, 10, 0, 0, 0, 0, 1, 0, 5, 1,  2, 8, 0, 0, 0, 0, 1, 0,  4, 6 + 2, 0, 0, 0, 0,   /* by name 2:5.1 and the bridge */
+    };
+    static dmar_t d;
+    uint32_t size = 48 + 24 + 16 + 8 + 10 + 8 + 8;
+    t[48 + 24 + 2] = (uint8_t)(size - 72);
+    CHECK(dmar_parse(t, size, &d) == 0 && d.nunits == 2 && d.nregions == 0 && d.units[0].registers == 0xFED60000);
+    CHECK(d.units[1].scope.count == 2 && d.units[1].scope.ranges[0].first == 0x229 && d.units[1].scope.ranges[1].last == 0x4FF);
+    CHECK(dmar_unit_of(&d, 0x10) == &d.units[0] && dmar_unit_of(&d, 0x11) == &d.units[1] && dmar_has(&d.units[1].scope, 0x300) && !dmar_has(&d.units[1].scope, 0x500));
+    for (uint32_t n = 49; n < size; n++) CHECK(n == 72 || dmar_parse(t, n, &d) == -1);      /* cut off anywhere but between two */
+    t[50] = 0;
+    CHECK(dmar_parse(t, size, &d) == -1);                   /* a length of 0 must not go on forever */
+    t[50] = 24; t[65] = 0;
+    CHECK(dmar_parse(t, size, &d) == -1);
+    CHECK(dmar_parse(t, 48, &d) == -1);
+}
 
 static const vfs_ops_t ops = {
     .name = "ramfs", .create = ramfs_create, .read = ramfs_read, .delete = ramfs_delete,
@@ -171,6 +198,8 @@ int main(void) {
     CHECK(utf8_to_cp1251(line, 5, 0) == -1 && utf8_to_cp1251(line, 5, 1) == 2 && line[1] == '?');
     CHECK(utf8_to_cp1251(line, 0, 1) == 0 && utf8_unfinished("ab\xD0", 3) == 1 && utf8_unfinished("a\xE2\x80", 3) == 2);
     CHECK(utf8_unfinished("\xD0\xBF", 2) == 0 && utf8_unfinished("ab", 2) == 0 && utf8_unfinished("\x80\x80\x80\x80", 4) == 0);
+
+    dmar_checks();
 
     if (failed) return 1;
     printf("PASS kernel (%d checks)\n", checks);

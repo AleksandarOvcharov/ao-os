@@ -49,7 +49,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi host-tools
+.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu host-tools
 
 all: iso
 
@@ -211,6 +211,10 @@ test-qemu-usb: iso host-tools
 # AO OS started by UEFI firmware from a stick, without a PIT, and installed on an eMMC (needs QEMU's edk2 or OVMF)
 test-qemu-uefi: iso usb host-tools
 	$$(command -v python3 || echo python) tools/tests/qemu_uefi.py
+
+# The IOMMU (VT-d) keeps devices away from memory that is not theirs
+test-qemu-iommu: iso usb host-tools
+	$$(command -v python3 || echo python) tools/tests/qemu_iommu.py
 
 test-net:
 	sh tools/tests/test-net.sh
