@@ -1,9 +1,8 @@
 /* Where keys and mouse events go: the bar, the frames, the windows or the desktop */
 #include "wm.h"
+#include "bar.h"
 #include "keyboard.h"
 #include "ksignal.h"
-
-enum { MOVED = 1, PRESSED, RELEASED, WHEEL };
 
 static window_t* held;          /* the window a button went down in: it gets everything until the release */
 static int action;              /* HIT_TITLE: moving it, HIT_RESIZE, HIT_INSIDE: its program's */
@@ -74,7 +73,7 @@ static void key(uint8_t k) {
     } else if (k == KEY_ALT_F4) {
         window_ask_close(win);
     } else if (win->pid) {
-        window_push_key(win, k);
+        window_push_key(win, layout_key(k));
     } else if (k != 3 || !signal_interrupt_foreground()) {      /* Ctrl+C in the terminal */
         keyboard_give(k);
     }
@@ -83,5 +82,8 @@ static void key(uint8_t k) {
 void input_run(void) {
     mouse_event_t e;
     while (mouse_next_event(&e)) mouse(&e);
-    for (uint8_t k; (k = keyboard_take()) != 0; ) if (!taskbar_key(k)) key(k);
+    for (uint8_t k; (k = keyboard_take()) != 0; ) {
+        if (k == KEY_ALT_SHIFT) tray_language();
+        else if (!taskbar_key(layout_key(k))) key(k);           /* the terminal stays English: its commands are */
+    }
 }

@@ -8,6 +8,7 @@
  *   wallpaper.c what is behind everything
  *   desktop.c   the icons on it
  *   taskbar.c   the bar, its menu and clock
+ *   layout.c    the keyboard's language
  *   config.c    /aode.cfg
  *   aode.c      the main loop, which calls the others
  *
@@ -90,6 +91,13 @@ void taskbar_draw(canvas_t* c);                 /* over the windows: the bar and
 int  taskbar_mouse(const mouse_event_t* e);     /* gets every event first; 1 if it was for the bar */
 int  taskbar_key(uint8_t key);                  /* the same for a key: 1 while its menu is open */
 void taskbar_tick(void);                        /* many times a second: damage what changed */
+
+/* ── layout.c ──────────────────────────────────────────────────────────── */
+void layout_init(void);                         /* English */
+void layout_switch(void);
+int  layout_bulgarian(void);
+uint8_t layout_key(uint8_t key);                /* what the key types in this language */
+char layout_latin(char letter);                 /* the Latin letter on the same key */
 
 /* ── config.c ───────────────────────────────────────────────────────────── */
 typedef struct {

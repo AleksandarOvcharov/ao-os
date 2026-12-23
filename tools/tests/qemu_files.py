@@ -92,7 +92,7 @@ class Qemu:
         for line in self.cmd("xp /%dxb 0x%x" % (30 * STRIDE, SYMS["term_buffer"] + first * STRIDE), 1.2).splitlines():
             m = re.match(r"[0-9a-f]+:\s+(.*)", line.strip())
             if m: data += [int(x, 16) for x in re.findall(r"0x([0-9a-f]{2})", m.group(1))]
-        return "\n".join("".join(chr(b) if 32 <= b < 127 else " " for b in data[r * STRIDE:(r + 1) * STRIDE]).rstrip()
+        return "\n".join("".join(chr(b) if 32 <= b < 127 else bytes([b]).decode("cp1251") if b >= 0xC0 else " " for b in data[r * STRIDE:(r + 1) * STRIDE]).rstrip()
                          for r in range(cur - first + 1))
     def wait_for(self, text, seconds):
         end = time.time() + seconds

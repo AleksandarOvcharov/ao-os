@@ -3,13 +3,13 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|browser|bar|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|browser|bar|bulgarian|leaving|memory|install]
 """
 import http.server, os, re, shutil, subprocess, sys, threading, time
 import qemu_files
 from qemu_files import Qemu, ROOT, SYMS
 
-qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc'})
+qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '[': 'bracket_left', '!': 'shift-1', ',': 'comma', 'Z': 'shift-z'})
 OUT = os.path.join(ROOT, "build", "qemu-aode")
 PORT = 5711                                    # and the next ones, one for each part
 
@@ -271,6 +271,23 @@ def browser(q):
     q.say("cat page.htm", "a page")
     site.shutdown()
 
+def bulgarian(q):
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(1), 2); time.sleep(1)
+    q.key("alt-shift"); q.type("Zdrawej, swqt! ["); q.key("alt-shift"); q.type(" abc"); time.sleep(0.3); q.shot("typed")
+    q.key("ctrl-s"); q.type("bg.txt\n"); time.sleep(0.8); q.key("ctrl-q"); time.sleep(0.5)
+    q.click(300, 300); q.say("cat bg.txt", "Здравей, свят! ш abc"); q.shot("terminal")
+    q.say("ls", "bg.txt (32 bytes)")                # in UTF-8 on the disk
+    q.key("alt-shift"); q.say("echo english", "english")
+    q.type("notepad.aob bg.txt\n"); time.sleep(1.5); q.type("q"); q.shot("again"); q.key("ctrl-s"); q.key("ctrl-q"); time.sleep(0.5)
+    q.click(300, 300); q.say("cat bg.txt", "яЗдравей, свят! ш abc")
+    q.click(140, BAR + 20); q.type("note\n"); time.sleep(1.5); q.shot("search")
+    q.check("the search finds programs in Bulgarian too", q.windows() == 2)
+    q.key("ctrl-q"); time.sleep(0.5)
+    q.click(300, 300); q.type("clear\naode exit\n"); time.sleep(1.5)
+    q.say("cat bg.txt", "яЗдравей, свят! ш abc"); q.shot("text_screen")
+
 def leaving(q):
     q.wait_boot()
     q.type("aode\n"); time.sleep(2)
@@ -359,7 +376,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, files, browser, bar, leaving, memory, install]
+PARTS = [desktop, settings, notepad, files, browser, bar, bulgarian, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)

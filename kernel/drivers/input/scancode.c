@@ -30,8 +30,10 @@ unsigned char translate_scancode(unsigned char scancode) {
     }
 
     if (scancode == 0x2A || scancode == 0x36) {
+        int again = shift_pressed;              /* a held key repeats */
         shift_pressed = 1;
-        return 0;
+        extended_key = 0;
+        return alt_pressed && !again ? KEY_ALT_SHIFT : 0;
     }
     if (scancode == 0xAA || scancode == 0xB6) {
         shift_pressed = 0;
@@ -45,9 +47,10 @@ unsigned char translate_scancode(unsigned char scancode) {
         return 0;
     }
     if ((scancode & 0x7F) == 0x38) {
+        int again = alt_pressed;
         alt_pressed = !(scancode & 0x80);
         extended_key = 0;
-        return 0;
+        return alt_pressed && !again && shift_pressed ? KEY_ALT_SHIFT : 0;
     }
 
     if (scancode & 0x80) {

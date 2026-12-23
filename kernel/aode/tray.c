@@ -24,6 +24,7 @@ void tray_init(int width, int y) {
     screen_w = width;
     bar_y = y;
     tip = -1;
+    layout_init();
     has_battery = battery_present();
     online = 0;
     clock_text[0] = date_text[0] = '\0';
@@ -59,7 +60,7 @@ static void tell(const char* first, const char* second) {
 }
 
 static void write_tip(void) {
-    if (tip == LANGUAGE) tell("Keyboard: English (US)", "There is no other one yet.");
+    if (tip == LANGUAGE) tell(layout_bulgarian() ? "Keyboard: Bulgarian (phonetic)" : "Keyboard: English (US)", "Alt+Shift or a click changes it.");
     else if (tip == BATTERY && has_battery) tell("This computer has a battery.", "Its charge cannot be read yet.");
     else if (tip == BATTERY) tell("No battery found", "Runs on mains power.");
     else if (tip == SOUND) tell("No sound", "There is no sound driver yet.");
@@ -70,10 +71,17 @@ static void write_tip(void) {
     else tell("Network: not connected", "The network does not answer.");
 }
 
+void tray_language(void) {
+    layout_switch();
+    if (tip == LANGUAGE) { damage_tip(); write_tip(); damage_tip(); }
+    aode_damage(sign_x(LANGUAGE), bar_y, LANG_W, TASKBAR_HEIGHT);
+}
+
 void tray_press(int x) {
     int now = -1;
     for (int i = 0; i < SIGNS && x >= 0; i++) if (x >= sign_x(i) && x < sign_x(i + 1)) now = i;
-    if (now == tip) now = -1;
+    if (now == LANGUAGE) tray_language();
+    else if (now == tip) now = -1;
     damage_tip();
     tip = now;
     if (tip < 0) return;
@@ -83,7 +91,7 @@ void tray_press(int x) {
 
 void tray_draw(canvas_t* c) {
     int y = bar_y + (TASKBAR_HEIGHT - 20) / 2;
-    canvas_letters(c, sign_x(LANGUAGE) + 4, y + 1, "ENG", C_BAR_TEXT);
+    canvas_letters(c, sign_x(LANGUAGE) + 4, y + 1, layout_bulgarian() ? "\xC1\xC3\xD0" : "ENG", C_BAR_TEXT);
     icon_draw(c, sign_x(BATTERY) + 5, y, has_battery ? "battery" : "mains", 20);
     icon_draw(c, sign_x(NETWORK) + 5, y, online ? "net_on" : "net_off", 20);
     icon_draw(c, sign_x(SOUND) + 5, y, "sound_off", 20);

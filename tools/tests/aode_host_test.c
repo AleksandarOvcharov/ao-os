@@ -248,6 +248,11 @@ static void test_search(void) {
     for (int i = 0; i < 100; i++) type("x");
     draw();
     CHECK(strlen(menu_query()) == 40);
+    type("\x1B");
+    click(100, bar);
+    type("\xF1\xED\xE0\n");                            /* the keys of "sna" with the Bulgarian keyboard */
+    CHECK(strcmp(launched, "/snake.aob") == 0);
+    click(100, bar);
     launched[0] = '\0';
     type("\x1B");
     CHECK(!menu_is_open() && !launched[0] && !taskbar_key('x'));
@@ -301,7 +306,12 @@ static void test_tray(void) {
     draw();
     tip_under = screen[(H - TASKBAR_HEIGHT - 10) * W + W - 10];
     CHECK(!tip_seen());
-    for (int i = 0; i < 4; i++) {
+    CHECK(click(x + 10, bar) && tip_seen() && layout_bulgarian());
+    CHECK(layout_key('q') == 0xFF && layout_key('Q') == 0xDF && layout_key('{') == 0xD8 && layout_key('1') == '1' && layout_key(KEY_UP) == KEY_UP);
+    for (int c = 33; c < 127; c++) if (layout_key((uint8_t)c) != c) CHECK(layout_key((uint8_t)layout_latin((char)layout_key((uint8_t)c))) >= 0xE0);
+    CHECK(click(x + 10, bar) && tip_seen() && !layout_bulgarian() && layout_key('q') == 'q');     /* and back */
+    CHECK(!click(300, 200) && !tip_seen());
+    for (int i = 1; i < 4; i++) {
         CHECK(click(x + (i ? 36 + 30 * (i - 1) : 0) + 10, bar) && tip_seen());
         CHECK(click(x + (i ? 36 + 30 * (i - 1) : 0) + 10, bar) && !tip_seen());       /* again: gone */
     }

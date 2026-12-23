@@ -11,6 +11,7 @@
 #define KEY_PAGEDOWN 0x85
 #define KEY_ALT_TAB  0x86
 #define KEY_ALT_F4   0x87
+#define KEY_ALT_SHIFT 0x88
 
 void keyboard_init(void);
 void keyboard_irq_handler(void);

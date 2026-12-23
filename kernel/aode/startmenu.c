@@ -2,6 +2,7 @@
 #include "bar.h"
 #include "fs.h"
 #include "keyboard.h"
+#include "letters.h"
 #include "string.h"
 
 #define MENU_X 4
@@ -64,15 +65,19 @@ static void damage(void) {              /* from the old or new top of the menu t
 }
 
 static void find(void) {
+    char typed[MAX_QUERY + 1];                  /* a program is found in either keyboard language */
+    int n = 0;
+    for (; query[n]; n++) typed[n] = layout_latin(query[n]);
+    typed[n] = '\0';
     if (is_open) damage();
     count = 0;
     for (int first = 1; first >= 0; first--)    /* those that begin with it are first */
         for (int i = 0; i < program_count && (count + 2) * ITEM_H + 2 * EDGE + 4 <= bar_y; i++) {
             char name[MAX_NAME + 1];
             short_name(name, i);
-            if (has(name, query) && begins(name, query) == first) items[count++] = i;
+            if (has(name, typed) && begins(name, typed) == first) items[count++] = i;
         }
-    if (has("Exit to shell", query)) items[count++] = EXIT;
+    if (has("Exit to shell", typed)) items[count++] = EXIT;
     if (!count) items[count++] = WEB;
     hot = query[0] ? 0 : -1;
     damage();
@@ -172,6 +177,6 @@ int menu_key(uint8_t key) {
         hot = key == KEY_DOWN ? (hot + 1) % count : hot <= 0 ? count - 1 : hot - 1;
         damage();
     } else if (key == '\b' && n) { query[n - 1] = '\0'; find(); }
-    else if (key >= ' ' && key < 127 && n < MAX_QUERY) { query[n] = (char)key; query[n + 1] = '\0'; find(); }
+    else if (letter_key(key) && n < MAX_QUERY) { query[n] = (char)key; query[n + 1] = '\0'; find(); }
     return 1;
 }
