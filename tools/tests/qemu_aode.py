@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|typing|cyrillic|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|typing|terminals|cyrillic|install]
 """
 import os, re, shutil, subprocess, sys, time
 import qemu_files
@@ -101,7 +101,7 @@ def window(n):
 def icon(n): return 56, 28 + 72 * n         # files, notepad, paint, snake, settings
 
 def menu(n):
-    """A line of the start menu, counted from below: Shut down, Restart, Exit, Terminal, fm, snake."""
+    """A line of the start menu, counted from below: Shut down, Restart, Exit, New terminal, Terminal, fm, snake."""
     return BAR + 7 - 20 * n
 
 def close_box(n, w): return window(n)[0] + w - 11, window(n)[1] - 11
@@ -135,7 +135,7 @@ def desktop(q):
 
     q.click(20, BAR + 12); q.point(60, BAR - 100); q.shot("menu")
     q.check("the start menu opens", q.at(150, BAR - 10) == GREY)
-    q.click(60, menu(6)); time.sleep(1); q.shot("snake")
+    q.click(60, menu(7)); time.sleep(1); q.shot("snake")
     q.check("and starts snake", q.windows() == 2 and q.at(window(3)[0] + 300, window(3)[1] + 31) == (0x55,) * 3)
 
     q.key("q"); time.sleep(0.5)
@@ -353,6 +353,64 @@ def typing(q):
     text = q.screen().replace("\n", "")
     q.check("a line longer than the window can be edited", text.count("01234+56789" + "0123456789" * 7) == 2 and "clear" not in text)
 
+def size(app): return str(os.path.getsize(os.path.join(ROOT, "build", "apps", app + ".aob")))
+
+def terminals(q):
+    q.wait_boot()
+    q.type("mkdir docs\n"); q.type("mkdir gone\n"); q.type("aode\n"); time.sleep(2)
+    def new(): q.click(20, BAR + 12); q.click(60, menu(4)); time.sleep(0.5)
+    def first(): q.click(130, 420)
+    def second(): q.click(780, 460)                             # what the first one does not cover
+    new(); q.shot("two")
+    x, y = window(2)
+    q.check("the menu opens another terminal", q.windows() == 2 and q.title(1) == "Terminal 2" and q.at(x + 300, y + 200) == (0, 0, 0))
+    q.type("cd docs\n"); q.type("write a.txt one-two\n"); time.sleep(0.5)
+    first(); q.say("pwd", "\n/\n"); q.say("cat docs/a.txt", "\none-two")
+    q.check("each has its own text", "write" not in q.screen())
+    q.type("rm docs/a.txt\n"); second(); q.key("up"); q.key("ret"); time.sleep(0.5)
+    first(); q.say("cat docs/a.txt", "\none-two"); q.check("and its own history", q.windows() == 2)
+
+    second(); q.type("clear\n"); q.type("cat a.txt\n"); time.sleep(0.5)
+    q.drag(x + 1, y + 24, x + 7 * 8, y + 24); q.shot("selected"); q.key("ctrl-c")
+    first(); q.type("clear\n"); q.type("echo "); q.key("ctrl-v"); time.sleep(0.5); q.type("-three\n"); time.sleep(0.5)
+    q.check("text goes from one to the other", "\none-two-three" in q.screen())
+
+    q.type("edit y.txt\n"); time.sleep(0.5); q.type("abc")
+    second(); q.type("edit x.txt\n"); time.sleep(0.5); q.type("one"); first(); q.type("def"); second(); q.type("two"); q.shot("editors"); q.key("esc")
+    first(); q.key("esc"); time.sleep(1)
+    q.say("cat y.txt", "\nabcdef"); q.say("cat docs/x.txt", "\nonetwo")
+
+    second(); q.type("/fm.aob\n"); time.sleep(1); q.shot("programs")
+    first(); q.say("ps", "RUNNING"); q.check("a program runs in one beside the shell of the other", " fm" in q.screen())
+    q.type("fm.aob\n"); time.sleep(1); q.shot("both"); second(); q.key("ctrl-c"); time.sleep(0.5); q.type("write c.txt back\n"); time.sleep(0.5); q.shot("one")
+    first(); q.key("ctrl-c"); time.sleep(0.5); q.say("cat docs/c.txt", "\nback")
+    q.say("ps", "RUNNING"); q.check("Ctrl+C ends only the one in front", " fm" not in q.screen())
+
+    q.type("cp paint.aob p1\n"); second(); q.type("cp /snake.aob s1\n"); q.type("tree\n"); first(); q.type("cp notepad.aob n1\n"); second(); q.type("cp /wc.aob w1\n"); time.sleep(2)
+    first(); q.say("wc p1", size("paint")); q.say("wc docs/s1", size("snake")); q.say("wc n1", size("notepad")); q.say("wc docs/w1", size("wc"))
+
+    second(); q.type("cd /gone\n"); time.sleep(0.5)
+    first(); q.type("rmdir gone\n"); second(); q.type("write lost.txt x\n"); time.sleep(0.5); q.shot("gone")
+    first(); q.say("ls", "docs"); q.check("nothing is written elsewhere when the folder is gone", "lost.txt" not in q.screen())
+
+    before = q.word("free_pages")
+    for _ in range(3): new(); q.key("alt-f4"); time.sleep(0.5)
+    q.check("a closed one gives its memory back", q.windows() == 2 and q.word("free_pages") == before)
+    second(); q.type("fm.aob\n"); time.sleep(1)
+    q.click(*close_box(2, 640)); time.sleep(1); q.shot("closed")
+    q.check("closing one ends its program too", q.windows() == 1)
+
+    first(); q.type("edit y.txt\n"); time.sleep(0.5); q.click(20, BAR + 12); q.click(60, menu(6)); time.sleep(1.5); q.shot("fm")
+    q.check("a text program gets a new terminal when the first is busy", q.windows() == 2 and q.title(1) == "Terminal 2")
+    q.key("ctrl-c"); time.sleep(0.5); q.type("reboot\n"); time.sleep(1.5)
+    q.check("reboot there waits for the editor in the first", q.windows() == 2 and q.word("redirected") == 1)
+    q.key("esc"); time.sleep(0.5)
+    q.click(300, BAR + 12); q.type("aode exit\n"); time.sleep(2); q.shot("left")
+    q.check("and the desktop can be left from there", q.word("redirected") == 0)
+    q.say("echo alone", "\nalone")
+    q.type("aode\n"); time.sleep(2); new(); q.type("reboot\n"); time.sleep(3); q.shot("rebooted")
+    q.check("reboot works from there", q.w != 1024)              # the boot menu is in text mode
+
 def cyrillic(q):
     word, page = "\u0437\u0434\u0440\u0430\u0432\u0435\u0439", "\u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0430"
     q.wait_boot()
@@ -402,7 +460,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, typing, cyrillic, install]
+PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, typing, terminals, cyrillic, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
