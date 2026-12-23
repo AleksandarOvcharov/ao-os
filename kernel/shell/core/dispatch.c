@@ -43,6 +43,7 @@ static const command_t commands[] = {
     { "mount",       cmd_mount, 0, 0, 0 },
     { "umount",      cmd_umount, 0, 0, 0 },
     { "mounts",      0, cmd_mounts, 1, 0 },
+    { "lsusb",       0, cmd_lsusb, 0, 0 },
     { "install",     0, cmd_install, 1, 0 },
     { "mkdir",       cmd_mkdir, 0, 0, 0 },
     { "rmdir",       cmd_rmdir, 0, 0, 0 },

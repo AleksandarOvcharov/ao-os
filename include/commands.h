@@ -1,6 +1,8 @@
 #ifndef COMMANDS_H
 #define COMMANDS_H
 
+#include <stdint.h>
+
 void cmd_help(void);
 void cmd_clear(void);
 void cmd_aode(const char* args);
@@ -38,6 +40,8 @@ void cmd_checkfs(void);
 void cmd_mount(const char* args);
 void cmd_umount(const char* args);
 void cmd_mounts(void);
+void cmd_lsusb(void);
+void print_uint32(uint32_t n);
 void cmd_install(void);
 void cmd_mkdir(const char* args);
 void cmd_rmdir(const char* args);

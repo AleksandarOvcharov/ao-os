@@ -20,6 +20,7 @@
 #include "net.h"
 #include "crypto.h"
 #include "aode.h"
+#include "usb.h"
 
 /* Boot flag written by stage2 bootloader at physical 0x7000:
  *   0x00 = normal boot
@@ -82,6 +83,9 @@ void kernel_main(void) {
     pci_init();
     timer_wait(10);
 
+    klog_info("Looking for USB devices...");
+    usb_init();
+
     if (random_init() != 0) klog_info("No trustworthy randomness: HTTPS is disabled");
 
     klog_info("Initializing network stack...");
@@ -110,6 +114,7 @@ void kernel_main(void) {
     }
 
     scheduler_start();
+    usb_start();
 
     shell_init();
     if (aode_boot_wanted() && !stay_in_shell()) aode_start();

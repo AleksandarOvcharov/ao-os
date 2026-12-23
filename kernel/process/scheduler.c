@@ -1,6 +1,7 @@
 /* The timer-driven round-robin scheduler and sleeping. */
 #include "process_internal.h"
 #include "panic.h"
+#include "usb.h"
 
 static int scheduling_enabled = 0;
 
@@ -103,6 +104,7 @@ uint64_t schedule_yield(uint64_t current_rsp) {
  * Returns the kernel stack pointer to restore (may be a different process). */
 uint64_t schedule_tick(uint64_t current_rsp) {
     timer_tick();
+    usb_tick();
     process_t* urgent = wake_sleepers();
     net_tick();
 

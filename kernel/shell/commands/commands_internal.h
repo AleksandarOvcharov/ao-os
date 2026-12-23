@@ -37,7 +37,6 @@ typedef struct {
 } wget_ctx_t;
 
 void cmd_color(const char* args);
-void print_uint32(uint32_t n);
 void print_size(size_t bytes);
 void print_2digit(uint8_t val);
 void put_u32(uint32_t n);

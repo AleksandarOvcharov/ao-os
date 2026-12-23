@@ -1,0 +1,18 @@
+#ifndef DISK_H
+#define DISK_H
+
+#include <stdint.h>
+
+/* All disks: 0 and 1 are the ATA master and slave, those on USB have higher numbers. A number is never
+ * given to another disk: what was opened on a stick does not end up on the next one in the same port. */
+#define DISK_NONE 0xFFFFFFFFu
+
+int disk_is_available(uint32_t disk);
+void disk_select(uint32_t disk);                /* the calls below are about this one */
+uint32_t disk_selected(void);
+uint32_t disk_get_sector_count(void);
+int disk_read_sector(uint32_t lba, uint8_t* buffer);
+int disk_write_sector(uint32_t lba, const uint8_t* buffer);
+uint32_t disk_boot(void);                       /* the one with the kernel that runs now, or DISK_NONE */
+
+#endif
