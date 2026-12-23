@@ -24,6 +24,16 @@ void canvas_fill(canvas_t* c, int x, int y, int w, int h, uint32_t rgb) {
     }
 }
 
+/* Text cut to max characters. */
+void canvas_label(canvas_t* c, int x, int y, const char* s, int max, uint32_t fg) {
+    char cut[40];
+    if (max > (int)sizeof cut - 1) max = sizeof cut - 1;
+    int n = 0;
+    while (n < max && s[n]) { cut[n] = s[n]; n++; }
+    cut[n] = '\0';
+    canvas_text(c, x, y, cut, fg, NO_COLOR);
+}
+
 void canvas_blit(canvas_t* c, int x, int y, int w, int h, const uint32_t* pixels) {
     int cx = x, cy = y, cw = w, ch = h;
     if (!clip(c, &cx, &cy, &cw, &ch)) return;

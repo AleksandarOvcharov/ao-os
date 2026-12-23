@@ -41,6 +41,7 @@ typedef struct {
 
 void canvas_fill(canvas_t* c, int x, int y, int w, int h, uint32_t rgb);
 void canvas_text(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t bg);   /* 8x16 */
+void canvas_label(canvas_t* c, int x, int y, const char* s, int max, uint32_t fg);      /* cut to max characters */
 void canvas_blit(canvas_t* c, int x, int y, int w, int h, const uint32_t* pixels);
 void canvas_box(canvas_t* c, int x, int y, int w, int h, int pressed);   /* a grey box with 3D edges */
 
@@ -81,6 +82,15 @@ void taskbar_init(int width, int height);
 void taskbar_draw(canvas_t* c);                 /* over the windows: the bar and its open menu */
 int  taskbar_mouse(const mouse_event_t* e);     /* gets every event first; 1 if it was for the bar */
 void taskbar_tick(void);                        /* many times a second: damage what changed */
+
+/* ── desktop/menu.c ─────────────────────────────────────────────────────── */
+void menu_init(int bar_y);
+int  menu_is_open(void);
+void menu_show(int open);
+void menu_draw(canvas_t* c);
+int  menu_has(int x, int y);                    /* 1 if it is open and this place is on it */
+void menu_point(int x, int y);                  /* the pointer is here */
+void menu_press(int x, int y);
 
 /* ── core/config.c ───────────────────────────────────────────────────────────── */
 typedef struct {

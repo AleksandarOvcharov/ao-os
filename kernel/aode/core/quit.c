@@ -28,8 +28,8 @@ int quit_sweep(void) {
 }
 
 /* When the desktop was asked to quit: asks every program with a window to end, as its close button
- * does. 1 when none is left. If one
- * stays for a second, it may be asking about unsaved text: the desktop stays too, with it in front. */
+ * does. 1 when none is left. If one stays for a second, it may be asking about unsaved text: the
+ * desktop stays too, with it in front. */
 int quit_ready(void) {
     static uint32_t asked_at;                   /* 0: not yet */
     if (!quitting) return 0;
