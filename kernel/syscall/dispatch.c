@@ -4,7 +4,7 @@
 #include "timer.h"
 #include "ksignal.h"
 
-int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) {
+int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) {
     switch (num) {
         case SYS_PRINT: {
             if (!arg1) return 0;
@@ -206,7 +206,7 @@ void syscall_entry(cpu_context_t* ctx) {
     if (ctx->rax == SYS_SIGRETURN) {        /* replaces the whole context */
         if (signal_return(ctx) != 0) process_exit(128 + SIGKILL);
     } else {
-        ctx->rax = (uint64_t)(int64_t)syscall_dispatch(ctx->rax, ctx->rbx, ctx->rcx, ctx->rdx);
+        ctx->rax = (uint64_t)syscall_dispatch(ctx->rax, ctx->rbx, ctx->rcx, ctx->rdx);
     }
     asm volatile("cli");                    /* iretq turns them back on */
     int fatal = signal_deliver(ctx);

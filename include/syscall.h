@@ -42,7 +42,6 @@
 #define SYS_READDIR     36
 #define SYS_MKDIR       37
 #define SYS_UNLINK      38
-#define SYS_SBRK        39
 #define SYS_CHDIR       40
 #define SYS_GETCWD      41
 #define SYS_GETKEY      42
@@ -61,6 +60,7 @@
 #define SYS_WINDOW_TITLE 55
 #define SYS_CLIP_SET    56
 #define SYS_CLIP_GET    57
+#define SYS_SBRK        58      /* 39 until it returned an address: older programs get -1 */
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -91,7 +91,7 @@ typedef struct {
 #define AO_MOUSE_MIDDLE 4
 
 void syscall_init(void);
-int  syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3);
+int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3);
 
 /* Releases every open file descriptor owned by pid. Called once a process
  * is fully torn down (process_cleanup in process.c) so a dead process's

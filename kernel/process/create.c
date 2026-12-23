@@ -26,12 +26,6 @@ void process_cleanup(process_t* p) {
     /* Normally already done on exit; kept as a safety net. */
     close_process_pipes(p);
 
-    for (int i = 0; i < p->user_page_count; i++) {
-        if (p->user_pages[i]) pmm_free_page(p->user_pages[i]);
-        p->user_pages[i] = 0;
-    }
-    p->user_page_count = 0;
-
     if (p->cr3 && p->cr3 != vmm_get_kernel_cr3()) vmm_destroy_address_space(p->cr3);
     p->cr3 = 0;
 }
@@ -80,8 +74,6 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     p->urgent = 0;
     p->stdin_pipe = -1;
     p->stdout_pipe = -1;
-    p->user_page_count = 0;
-    p->heap_end = USER_HEAP_BASE;
     strcpy(p->cwd, current_process->cwd);
 
     /* Set up kernel stack */
@@ -101,24 +93,11 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     if (is_user) {
         ctx->cs = SEL_USER_CS;
         ctx->ss = SEL_USER_DS;
-        ctx->rsp = USER_STACK_TOP;
+        process_areas_init(p);
+        ctx->rsp = p->areas[AREA_STACK].end;
 
-        /* Stack, API, and argv pages hold data, never code - mark them
-         * non-executable (W^X) so a stack/data buffer overflow can't be
-         * turned into shellcode execution. */
-        uint64_t data_flags = PTE_WRITABLE | (vmm_nx_supported() ? PTE_NX : 0);
-
-        /* User stack pages */
-        for (int i = 0; i < PROCESS_USER_STACK_PAGES; i++) {
-            uint64_t addr = USER_STACK_BASE + (uint64_t)i * PAGE_SIZE;
-            if (process_map_user_page(p, addr, data_flags) != 0) {
-                process_cleanup(p);
-                p->state = PROC_UNUSED;
-                return 0;
-            }
-        }
-
-        /* API and argv pages */
+        /* The API and argv pages hold data, never code. */
+        uint64_t data_flags = p->areas[AREA_STACK].flags;
         if (process_map_user_page(p, USER_API_BASE, data_flags) != 0 ||
             process_map_user_page(p, USER_ARGV_BASE, data_flags) != 0) {
             process_cleanup(p);

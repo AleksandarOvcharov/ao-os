@@ -48,9 +48,8 @@ int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_
     if (h.version != 1 && h.version != 2) return fail("Unsupported AOB version");
     if (h.version == 1) h.text_size = 0;
 
-    /* The image must fit between the code base and the stack, and the entry
-     * point must lie in its code. */
-    uint64_t room = USER_STACK_BASE - USER_CODE_BASE;
+    /* The image must fit, and the entry point must lie in its code. */
+    uint64_t room = USER_CODE_END - USER_CODE_BASE;
     if (h.code_size == 0 || h.code_size > room || h.bss_size > room - h.code_size)
         return fail("AOB image too big");
     if (h.entry_point >= h.code_size || (h.text_size & 4095) ||
@@ -67,8 +66,9 @@ int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_
     proc->stdout_pipe = stdout_pipe;
 
     /* Text: user, read-only. The rest: writable and, where the CPU can, not executable. */
-    uint64_t end = USER_CODE_BASE + (uint64_t)h.code_size + h.bss_size;
     uint64_t data_flags = PTE_WRITABLE | ((h.text_size && vmm_nx_supported()) ? PTE_NX : 0);
+    uint64_t end = USER_CODE_BASE + (h.code_size > h.text_size ? ((uint64_t)h.code_size + 4095) / 4096 * 4096 : h.text_size);
+    proc->areas[AREA_BSS] = (area_t){ end, USER_CODE_BASE + (uint64_t)h.code_size + h.bss_size, data_flags };      /* the rest, all zero */
     for (uint64_t va = USER_CODE_BASE; va < end; va += 4096) {
         uint64_t flags = va < USER_CODE_BASE + h.text_size ? 0 : data_flags;
         if (process_map_user_page(proc, va, flags) != 0) { discard(proc->pid); return fail("Out of memory for AOB"); }
@@ -84,16 +84,12 @@ int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_
         }
         done += want;
     }
-    if (process_zero_user(proc, USER_CODE_BASE + h.code_size, h.bss_size) != 0) {
-        discard(proc->pid);
-        return fail("Cannot clear AOB bss");
-    }
 
     uint64_t api[8] = { AO_API_MAGIC };
     process_write_user(proc, USER_API_BASE, api, sizeof api);
     process_setup_user_args(proc, cmdline ? cmdline : name);
 
-    /* Everything the process needs is mapped and written: let it run. */
+    /* What it needs to start is mapped and written: let it run. */
     process_activate(proc->pid);
     return (int)proc->pid;
 }

@@ -5,10 +5,12 @@
 #define BIT(sig)    (1u << (sig))
 #define USER_FLAGS  0xCD5ULL        /* the status flags and DF, nothing else */
 
-static int user_code(uint64_t a) { return a >= USER_CODE_BASE && a < USER_STACK_BASE; }
+static int user_code(uint64_t a) { return a >= USER_CODE_BASE && a < USER_CODE_END; }
 
+/* Whether a context fits on the stack there, with memory under it. */
 static int user_frame(uint64_t a) {
-    return a >= USER_STACK_BASE && a <= USER_STACK_TOP - sizeof(cpu_context_t);
+    const area_t* stack = &current_process->areas[AREA_STACK];
+    return a >= stack->start && a <= stack->end - sizeof(cpu_context_t) && process_touch(a, sizeof(cpu_context_t)) == 0;
 }
 
 void signal_post(process_t* p, int sig) {
@@ -61,7 +63,7 @@ int signal_deliver(cpu_context_t* ctx) {
     /* Save the interrupted context on the user stack, 16-byte aligned, with
      * the restorer as the handler's return address below it. */
     uint64_t frame = (ctx->rsp - sizeof(cpu_context_t)) & ~15ULL;
-    if (ctx->rsp > USER_STACK_TOP || !user_frame(frame - 8)) return s;     /* no stack left */
+    if (!user_frame(frame) || !user_frame(frame - 8)) return s;     /* no stack left */
     *(cpu_context_t*)(uintptr_t)frame = *ctx;
     *(uint64_t*)(uintptr_t)(frame - 8) = p->sig_restorer;
     ctx->rsp = frame - 8;

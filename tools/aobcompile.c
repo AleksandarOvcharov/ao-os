@@ -16,7 +16,7 @@
 #define AOB_VERSION 2
 #define AOB_FLAG_WINDOW 1
 #define BASE        0x200000ULL
-#define MAX_IMAGE   (0x800000ULL - BASE)    /* up to the user stack */
+#define MAX_IMAGE   (0x800000ULL - BASE)    /* up to USER_CODE_END */
 
 typedef struct {
     uint32_t magic;

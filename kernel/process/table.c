@@ -41,7 +41,6 @@ void process_init(void) {
     p->wake_tick = 0;
     p->stdin_pipe = -1;
     p->stdout_pipe = -1;
-    p->user_page_count = 0;
 
     p->on_cpu = 1;
     cpus[0].current = p;

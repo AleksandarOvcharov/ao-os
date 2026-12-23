@@ -202,7 +202,7 @@ void _start(void) {
     ao_sbrk(-10000);
     ao_sbrk(10000);
     check("sbrk-cleared", base[0] == 0 && base[9999] == 0);
-    check("sbrk-limit", ao_sbrk(0x500000) == (void*)-1 && ao_sbrk(-0x20000) == (void*)-1);
+    check("sbrk-limit", ao_sbrk(0x50000000) == (void*)-1 && ao_sbrk(-0x20000) == (void*)-1);
     for (int round = 0; round < 3; round++) {
         check("sbrk-1mb", ao_sbrk(1000000) != (void*)-1);
         base[999999 + 10000] = 5;

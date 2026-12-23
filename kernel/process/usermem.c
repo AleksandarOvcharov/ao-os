@@ -7,7 +7,7 @@ int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags) {
     /* Idempotency check: skip only if this page is already a *real* user
      * mapping. Every process's page tables start as a copy of the kernel's
      * own (vmm_create_address_space), which identity-maps the low address
-     * range used by USER_CODE_BASE/USER_STACK_BASE/USER_API_BASE/
+     * range used by USER_CODE_BASE/USER_API_BASE/
      * USER_ARGV_BASE as present+writable but NOT PTE_USER. Checking mere
      * presence here (as before) treated that inherited kernel mapping as
      * "already set up" and returned success without ever calling
@@ -16,7 +16,7 @@ int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags) {
      * stack, or args. Checking user-accessibility instead of presence
      * ensures we only skip pages *this* function already mapped. */
     if (vmm_user_range_ok(p->cr3, virt & ~(PAGE_SIZE - 1), 1)) return 0;
-    if (p->user_page_count >= PROCESS_MAX_USER_PAGES) return -1;
+    if (pmm_get_free_pages() <= PROCESS_SPARE_PAGES) return -1;
 
     uint64_t phys = pmm_alloc_page();
     if (!phys) return -1;
@@ -26,8 +26,6 @@ int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags) {
         pmm_free_page(phys);
         return -1;
     }
-
-    p->user_pages[p->user_page_count++] = phys;
     return 0;
 }
 
@@ -35,12 +33,6 @@ int process_unmap_user_page(process_t* p, uint64_t virt) {
     if (!p || !p->is_user || !p->cr3) return -1;
     uint64_t phys = vmm_unmap_page_in(p->cr3, virt);
     if (!phys) return -1;
-    for (int i = 0; i < p->user_page_count; i++) {
-        if (p->user_pages[i] == phys) {
-            p->user_pages[i] = p->user_pages[--p->user_page_count];
-            break;
-        }
-    }
     pmm_free_page(phys);
     return 0;
 }

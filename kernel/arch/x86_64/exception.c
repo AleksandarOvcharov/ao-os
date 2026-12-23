@@ -68,14 +68,14 @@ static void dump_register(const char* name, uint64_t val) {
  * terminal even if the process's stdout is a pipe. Never returns -
  * process_exit() spins on this process's kernel stack until the scheduler
  * switches away for good. */
-static void kill_faulting_process(registers_t* regs) {
+static void kill_faulting_process(registers_t* regs, const char* why) {
     process_t* p = process_get_current();
 
     terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));
     terminal_writestring("\n");
     terminal_writestring(p->name);
     terminal_writestring(" killed: ");
-    terminal_writestring(regs->int_no < 22 ? exception_names[regs->int_no] : "Unknown Exception");
+    terminal_writestring(why);
     terminal_writestring("\n  RIP=");
     print_hex(regs->rip);
     if (regs->int_no == 14) {
@@ -103,7 +103,14 @@ void exception_handler(registers_t* regs) {
      * program that happened to be running. */
     if ((regs->cs & 3) == 3 &&
         regs->int_no != 2 && regs->int_no != 8 && regs->int_no != 18) {
-        kill_faulting_process(regs);
+        if (process_get_current()->state == PROC_TERMINATED) process_yield();       /* killed by another processor: does not return */
+        const char* why = regs->int_no < 22 ? exception_names[regs->int_no] : "Unknown Exception";
+        if (regs->int_no == 14) {
+            int fault = process_fault(regs->cr2);
+            if (fault == 0) return;
+            if (fault == FAULT_NO_MEMORY) why = "Out of memory";
+        }
+        kill_faulting_process(regs, why);
     }
 
     uint8_t panic_bg = vga_entry_color(VGA_COLOR_WHITE, VGA_COLOR_BLUE);

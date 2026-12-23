@@ -48,7 +48,7 @@ int sys_window_size(void);
 int sys_mouse_event(uint64_t out);
 
 /* memory.c */
-int sys_sbrk(int64_t delta);
+int64_t sys_sbrk(int64_t delta);
 
 /* net.c - sockets */
 int sys_resolve(uint64_t name_addr, uint64_t ip_addr);

@@ -15,7 +15,7 @@ int user_buf_ok(uint64_t addr, uint64_t len) {
     if (len == 0) return 1;
     process_t* p = process_get_current();
     if (!p || !p->is_user) return 0;
-    return vmm_user_range_ok(p->cr3, addr, len);
+    return process_touch(addr, len) == 0;
 }
 
 /* user_buf_ok() for buffers the kernel writes into: they must also be
@@ -24,13 +24,15 @@ int user_out_ok(uint64_t addr, uint64_t len) {
     if (len == 0) return 1;
     process_t* p = process_get_current();
     if (!p || !p->is_user) return 0;
-    return vmm_user_range_writable(p->cr3, addr, len);
+    return process_touch(addr, len) == 0 && vmm_user_range_writable(p->cr3, addr, len);
 }
 
 /* Validates a NUL-terminated user string and returns its length, or -1 if
  * it isn't fully readable by the calling process within SYSCALL_MAX_STR. */
 long user_str_len(uint64_t addr) {
-    process_t* p = process_get_current();
-    if (!p || !p->is_user) return -1;
-    return vmm_user_strlen(p->cr3, addr, SYSCALL_MAX_STR);
+    for (uint64_t i = 0; i < SYSCALL_MAX_STR; i++) {
+        if ((i == 0 || (addr + i) % 4096 == 0) && !user_buf_ok(addr + i, 1)) return -1;
+        if (*(const char*)(uintptr_t)(addr + i) == '\0') return (long)i;
+    }
+    return -1;
 }

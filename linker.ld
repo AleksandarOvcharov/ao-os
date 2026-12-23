@@ -26,8 +26,8 @@ SECTIONS
 
     _kernel_load_end = .;
 
-    /* User processes map their code, data and stack over the virtual range
-     * 0x200000..0x804000 (see process.h). Anything the kernel needs there
+    /* User processes map their code and data over the virtual range
+     * 0x200000..0x800000 (see process.h). Anything the kernel needs there
      * would be shadowed during a syscall, so BSS (kernel stacks, tables,
      * buffers) lives above it. The PMM reserves everything from 1 MB up to
      * _kernel_end, so no page table or heap block lands in that range either.

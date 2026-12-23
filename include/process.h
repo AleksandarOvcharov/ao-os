@@ -11,8 +11,7 @@
  * more headroom before it's hit in normal interactive use. */
 #define MAX_PROCESSES 16
 #define PROCESS_KERNEL_STACK_SIZE 16384
-#define PROCESS_USER_STACK_PAGES 4
-#define PROCESS_MAX_USER_PAGES 1024   /* 4 MiB of code, stack and heap */
+#define PROCESS_SPARE_PAGES 256      /* programs leave this much for the kernel: 1 MiB */
 
 /* GDT segment selectors */
 #define SEL_KERNEL_CS  0x08
@@ -22,15 +21,16 @@
 
 /* User memory layout */
 #define USER_CODE_BASE  0x00200000
-#define USER_STACK_BASE 0x00800000
-#define USER_STACK_SIZE (PROCESS_USER_STACK_PAGES * 4096)
-#define USER_STACK_TOP  (USER_STACK_BASE + USER_STACK_SIZE)
+#define USER_CODE_END   0x00800000   /* with its variables; the stack and the heap are elsewhere (areas.c) */
 #define USER_API_BASE   0x00090000
 #define USER_ARGV_BASE  0x00091000
-/* The heap (SYS_SBRK) grows from here: 2 GiB, above everything the kernel maps
- * (the bootloader identity-maps 0-2 GiB), so no page it maps hides one the
- * kernel itself uses. */
-#define USER_HEAP_BASE  0x80000000
+
+/* What a program may touch besides its code: a page gets memory at the first touch. */
+enum { AREA_BSS, AREA_STACK, AREA_HEAP, AREAS };
+typedef struct {
+    uint64_t start, end;        /* end 0: not there */
+    uint64_t flags;
+} area_t;
 
 typedef enum {
     PROC_UNUSED = 0,
@@ -91,10 +91,7 @@ typedef struct {
     int in_signal;              /* a handler is running: others wait */
 
     char cwd[256];              /* current directory (absolute path), starts as the parent's */
-    uint64_t heap_end;          /* current break, starts at USER_HEAP_BASE */
-
-    uint64_t user_pages[PROCESS_MAX_USER_PAGES];
-    int user_page_count;
+    area_t areas[AREAS];
 } process_t;
 
 /* Process management */
@@ -127,6 +124,16 @@ int process_write_user(process_t* p, uint64_t virt, const void* data, uint64_t s
 int process_unmap_user_page(process_t* p, uint64_t virt);   /* gives the page back */
 int process_zero_user(process_t* p, uint64_t virt, uint64_t size);
 int process_setup_user_args(process_t* p, const char* full_cmd);
+
+/* areas.c */
+void process_areas_init(process_t* p);
+/* The current program touched this address: 0 if it has memory now, else why it may not. */
+#define FAULT_FORBIDDEN 1
+#define FAULT_NO_MEMORY 2
+int process_fault(uint64_t addr);
+int process_touch(uint64_t addr, uint64_t size);    /* the same for a whole range, before the kernel uses it. 0 or -1 */
+#define AREA_NONE (~0ull)
+uint64_t process_heap_move(process_t* p, int64_t delta);    /* where its end was, or AREA_NONE */
 
 /* Keyboard input ownership. A terminal has one queue of keys and no queues for
  * its processes, so with multiple processes able

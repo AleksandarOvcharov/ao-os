@@ -53,7 +53,6 @@ typedef unsigned long uintptr_t;
 #define SYS_READDIR     36
 #define SYS_MKDIR       37
 #define SYS_UNLINK      38
-#define SYS_SBRK        39
 #define SYS_CHDIR       40
 #define SYS_GETCWD      41
 #define SYS_GETKEY      42
@@ -72,6 +71,7 @@ typedef unsigned long uintptr_t;
 #define SYS_WINDOW_TITLE 55
 #define SYS_CLIP_SET    56
 #define SYS_CLIP_GET    57
+#define SYS_SBRK        58
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -148,8 +148,8 @@ enum vga_color {
 };
 
 // Raw syscall: rax=num, rbx=arg1, rcx=arg2, rdx=arg3, returns rax
-static inline int syscall(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) {
-    int ret;
+static inline long syscall(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) {
+    long ret;
     __asm__ volatile (
         "int $0x80"
         : "=a"(ret)
@@ -269,12 +269,11 @@ static inline int ao_unlink(const char* name) {
     return syscall(SYS_UNLINK, (uintptr_t)name, 0, 0);
 }
 
-/* Moves the end of the heap by delta bytes (heap: a little under 4 MiB, from
- * 0x80000000) and returns where it was before, or (void*)-1. Memory above a
- * lowered end is given back. */
+/* Moves the end of the heap by delta bytes and returns where it was before, or (void*)-1 if there is not
+ * that much memory (or 1 GiB is reached). It is somewhere else at each start. New memory is zero, and is
+ * taken only when it is touched; memory above a lowered end is given back. */
 static inline void* ao_sbrk(long delta) {
-    int old = syscall(SYS_SBRK, (uint64_t)delta, 0, 0);
-    return old == -1 ? (void*)-1 : (void*)(0x80000000UL + (unsigned)old);
+    return (void*)syscall(SYS_SBRK, (uint64_t)delta, 0, 0);
 }
 
 /* This program's own current directory (it starts as the parent's). */

@@ -17,6 +17,7 @@ static uint8_t page_bitmap[BITMAP_SIZE];
 
 static uint64_t total_pages = 0;
 static uint64_t free_pages = 0;
+static uint64_t lowest_free;             /* no free page below this one */
 static uint64_t total_memory_bytes = 0;
 
 /* Linker symbols */
@@ -76,6 +77,7 @@ void pmm_init(void) {
 
     /* Start with all pages marked used */
     memset(page_bitmap, 0xFF, BITMAP_SIZE);
+    lowest_free = 0x100000 / PAGE_SIZE;     /* above low memory */
     free_pages = 0;
     total_pages = 0;
     total_memory_bytes = 0;
@@ -152,13 +154,12 @@ void pmm_free_pages(uint64_t addr, uint64_t count) {
 }
 
 uint64_t pmm_alloc_page(void) {
-    /* Search bitmap for a free page, starting above 1 MB */
-    uint64_t start = 0x100000 / PAGE_SIZE;  /* Skip low memory */
     /* Test and set in one step: two processes must not get the same page. */
     uint64_t flags = arch_irq_save();
-    for (uint64_t i = start; i < MAX_PAGES; i++) {
+    for (uint64_t i = lowest_free; i < MAX_PAGES; i++) {
         if (!bitmap_test(i)) {
             bitmap_set(i);
+            lowest_free = i + 1;
             free_pages--;
             arch_irq_restore(flags);
             return i * PAGE_SIZE;
@@ -175,6 +176,7 @@ void pmm_free_page(uint64_t addr) {
     if (bitmap_test(page)) {
         bitmap_clear(page);
         free_pages++;
+        if (page < lowest_free) lowest_free = page;
     }
     arch_irq_restore(flags);
 }

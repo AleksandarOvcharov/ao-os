@@ -44,15 +44,10 @@ uint64_t vmm_get_physical(uint64_t virt);
 uint64_t vmm_unmap_page_in(uint64_t cr3, uint64_t virt);
 uint64_t vmm_get_physical_in(uint64_t cr3, uint64_t virt);
 
-/* User-pointer validation. Both assume `cr3` is the address space currently
- * loaded in CR3 (true for syscalls, which run on the calling process's page
- * tables without a context switch) - they check mapping/permission bits via
- * the page tables but read string bytes straight through the virtual
- * pointer, which only resolves correctly against the live CR3.
- * Reject (don't dereference) anything that doesn't pass these. */
+/* Whether a program can use, or write to, all of a range now. System calls ask user_buf_ok() and
+ * user_out_ok(), which first give memory to what the program has not touched yet. */
 int vmm_user_range_ok(uint64_t cr3, uint64_t virt, uint64_t size);
 int vmm_user_range_writable(uint64_t cr3, uint64_t virt, uint64_t size);
-long vmm_user_strlen(uint64_t cr3, uint64_t virt, uint64_t max_len);
 
 /* Invalidate a single TLB entry */
 void vmm_invlpg(uint64_t addr);
@@ -64,7 +59,7 @@ void vmm_set_cr3(uint64_t cr3);
 /* Create a process address space seeded with kernel mappings.
  * User mappings should be added with vmm_map_page_in(). */
 uint64_t vmm_create_address_space(void);
-void vmm_destroy_address_space(uint64_t cr3);
+void vmm_destroy_address_space(uint64_t cr3);     /* with the program's pages */
 uint64_t vmm_get_kernel_cr3(void);
 
 #endif

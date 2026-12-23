@@ -184,6 +184,8 @@ int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) 
         uint64_t pt_page = alloc_table_page();
         if (pt_page == 0) return -1;
         pd[pd_idx] = pt_page | parent_flags | owned;
+    } else if (ensure_private_entry(cr3, pd, pd_idx, parent_flags) != 0) {
+        return -1;
     } else if (flags & PTE_USER) {
         pd[pd_idx] |= PTE_USER;
     }
@@ -327,37 +329,16 @@ int vmm_user_range_writable(uint64_t cr3, uint64_t virt, uint64_t size) {
     return user_range(cr3, virt, size, PTE_WRITABLE);
 }
 
-/* Validates a NUL-terminated user string starting at `virt`, up to and
- * including `max_len` bytes of content (NUL not counted). Returns the
- * string length on success, or -1 if the NUL wasn't found within max_len
- * bytes or any touched byte lies outside a user-accessible page. */
-long vmm_user_strlen(uint64_t cr3, uint64_t virt, uint64_t max_len) {
-    uint64_t page = virt & ~(uint64_t)(PAGE_SIZE - 1);
-    if (!vmm_user_page_ok(cr3, page, 0)) return -1;
-
-    for (uint64_t i = 0; i < max_len; i++) {
-        uint64_t addr = virt + i;
-        uint64_t this_page = addr & ~(uint64_t)(PAGE_SIZE - 1);
-        if (this_page != page) {
-            page = this_page;
-            if (!vmm_user_page_ok(cr3, page, 0)) return -1;
-        }
-        if (*(const char*)(uintptr_t)addr == '\0') return (long)i;
-    }
-    return -1;
-}
-
+/* level 0: a page table, whose entries are pages */
 static void free_private_tables(uint64_t table_phys, int level) {
     uint64_t* table = phys_to_virt(table_phys);
     for (int i = 0; i < 512; i++) {
-        if (!(table[i] & PTE_PRESENT)) continue;
-        if (!(table[i] & PTE_PRIVATE_TABLE)) continue;
-        if (table[i] & PTE_HUGE) continue;
+        /* What the kernel has there too stays: tables without the mark, pages a program cannot use. */
+        uint64_t own = PTE_PRESENT | (level ? PTE_PRIVATE_TABLE : PTE_USER);
+        if ((table[i] & own) != own) continue;
 
         uint64_t child = table[i] & PTE_ADDR_MASK;
-        if (level > 1) {
-            free_private_tables(child, level - 1);
-        }
+        if (level) free_private_tables(child, level - 1);
         pmm_free_page(child);
         table[i] = 0;
     }
