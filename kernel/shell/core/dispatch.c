@@ -49,7 +49,7 @@ static const command_t commands[] = {
     { "rmdir",       cmd_rmdir, 0, 0, 0 },
     { "cd",          cmd_cd, 0, 0, 0 },
     { "pwd",         0, cmd_pwd, 0, 0 },
-    { "ls",          0, cmd_ls, 0, LIST },
+    { "ls",          cmd_ls, 0, 0, LIST },
     { "cat",         cmd_cat, 0, 0, FILES },
     { "edit",        cmd_edit, 0, 0, 0 },
     { "write",       cmd_write, 0, 0, 0 },

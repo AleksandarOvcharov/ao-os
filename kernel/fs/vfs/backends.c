@@ -33,5 +33,5 @@ const vfs_ops_t ramfs_ops = {
     ramfs_create, ramfs_read, ramfs_delete, ramfs_list,
     ramfs_mkdir, ramfs_rmdir, ramfs_chdir, ramfs_getcwd, ramfs_disk_info,
     ramfs_read_at, ramfs_write_at,
-    0, 0, 0
+    0, 0, 1
 };

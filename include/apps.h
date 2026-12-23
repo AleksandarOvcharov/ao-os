@@ -13,7 +13,4 @@ typedef struct {
 extern const app_t apps[];
 extern const int app_count;
 
-/* Creates each program with create() (fat_create, ramfs_create). Returns how many were made. */
-int apps_install(int (*create)(const char* name, const char* data, uint32_t size));
-
 #endif

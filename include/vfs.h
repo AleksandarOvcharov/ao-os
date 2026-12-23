@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "fs.h"
 
-#define VFS_MAX_MOUNTS 8
+#define VFS_MAX_MOUNTS 12
 
 typedef struct {
     const char* name;
@@ -28,6 +28,7 @@ typedef struct {
 } vfs_ops_t;
 
 void vfs_init(void);
+int vfs_full_path(char* out, int max, const char* path);     /* from the root, without "." and "..". 0 or -1 */
 int vfs_mount_root(const vfs_ops_t* ops);
 int vfs_mount(const char* path, const vfs_ops_t* ops);
 int vfs_umount(const char* path);

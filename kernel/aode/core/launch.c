@@ -5,7 +5,7 @@
 #include "process.h"
 #include "string.h"
 
-/* "Not found: paint" for "/paint.aob" */
+/* "Not found: paint" for "/bin/paint.aob" */
 static void not_found(const char* path) {
     char text[40] = "Not found: ";
     for (const char* p = path; *p; p++) if (*p == '/') path = p + 1;

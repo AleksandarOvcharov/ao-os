@@ -20,15 +20,19 @@ static void report_spawn(const char* name, int result, int background) {
     else if (result != 0) shell_error("Error: Failed to load or execute ", name);
 }
 
-static int has_suffix(const char* s, size_t len, const char* suffix) {
-    return len > 4 && strncmp(s + len - 4, suffix, 4) == 0;
+int shell_is_program(const char* s, size_t name_len) {
+    char name[FS_MAX_FILENAME], path[FS_MAX_FILENAME];
+    if (name_len == 0 || name_len >= sizeof name) return 0;
+    if (name_len > 4 && strncmp(s + name_len - 4, ".aob", 4) == 0) return 1;
+    memcpy(name, s, name_len);
+    name[name_len] = '\0';
+    return aob_find(name, path) == 0;
 }
 
 /* 1 if the first word of cmdline names a program (which was then run). */
 int shell_run_program(const char* cmdline, size_t name_len, int background) {
-    char name[256];
-    if (!has_suffix(cmdline, name_len, ".aob")) return 0;
-    if (name_len >= sizeof(name)) return 0;
+    char name[FS_MAX_FILENAME];
+    if (!shell_is_program(cmdline, name_len)) return 0;
     memcpy(name, cmdline, name_len);
     name[name_len] = '\0';
     report_spawn(name, aob_spawn(name, cmdline, background, -1, -1), background);

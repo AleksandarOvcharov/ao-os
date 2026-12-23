@@ -1,7 +1,6 @@
 /* The fs_* interface: chooses the root filesystem and forwards to the VFS. */
 #include "fs_internal.h"
 #include "entropy.h"
-#include "apps.h"
 
 /* One caller in the filesystem at a time: programs are preempted in the middle
  * of a call, and the drivers below keep global state (the current directory,
@@ -47,17 +46,16 @@ void fs_init(void) {
         fat_ops[0].name = fatfs_name();
         vfs_mount_root(&fat_ops[0]);
         ramfs_init();
-        vfs_mount("/dev", &dev_ops);
-        vfs_mount("/proc", &proc_ops);
+        vfs_mount("/tmp", &ramfs_ops);
         klog_info("VFS mounted FAT root filesystem");
     } else {
         ramfs_init();
-        apps_install(ramfs_create);          /* a live system has nothing else to run */
         vfs_mount_root(&ramfs_ops);
-        vfs_mount("/dev", &dev_ops);
-        vfs_mount("/proc", &proc_ops);
         klog_info("VFS mounted ramfs root filesystem");
     }
+    vfs_mount("/dev", &dev_ops);
+    vfs_mount("/proc", &proc_ops);
+    system_files_init();
     removable_init();
 }
 
@@ -78,7 +76,7 @@ const char* fs_getcwd(void) { return process_get_current()->cwd; }
 
 int fs_create(const char* name, const char* data, uint32_t size) {
     fs_lock();
-    int r = vfs_create(name, data, size);
+    int r = fs_is_system(name) ? -1 : vfs_create(name, data, size);
     fs_unlock();
     return r;
 }
@@ -99,14 +97,14 @@ int fs_read_at(const char* name, uint32_t offset, char* buffer, uint32_t len) {
 
 int fs_write_at(const char* name, uint32_t offset, const char* data, uint32_t len) {
     fs_lock();
-    int r = vfs_write_at(name, offset, data, len);
+    int r = fs_is_system(name) ? -1 : vfs_write_at(name, offset, data, len);
     fs_unlock();
     return r;
 }
 
 int fs_delete(const char* name) {
     fs_lock();
-    int r = vfs_delete(name);
+    int r = fs_is_system(name) ? -1 : vfs_delete(name);
     fs_unlock();
     return r;
 }
@@ -134,7 +132,7 @@ int fs_mkdir(const char* name) {
 
 int fs_rmdir(const char* name) {
     fs_lock();
-    int r = vfs_rmdir(name);
+    int r = fs_is_system(name) ? -1 : vfs_rmdir(name);
     fs_unlock();
     return r;
 }

@@ -68,6 +68,7 @@ void cmd_cp(const char* args) {
     const char* why;
     const char* subject;
     uint32_t size = 0;
+    if (is_system_file(dest)) return;
     int small = copy_file(src, dest, &why, &subject, &size);
     if (small < 0) {
         terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));
@@ -100,6 +101,7 @@ void cmd_mv(const char* args) {
     const char* why;
     const char* subject;
     uint32_t size = 0;
+    if (is_system_file(src) || is_system_file(dest)) return;
     int small = copy_file(src, dest, &why, &subject, &size);
     if (small < 0) {
         terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));
@@ -144,20 +146,15 @@ void cmd_which(const char* args) {
         return;
     }
 
-    // Search filesystem for a matching program
-    fs_file_info_t* files;
-    int count;
-    if (fs_list(&files, &count) == 0) {
-        for (int i = 0; i < count; i++) {
-            if (!files[i].used || files[i].is_directory) continue;
-            if (strcmp(files[i].name, args) == 0) {
-                terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK));
-                terminal_writestring(files[i].name);
-                terminal_writestring(": executable on disk\n");
-                terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
-                return;
-            }
-        }
+    char path[FS_MAX_FILENAME];
+    if (aob_find(args, path) == 0) {
+        terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK));
+        terminal_writestring(args);
+        terminal_writestring(": ");
+        terminal_writestring(path);
+        terminal_writestring("\n");
+        terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
+        return;
     }
 
     terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));

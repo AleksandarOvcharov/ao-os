@@ -17,6 +17,8 @@ uint8_t vga_entry_color(enum vga_color fg, enum vga_color bg) { return (uint8_t)
 int fs_rmdir(const char* n) { return fat_rmdir(n); }
 void print_uint32(uint32_t v) { char t[16]; snprintf(t, sizeof(t), "%u", v); terminal_writestring(t); }
 int shell_is_builtin(const char* name) { (void)name; return 0; }
+int is_system_file(const char* name) { return strcmp(name, "kept.aob") == 0; }
+int aob_find(const char* name, char* path) { (void)name; (void)path; return -1; }
 
 int fs_create(const char* n, const char* d, uint32_t s) { return fat_create(n, d, s); }
 int fs_read(const char* n, char* b, uint32_t* s, uint32_t m) { return fat_read(n, b, s, m); }
@@ -53,6 +55,9 @@ int main(int argc, char** argv) {
     cmd_mv("a.txt b.txt");                              /* an ordinary move */
     CHECK(fat_read("b.txt", out, &got, sizeof(out)) == 0 && got == 4);
     CHECK(fat_read("a.txt", out, &got, sizeof(out)) != 0);
+    CHECK(fat_create("kept.aob", "SYS", 3) == 0);         /* the system's: neither moved nor written over */
+    cmd_mv("kept.aob c.txt"); cmd_cp("b.txt kept.aob");
+    CHECK(fat_read("kept.aob", out, &got, sizeof(out)) == 0 && got == 3 && fat_read("c.txt", out, &got, sizeof(out)) != 0);
     cmd_mv("missing.txt c.txt");
     CHECK(fat_read("c.txt", out, &got, sizeof(out)) != 0);
 
@@ -80,13 +85,13 @@ int main(int argc, char** argv) {
     /* tree: shows the subdirectory once and leaves the current directory alone. */
     CHECK(fat_mkdir("sub") == 0); CHECK(fat_chdir("sub") == 0);
     CHECK(fat_create("in.txt", "x", 1) == 0); CHECK(fat_chdir("..") == 0);
-    CHECK(fat_create("z.txt", "z", 1) == 0);
+    CHECK(fat_create("Z.txt", "z", 1) == 0);
     clear_screen();
     cmd_tree();
     CHECK(strcmp(fat_getcwd(), "/") == 0);
-    CHECK(has("IN.TXT") && has("Z.TXT") && has("[SUB]"));
+    CHECK(has("in.txt") && has("Z.txt") && has("[Sub]") == 0 && has("[sub]"));
     CHECK(!has("[.]") && !has("[..]"));                 /* no dot entries */
-    CHECK(find(find(screen, "[SUB]") + 1, "[SUB]") == 0);
+    CHECK(find(find(screen, "[sub]") + 1, "[sub]") == 0);
 
     printf("PASS shell files\n");
     fclose(disk);

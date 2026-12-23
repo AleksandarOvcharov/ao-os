@@ -6,6 +6,9 @@
 #define FS_MAX_FILENAME 256
 #define FS_MAX_FILESIZE 16384  // 32 clusters * 512 bytes
 
+#define FS_BIN  "/bin/"         /* the programs that come with AO OS */
+#define FS_HOME "/user"         /* where a shell starts: the user's own files */
+
 typedef struct {
     char name[FS_MAX_FILENAME];
     uint32_t size;
@@ -34,6 +37,8 @@ int fs_cwd_lost(void);                          /* 1 if the current directory wa
 void fs_get_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb);
 int fs_mount(const char* type, const char* path);
 int fs_umount(const char* path);
+int fs_is_system(const char* name);             /* 1: AO OS needs it, and it cannot be written or deleted */
+int fs_system_ready(void);                      /* 1: the disk has all system files, of this version */
 int fs_mounts(char* buffer, uint32_t* size, uint32_t max_size);
 
 #endif

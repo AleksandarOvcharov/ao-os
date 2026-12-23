@@ -2,11 +2,22 @@
 #include "../commands_internal.h"
 #include "cp1251.h"
 
-void cmd_ls(void) {
+/* The caller holds the filesystem: the list is shared. */
+void cmd_ls(const char* args) {
     fs_file_info_t* files;
     int count;
-    
-    if (fs_list(&files, &count) != 0) {
+    char back[FS_MAX_FILENAME];
+    strcpy(back, fs_getcwd());
+
+    if (*args && fs_chdir(args) != 0) {
+        terminal_writestring("Error: No such folder: ");
+        terminal_writestring(args);
+        terminal_writestring("\n");
+        return;
+    }
+    int failed = fs_list(&files, &count);
+    if (*args) fs_chdir(back);
+    if (failed) {
         terminal_writestring("Failed to list files\n");
         return;
     }
@@ -103,6 +114,7 @@ void cmd_write(const char* args) {
         return;
     }
     
+    if (is_system_file(filename)) return;
     if (fs_create(filename, content, size) == 0) {
         uint8_t success_color = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
         terminal_setcolor(success_color);
@@ -126,6 +138,7 @@ void cmd_rm(const char* args) {
         return;
     }
     
+    if (is_system_file(args)) return;
     if (fs_delete(args) == 0) {
         uint8_t success_color = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
         terminal_setcolor(success_color);
@@ -151,6 +164,7 @@ void cmd_touch(const char* args) {
         return;
     }
     
+    if (is_system_file(args)) return;
     if (fs_create(args, "", 0) == 0) {
         uint8_t success_color = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
         terminal_setcolor(success_color);
@@ -162,7 +176,7 @@ void cmd_touch(const char* args) {
     } else {
         uint8_t error_color = vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);
         terminal_setcolor(error_color);
-        terminal_writestring("Error: Cannot create file (must be in root /)\n");
+        terminal_writestring("Error: Cannot create file\n");
         uint8_t label_color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
         terminal_setcolor(label_color);
     }

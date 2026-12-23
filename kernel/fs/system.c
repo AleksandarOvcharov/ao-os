@@ -1,0 +1,83 @@
+/* The folders and files that AO OS itself needs: made on a disk that does not have them, renewed when they
+ * are another version's, and protected from being deleted by mistake. */
+#include "fs_internal.h"
+#include "apps.h"
+#include "cp1251.h"
+#include "version.h"
+
+#define VERSION_FILE "/etc/version"     /* written last: with it, all the rest is there */
+
+static const char* const folders[] = { "/bin", "/etc", "/tmp", FS_HOME };
+#define FOLDERS (int)(sizeof folders / sizeof folders[0])
+
+static const char welcome[] =
+    "Welcome to AO OS!\r\n\r\n"
+    "This folder is yours. The others in / belong to the system:\r\n"
+    "  bin   programs: type a name to run one, like paint\r\n"
+    "  dev   devices\r\n"
+    "  etc   settings\r\n"
+    "  proc  what is running\r\n"
+    "  tmp   files that are gone after a restart\r\n"
+    "  usb   a USB stick, while it is plugged in\r\n\r\n"
+    "Try: ls /bin, cd /, edit test.txt, help\r\n";
+
+static int ready;
+
+/* What belongs in the version file: it changes with every change to a program. */
+static uint32_t version_text(char* out) {
+    uint32_t sum = 2166136261u;
+    for (int i = 0; i < app_count; i++)
+        for (uint32_t k = 0; k < apps[i].size; k++) sum = (sum ^ apps[i].data[k]) * 16777619u;
+    strcpy(out, "AO OS " KERNEL_VERSION_STRING "\nprograms ");
+    char* p = out + strlen(out);
+    for (int shift = 28; shift >= 0; shift -= 4) *p++ = "0123456789abcdef"[sum >> shift & 15];
+    *p++ = '\n';
+    return (uint32_t)(p - out);
+}
+
+static const char* app_path(int i, char path[64]) {
+    strcpy(path, FS_BIN);
+    strncpy(path + strlen(path), apps[i].name, 48);
+    return path;
+}
+
+int fs_system_ready(void) { return ready; }
+
+void system_files_init(void) {
+    char want[64], have[64], path[64] = "";
+    uint32_t len = version_text(want);
+    ready = vfs_read_at(VERSION_FILE, 0, have, sizeof have) == (int)len && memcmp(want, have, len) == 0;
+    if (ready) return;
+
+    klog_info("Writing the system files...");
+    int first = 0;
+    for (int i = 0; i < FOLDERS; i++) first = vfs_mkdir(folders[i]) == 0;       /* fails if it is there; the last is the user's */
+    ready = 1;
+    for (int i = 0; i < app_count; i++)
+        if (vfs_create(app_path(i, path), (const char*)apps[i].data, apps[i].size) != 0) ready = 0;
+    if (first) vfs_create(FS_HOME "/welcome.txt", welcome, sizeof welcome - 1);
+    if (!ready || vfs_create(VERSION_FILE, want, len) != 0) {
+        ready = 0;
+        klog_error("Could not write all system files (disk full?)");
+    }
+}
+
+static int same(const char* a, const char* b) {
+    while (*a && cp1251_upper(*a) == cp1251_upper(*b)) { a++; b++; }
+    return !*a && !*b;
+}
+
+int fs_is_system(const char* name) {
+    static char full[2 * FS_MAX_FILENAME];
+    char path[64] = "";
+    if (!name) return 0;
+    fs_lock();
+    int is = 0;
+    if (vfs_full_path(full, sizeof full, name) == 0) {
+        is = same(full, VERSION_FILE);
+        for (int i = 0; i < FOLDERS; i++) is |= same(full, folders[i]);
+        for (int i = 0; i < app_count; i++) is |= same(full, app_path(i, path));
+    }
+    fs_unlock();
+    return is;
+}

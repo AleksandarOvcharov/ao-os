@@ -30,7 +30,7 @@ void cmd_tcp_recv(void);
 void cmd_tcp_close(void);
 void cmd_tcp_status(void);
 void cmd_sconsole(const char* args);
-void cmd_ls(void);
+void cmd_ls(const char* args);
 void cmd_cat(const char* args);
 void cmd_write(const char* args);
 void cmd_rm(const char* args);

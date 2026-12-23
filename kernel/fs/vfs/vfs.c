@@ -130,6 +130,8 @@ static int join(char* out, int max, const char* dir, const char* path) {
     return 0;
 }
 
+int vfs_full_path(char* out, int max, const char* path) { return join(out, max, vfs_getcwd(), path); }
+
 static int has_up(const char* path) {
     for (const char* p = path; *p; p++) if (p[0] == '.' && p[1] == '.' && is_sep(p[2]) && (p == path || p[-1] == '/')) return 1;
     return 0;

@@ -6,10 +6,6 @@
 #include "process.h"
 #include "vga.h"
 
-static int is_program(const char* s, size_t name_len) {
-    return name_len > 4 && strncmp(s + name_len - 4, ".aob", 4) == 0;
-}
-
 /* The commands that only print: their output can start a pipe. */
 static int is_printer(const char* s, size_t name_len) {
     static const char* const names[] = { "cat", "ls", "echo", "help", "ps", "tree", "head", "wc", "hexdump",
@@ -68,7 +64,7 @@ void shell_run_pipeline(char* left, char* right) {
     while (rlen > 0 && right[rlen - 1] == ' ') right[--rlen] = '\0';
 
     if (llen == 0 || rlen == 0) {
-        shell_error("Usage: cmd1.aob | cmd2.aob\n", 0);
+        shell_error("Usage: program1 | program2\n", 0);
         return;
     }
 
@@ -83,8 +79,8 @@ void shell_run_pipeline(char* left, char* right) {
     while (rname_len < rlen && right[rname_len] != ' ') rname_len++;
 
     int from_command = is_printer(left, lname_len);
-    if ((!from_command && !is_program(left, lname_len)) || !is_program(right, rname_len)) {
-        shell_error("Error: a pipe goes from a program or a printing command into an .aob program\n", 0);
+    if ((!from_command && !shell_is_program(left, lname_len)) || !shell_is_program(right, rname_len)) {
+        shell_error("Error: a pipe goes from a program or a printing command into a program\n", 0);
         return;
     }
     if (lname_len >= 256 || rname_len >= 256) {

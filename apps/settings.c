@@ -1,7 +1,7 @@
-/* settings.aob: the desktop's settings, kept in /aode.cfg. The desktop sees a change within a second. */
+/* settings.aob: the desktop's settings, kept in /etc/aode.cfg. The desktop sees a change within a second. */
 #include "aoui.h"
 
-#define CONFIG "/aode.cfg"
+#define CONFIG "/etc/aode.cfg"
 #define CELL 44
 
 static const uint32_t colors[] = {

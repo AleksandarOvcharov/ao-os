@@ -36,7 +36,7 @@ void cmd_help(void) {
     terminal_writestring("  mounts   - List mounted filesystems\n");
     terminal_writestring("  lsusb    - List USB devices (sticks are at /usb)\n");
     terminal_writestring("  install  - Install AO OS to disk\n");
-    terminal_writestring("  ls       - List files in filesystem\n");
+    terminal_writestring("  ls       - List files (usage: ls [folder])\n");
     terminal_writestring("  cat      - Display file contents (usage: cat <filename>)\n");
     terminal_writestring("  edit     - Edit file (usage: edit <filename>)\n");
     terminal_writestring("  write    - Write to file (usage: write <filename> <content>)\n");
@@ -44,7 +44,7 @@ void cmd_help(void) {
     terminal_writestring("  touch    - Create empty file (usage: touch <filename>)\n");
     terminal_writestring("  mkdir    - Create directory (usage: mkdir <dirname>)\n");
     terminal_writestring("  rmdir    - Remove directory (usage: rmdir <dirname>)\n");
-    terminal_writestring("  cd       - Change directory (usage: cd <dirname>)\n");
+    terminal_writestring("  cd       - Change directory (usage: cd [dirname]; alone: to /user)\n");
     terminal_writestring("  pwd      - Print working directory\n");
     terminal_writestring("  cp       - Copy file (usage: cp <src> <dest>)\n");
     terminal_writestring("  mv       - Move file (usage: mv <src> <dest>)\n");
@@ -71,9 +71,13 @@ void cmd_help(void) {
     terminal_writestring("  shutdown - Shutdown the computer\n");
     terminal_writestring("\n");
     terminal_writestring("Executables:\n");
-    terminal_writestring("  *.aob    - Run AOB executable (e.g., hello.aob)\n");
-    terminal_writestring("  &        - Append to *.aob to run in background\n");
+    terminal_writestring("  <name>   - Run <name>.aob from here or from /bin (e.g., paint)\n");
+    terminal_writestring("  &        - Append to run it in the background\n");
     
+    terminal_writestring("\nFolders:\n");
+    terminal_writestring("  /user your files      /bin programs     /etc settings   /tmp gone after a restart\n");
+    terminal_writestring("  /usb  USB sticks      /dev devices      /proc what is running\n");
+
     terminal_writestring("\nAvailable colors:\n");
     terminal_writestring("  black, blue, green, cyan, red, magenta, brown,\n");
     terminal_writestring("  light_grey, dark_grey, light_blue, light_green,\n");

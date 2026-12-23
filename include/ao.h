@@ -472,8 +472,8 @@ typedef void (*ao_handler_t)(int sig);
 #define SIG_DFL ((ao_handler_t)0)
 #define SIG_IGN ((ao_handler_t)1)
 
-/* Starts a program, "file.aob args", as a child. Its pid or -1. Double quotes keep a file or an
- * argument with spaces together. */
+/* Starts a program, "file args", as a child; without a folder it is looked for here, then in /bin.
+ * Its pid or -1. Double quotes keep a file or an argument with spaces together. */
 static inline int ao_spawn(const char* cmdline) {
     return syscall(SYS_SPAWN, (uintptr_t)cmdline, 0, 0);
 }

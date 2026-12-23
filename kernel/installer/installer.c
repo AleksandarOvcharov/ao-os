@@ -3,9 +3,9 @@
 #include "block_cache.h"
 #include "keyboard.h"
 #include "klog.h"
-#include "apps.h"
 #include "commands.h"
 #include "fat.h"
+#include "fs.h"
 #include "system.h"
 #include "timer.h"
 
@@ -79,20 +79,6 @@ static int ask(const char* question) {
     }
 }
 
-/* The new volume is mounted with the kernel's own FAT driver, which copies the programs in. */
-static int install_apps(void) {
-    fat_init();
-    if (!fat_available()) return INSTALLER_WRITE_ERROR;
-    terminal_writestring("Copying programs...\n");
-    return apps_install(fat_create) == app_count ? INSTALLER_OK : INSTALLER_WRITE_ERROR;
-}
-
-/* The desktop's settings (kernel/aode/core/config.c). The new volume is mounted by now. */
-static int write_desktop_config(int boot) {
-    const char* text = boot ? "boot=1\n" : "boot=0\n";
-    return fat_create("aode.cfg", text, (uint32_t)strlen(text)) == 0 ? INSTALLER_OK : INSTALLER_WRITE_ERROR;
-}
-
 static int failed(const char* why) {
     klog_error(why);
     return INSTALLER_WRITE_ERROR;
@@ -113,15 +99,10 @@ static int run_install(void) {
 
     if (installer_prepare_disk() != INSTALLER_OK) return failed("Installer disk preparation failed");
     if (installer_format_filesystem() != INSTALLER_OK) return failed("Installer filesystem format failed");
-    if (write_welcome_files() != INSTALLER_OK) return failed("Installer welcome file creation failed");
-    if (install_apps() != INSTALLER_OK) {
-        fat_init();
-        return failed("Installer could not copy the programs");
-    }
-    if (write_desktop_config(desktop) != INSTALLER_OK) {
-        fat_init();
-        return failed("Installer could not write aode.cfg");
-    }
+    terminal_writestring("Copying the system files...\n");
+    fs_init();                                  /* mounts the new volume and makes them */
+    if (!fat_available() || !fs_system_ready()) return failed("Installer could not copy the system files");
+    if (fs_create("/etc/aode.cfg", desktop ? "boot=1\n" : "boot=0\n", 7) != 0) return failed("Installer could not write /etc/aode.cfg");
 
     terminal_writestring("Kernel preserved in reserved area.\n");
     terminal_writestring("Bootloader preserved and BPB installed.\n");

@@ -1,9 +1,9 @@
-/* /aode.cfg: "boot=0" or "boot=1", and "color=RRGGBB" */
+/* /etc/aode.cfg: "boot=0" or "boot=1", and "color=RRGGBB" */
 #include "../aode_internal.h"
 #include "fs.h"
 #include "string.h"
 
-#define CONFIG_FILE "/aode.cfg"
+#define CONFIG_FILE "/etc/aode.cfg"
 
 aode_config_t aode_config = { 0, C_DESKTOP };
 

@@ -61,6 +61,7 @@ static void offer_all(match_t* m, const char* dir, int command) {
     const char* name;
     for (int i = 0; command && (name = shell_builtin(i)) != 0; i++) offer(m, name, 0);
     offer_files(m, dir, command);
+    if (command && !dir[0] && strcmp(fs_getcwd(), "/bin") != 0) offer_files(m, "/bin", 1);
 }
 
 void shell_complete(void) {

@@ -18,10 +18,6 @@ static void first_entries(uint8_t* fat) {
     put32(fat + 8, 0x0FFFFFFF);              /* the root directory's cluster */
 }
 
-static void set_entry(uint8_t* fat, uint32_t cluster, uint32_t value) {
-    put32(fat + cluster * 4, value);
-}
-
 static void boot_fields(uint8_t* boot, const layout_t* l) {
     put16(&boot[22], 0);
     put32(&boot[36], l->fat_sectors);
@@ -54,6 +50,6 @@ static int extra_sectors(void) {
 }
 
 const fat_format_t format_fat32 = {
-    "FAT32", 0, 1, 65525, 0x0FFFFFF5, 2, 0x0FFFFFFF, fat_bytes, first_entries, set_entry, boot_fields,
+    "FAT32", 0, 1, 65525, 0x0FFFFFF5, 2, fat_bytes, first_entries, boot_fields,
     extra_sectors
 };

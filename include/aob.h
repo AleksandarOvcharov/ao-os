@@ -29,10 +29,14 @@ typedef struct {
     uint32_t reserved[4];
 } __attribute__((packed)) aob_header_t;
 
-/* Starts filename ("cmdline" is its argv) as a new process. stdin_pipe and
+/* The file that a program's name stands for: "paint" or "paint.aob", here or else in /bin. A name with a
+ * folder is looked for only there. path has room for FS_MAX_FILENAME. 0, or -1 if there is none. */
+int aob_find(const char* name, char* path);
+
+/* Starts filename, found as above ("cmdline" is its argv) as a new process. stdin_pipe and
  * stdout_pipe are -1 for the keyboard and terminal, or a pipe from
  * pipe_create(). Returns the pid, or -1. */
-int aob_start(const char* filename, const char* cmdline, int stdin_pipe, int stdout_pipe);
+int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_pipe);
 
 /* aob_start(), then waits for it unless background. Returns the pid of a
  * background program, 0 when a foreground one has ended, -1 if it did not start. */

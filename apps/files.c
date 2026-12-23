@@ -95,7 +95,7 @@ static int is_program(const char* name) {
 static void open_chosen(void) {
     const char* name = files[list.at].name;
     if (files[list.at].is_dir) { go(name); return; }
-    if (!is_program(name)) { start("/notepad.aob "); return; }
+    if (!is_program(name)) { start("/bin/notepad.aob "); return; }
 
     aob_header_t h;
     int fd = ao_open(name), n = ao_read(fd, (char*)&h, sizeof h);

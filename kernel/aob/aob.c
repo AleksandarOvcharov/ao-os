@@ -11,7 +11,7 @@
 #include "aode.h"
 
 #define AO_API_MAGIC 0x414F4150   /* the info page at USER_API_BASE, as ao.h expects */
-#define CHUNK 2048                /* read a piece at a time: the image may be megabytes */
+#define CHUNK 1024                /* read a piece at a time: the image may be megabytes */
 
 static void discard(uint64_t pid) {
     process_terminate(pid);
@@ -23,8 +23,24 @@ static int fail(const char* why) {
     return -1;
 }
 
-int aob_start(const char* filename, const char* cmdline, int stdin_pipe, int stdout_pipe) {
-    if (!filename) return -1;
+int aob_find(const char* name, char* path) {
+    size_t n = strlen(name);
+    const char* end = n > 4 ? name + n - 4 : "";
+    int whole = end[0] == '.' && (end[1] | 32) == 'a' && (end[2] | 32) == 'o' && (end[3] | 32) == 'b', folder = 0;
+    for (size_t i = 0; i < n; i++) folder |= name[i] == '/';
+    if (n == 0 || n + sizeof FS_BIN + 4 > FS_MAX_FILENAME) return -1;
+    for (int in_bin = 0; in_bin <= !folder; in_bin++) {
+        strcpy(path, in_bin ? FS_BIN : "");
+        strcat(path, name);
+        if (!whole) strcat(path, ".aob");
+        if (fs_read_at(path, 0, 0, 0) == 0) return 0;
+    }
+    return -1;
+}
+
+int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_pipe) {
+    char filename[FS_MAX_FILENAME];
+    if (!name || aob_find(name, filename) != 0) return fail("No such program");
 
     aob_header_t h;
     if (fs_read_at(filename, 0, (char*)&h, sizeof h) != (int)sizeof h) return fail("Cannot read AOB file");
@@ -75,7 +91,7 @@ int aob_start(const char* filename, const char* cmdline, int stdin_pipe, int std
 
     uint64_t api[8] = { AO_API_MAGIC };
     process_write_user(proc, USER_API_BASE, api, sizeof api);
-    process_setup_user_args(proc, cmdline ? cmdline : filename);
+    process_setup_user_args(proc, cmdline ? cmdline : name);
 
     /* Everything the process needs is mapped and written: let it run. */
     process_activate(proc->pid);

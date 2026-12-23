@@ -49,6 +49,7 @@ void shell_reset(void) {
     shell_set_color(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
     terminal_clear();
     history_reset();
+    fs_chdir(FS_HOME);
     shell_clear_command();
 }
 

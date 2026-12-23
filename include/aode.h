@@ -10,7 +10,7 @@ void aode_quit(void);               /* asks it to end; its main loop does the wo
 void aode_quit_then(void (*then)(void));    /* asks it, and does this at the end, unless a program stays open */
 int  aode_quit_wait(void);          /* asks and waits: 1 when it has ended, 0 if a program stays open */
 int  aode_active(void);
-int  aode_boot_wanted(void);        /* /aode.cfg says to start it at boot */
+int  aode_boot_wanted(void);        /* /etc/aode.cfg says to start it at boot */
 int  aode_set_boot(int on);         /* 0, or -1 if the file could not be written */
 void aode_abandon(void);    /* a panic: gives the screen back to the terminal, interrupts off */
 void aode_process_gone(uint64_t pid);   /* a process ended; interrupts off */

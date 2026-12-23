@@ -1,7 +1,8 @@
 /* /proc: processes and network state. */
 #include "../fs_internal.h"
 
-static fs_file_info_t proc_entries[2];
+static fs_file_info_t proc_entries[3];
+static int in_net;                  /* the current directory: /proc/net, or /proc */
 
 static void append_str(char* b, uint32_t* p, uint32_t max, const char* s) {
     while (*s && *p + 1 < max) b[(*p)++] = *s++;
@@ -17,10 +18,10 @@ static void append_u64(char* b, uint32_t* p, uint32_t max, uint64_t v) {
 static int proc_read(const char* path, char* buffer, uint32_t* size, uint32_t max_size) {
     if (!path) return -1;
     if (max_size == 0) return -1;
-    if (strcmp(path, "net/arp") == 0) return net_format_arp_cache(buffer, size, max_size);
-    if (strcmp(path, "net/dev") == 0) return net_format_device_stats(buffer, size, max_size);
-    if (strcmp(path, "net/udp") == 0) return net_format_udp(buffer, size, max_size);
-    if (strcmp(path, "processes") != 0) return -1;
+    if (in_net && strcmp(path, "arp") == 0) return net_format_arp_cache(buffer, size, max_size);
+    if (in_net && strcmp(path, "dev") == 0) return net_format_device_stats(buffer, size, max_size);
+    if (in_net && strcmp(path, "udp") == 0) return net_format_udp(buffer, size, max_size);
+    if (in_net || strcmp(path, "processes") != 0) return -1;
     uint32_t pos = 0;
     process_t* list = 0;
     int count = process_list(&list);
@@ -40,23 +41,30 @@ static int proc_read(const char* path, char* buffer, uint32_t* size, uint32_t ma
 }
 
 static int proc_list(fs_file_info_t** files, int* count) {
+    static const char* const names[2][3] = { { "processes", "net" }, { "arp", "dev", "udp" } };
     memset(proc_entries, 0, sizeof(proc_entries));
-    strcpy(proc_entries[0].name, "processes");
-    proc_entries[0].used = 1;
-    proc_entries[0].size = 0;
-    strcpy(proc_entries[1].name, "net");
-    proc_entries[1].used = 1;
-    proc_entries[1].is_directory = 1;
+    *count = in_net ? 3 : 2;
+    for (int i = 0; i < *count; i++) {
+        strcpy(proc_entries[i].name, names[in_net][i]);
+        proc_entries[i].used = 1;
+    }
+    proc_entries[1].is_directory = !in_net;
     *files = proc_entries;
-    *count = 2;
     return 0;
 }
 
-static const char* proc_cwd(void) { return "/proc"; }
+static int proc_chdir(const char* path) {
+    int net = !in_net && strcmp(path, "net") == 0;
+    if (!net && strcmp(path, "/") != 0) return -1;
+    in_net = net;
+    return 0;
+}
+
+static const char* proc_cwd(void) { return in_net ? "/net" : "/"; }
 
 const vfs_ops_t proc_ops = {
     "procfs",
     readonly_fail, proc_read, path_fail, proc_list,
-    path_fail, path_fail, chdir_fail, proc_cwd, ramfs_disk_info,
-    0, 0, 0, 0, 0
+    path_fail, path_fail, proc_chdir, proc_cwd, ramfs_disk_info,
+    0, 0, 0, 0, 1
 };

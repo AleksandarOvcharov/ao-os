@@ -33,6 +33,7 @@ void shell_clear_command(void);
 const char* shell_builtin(int i);        /* the name of command i, or 0 after the last */
 void shell_execute_command(const char* cmd);
 void shell_run_pipeline(char* left, char* right);
+int shell_is_program(const char* s, size_t name_len);   /* 1 if it ends in .aob or is found without it */
 int shell_run_program(const char* cmdline, size_t name_len, int background);
 
 #endif

@@ -2,6 +2,7 @@
 #include "../aode_internal.h"
 #include "aob.h"
 #include "apps.h"
+#include "fs.h"
 #include "keyboard.h"
 #include "string.h"
 #include "system.h"
@@ -77,10 +78,8 @@ static int item_at(int x, int y) {
 static void choose(int item) {
     menu_show(0);
     if (items[item].run) { items[item].run(); return; }
-    char path[64];
-    path[0] = '/';
-    strncpy(path + 1, items[item].text, sizeof path - 2);
-    path[sizeof path - 1] = '\0';
+    char path[64] = FS_BIN;
+    strncpy(path + strlen(path), items[item].text, sizeof path - sizeof FS_BIN);
     aode_launch(path);
 }
 

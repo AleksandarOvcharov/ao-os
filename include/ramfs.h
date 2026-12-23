@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "fs.h"
 
-#define MAX_FILES 32
+#define MAX_FILES 64
 #define MAX_FILENAME 32
 #define MAX_FILESIZE FS_MAX_FILESIZE
 #define RAMFS_MAX_BYTES 0x40000           /* the largest ramfs file, 256 KiB */

@@ -1,5 +1,6 @@
 /* The wallpaper and the icons on it */
 #include "../aode_internal.h"
+#include "fs.h"
 #include "string.h"
 #include "timer.h"
 
@@ -67,7 +68,7 @@ void desktop_mouse(const mouse_event_t* e) {
     uint32_t now = timer_get_ticks();
     if (i >= 0 && i == selected && clicked_at && now - clicked_at <= DOUBLE_CLICK) {
         clicked_at = 0;
-        char path[32] = "/";
+        char path[32] = FS_BIN;
         strcat(path, names[i]);
         strcat(path, ".aob");
         aode_launch(path);

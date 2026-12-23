@@ -3,7 +3,7 @@
 
 /* Private to kernel/aode/. This is the contract between its files:
  *
- *   core/       starting and ending, the main loop, /aode.cfg
+ *   core/       starting and ending, the main loop, /etc/aode.cfg
  *   draw/       drawing into memory, and from there to the screen
  *   wm/         the windows, and who gets a key or a mouse event
  *   desktop/    wallpaper, icons and the bar
@@ -47,7 +47,7 @@ void canvas_box(canvas_t* c, int x, int y, int w, int h, int pressed);   /* a gr
 
 /* ── core/ ─────────────────────────────────────────────────────────────── */
 void aode_damage(int x, int y, int w, int h);   /* draw this area again soon */
-void aode_launch(const char* cmdline);          /* "/paint.aob args"; the bar says why if it does not start */
+void aode_launch(const char* cmdline);          /* "/bin/paint.aob args"; the bar says why if it does not start */
 void aode_quit(void);                           /* back to the shell */
 
 /* core/quit.c, for the main loop */

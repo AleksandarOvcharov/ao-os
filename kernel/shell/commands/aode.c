@@ -4,7 +4,7 @@
 void cmd_aode(const char* args) {
     if (strcmp(args, "boot on") == 0 || strcmp(args, "boot off") == 0) {
         int on = args[6] == 'n';
-        if (aode_set_boot(on) != 0) terminal_writestring("Could not write /aode.cfg\n");
+        if (aode_set_boot(on) != 0) terminal_writestring("Could not write /etc/aode.cfg\n");
         else terminal_writestring(on ? "The desktop will start at boot.\n" : "The desktop will not start at boot.\n");
     } else if (strcmp(args, "exit") == 0) {
         if (aode_active()) aode_quit();

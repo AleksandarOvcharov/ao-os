@@ -29,13 +29,13 @@ int fs_try_lock(void) { return !disk_busy; }
 void fs_lock(void) { CHECK(!disk_busy); }
 void fs_unlock(void) {}
 int fs_read_at(const char* name, uint32_t at, char* out, uint32_t len) {
-    if (strcmp(name, "/aode.cfg") != 0 || cfg_len < 0) return -1;
+    if (strcmp(name, "/etc/aode.cfg") != 0 || cfg_len < 0) return -1;
     if (len > (uint32_t)cfg_len - at) len = (uint32_t)cfg_len - at;
     memcpy(out, cfg + at, len);
     return (int)len;
 }
 int fs_create(const char* name, const char* data, uint32_t size) {
-    if (strcmp(name, "/aode.cfg") != 0) return -1;
+    if (strcmp(name, "/etc/aode.cfg") != 0) return -1;
     memcpy(cfg, data, size);
     cfg_len = (int)size;
     return 0;
@@ -124,7 +124,7 @@ static void test_desktop(void) {
     CHECK(screen[(12 + 37) * W + x] == C_TITLE);
     ticks += 20;
     click(x, y);
-    CHECK(strcmp(launched, "/files.aob") == 0);
+    CHECK(strcmp(launched, "/bin/files.aob") == 0);
     launched[0] = '\0';
     click(x, y);                        /* a third click starts nothing */
     CHECK(!launched[0]);
@@ -179,14 +179,14 @@ static void test_taskbar(void) {
         for (int i = 0; i < W * H; i++) { fputc(screen[i] >> 16, f); fputc(screen[i] >> 8, f); fputc(screen[i], f); }
         fclose(f);
     }
-    CHECK(click(50, top + 5) && strcmp(launched, "/paint.aob") == 0);
+    CHECK(click(50, top + 5) && strcmp(launched, "/bin/paint.aob") == 0);
     launched[0] = '\0';
     CHECK(!click(50, top + 25) && !launched[0]);        /* closed now */
     click(20, bar);
     CHECK(!click(400, 100));                            /* a click elsewhere closes it */
     CHECK(!click(50, top + 25) && !launched[0]);
     click(20, bar);
-    CHECK(click(50, top + 45) && strcmp(launched, "/fm.aob") == 0);
+    CHECK(click(50, top + 45) && strcmp(launched, "/bin/fm.aob") == 0);
     click(20, bar);
     CHECK(click(50, top + 65) && shown == 1);
     click(20, bar);
@@ -206,12 +206,12 @@ static void test_taskbar(void) {
     menu_key(KEY_DOWN);
     menu_key(KEY_DOWN);
     menu_key('\n');
-    CHECK(!menu_is_open() && strcmp(launched, "/snake.aob") == 0);
+    CHECK(!menu_is_open() && strcmp(launched, "/bin/snake.aob") == 0);
     menu_show(1);
     menu_key(KEY_UP);                                   /* the last one, and around */
     menu_key(KEY_DOWN);
     menu_key('\n');
-    CHECK(strcmp(launched, "/paint.aob") == 0);
+    CHECK(strcmp(launched, "/bin/paint.aob") == 0);
     menu_show(1);
     menu_key(27);
     CHECK(!menu_is_open());

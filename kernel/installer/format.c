@@ -1,10 +1,9 @@
-/* Writing an empty FAT volume behind the boot area, then the welcome files. */
+/* Writing an empty FAT volume behind the boot area. */
 #include "installer_internal.h"
 #include "bootlayout.h"
 
 static uint8_t sector_buffer[SECTOR_SIZE];
 static layout_t layout;
-static const fat_format_t* format;       /* of the volume just written */
 
 void put16(uint8_t* p, uint16_t v) { p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); }
 void put32(uint8_t* p, uint32_t v) { p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); p[2]=(uint8_t)(v>>16); p[3]=(uint8_t)(v>>24); }
@@ -95,7 +94,6 @@ static uint32_t root_area(void) { return BOOT_RESERVED_SECTORS + 2 * layout.fat_
 int format_volume(const fat_format_t* f) {
     int result = calculate_layout(f);
     if (result != INSTALLER_OK) return result;
-    format = f;
     terminal_writestring("Writing "); terminal_writestring(f->name); terminal_writestring(" filesystem...\n");
     if ((result = write_boot_sector(f)) != INSTALLER_OK) return result;
     if ((result = initialize_fats(f)) != INSTALLER_OK) return result;
@@ -104,50 +102,9 @@ int format_volume(const fat_format_t* f) {
     if (f->root_cluster)
         for (uint32_t s = 0; s < f->sectors_per_cluster; s++)
             if (write_zero(layout.first_data_sector + s) != INSTALLER_OK) return INSTALLER_WRITE_ERROR;
+    memset(sector_buffer, 0, sizeof(sector_buffer));            /* the volume's name, first in the root */
+    memcpy(sector_buffer, "AO OS      \x08", 12);
+    if (disk_write_sector(f->root_cluster ? layout.first_data_sector : root_area(), sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
     terminal_writestring("Filesystem formatted successfully.\n");
-    return INSTALLER_OK;
-}
-
-static void make_entry(uint8_t* e, const char* base, const char* ext, uint32_t cluster, uint32_t size) {
-    memset(e, 0, 32);                        /* cluster_high stays 0: small numbers */
-    memset(e, ' ', 11);
-    memcpy(e, base, strlen(base));
-    memcpy(e + 8, ext, strlen(ext));
-    e[11] = 0x20;
-    put16(e + 26, (uint16_t)cluster);
-    put32(e + 28, size);
-}
-
-static void make_volume_entry(uint8_t* e) {
-    memset(e, 0, 32); memcpy(e, "AO OS      ", 11); e[11] = 0x08;
-}
-
-static int write_file(uint32_t cluster, const char* text) {
-    memset(sector_buffer, 0, sizeof(sector_buffer));
-    memcpy(sector_buffer, text, strlen(text));
-    uint32_t lba = layout.first_data_sector + (cluster - 2) * format->sectors_per_cluster;
-    return disk_write_sector(lba, sector_buffer) == 0 ? INSTALLER_OK : INSTALLER_WRITE_ERROR;
-}
-
-int write_welcome_files(void) {
-    const char* welcome="Welcome to AO OS!\r\n\r\nThe disk is formatted and ready.\r\nTry: ls, cat README.TXT, edit test.txt\r\n";
-    const char* readme="AO OS persistent storage\r\nSupported formats: FAT12, FAT16 and FAT32.\r\n";
-    uint32_t c1 = format->root_cluster ? format->root_cluster + 1 : 2, c2 = c1 + 1;
-    uint32_t root_sector = format->root_cluster ? layout.first_data_sector : root_area();
-    if (disk_read_sector(root_sector, sector_buffer) != 0) return INSTALLER_READ_ERROR;
-    make_volume_entry(sector_buffer);
-    make_entry(sector_buffer + 32, "WELCOME", "TXT", c1, strlen(welcome));
-    make_entry(sector_buffer + 64, "README", "TXT", c2, strlen(readme));
-    if (disk_write_sector(root_sector, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
-    if (write_file(c1, welcome) != INSTALLER_OK || write_file(c2, readme) != INSTALLER_OK)
-        return INSTALLER_WRITE_ERROR;
-    for (uint32_t copy = 0; copy < 2; copy++) {
-        uint32_t base = BOOT_RESERVED_SECTORS + copy * layout.fat_sectors;
-        if (disk_read_sector(base, sector_buffer) != 0) return INSTALLER_READ_ERROR;
-        format->set_entry(sector_buffer, c1, format->eoc);
-        format->set_entry(sector_buffer, c2, format->eoc);
-        if (disk_write_sector(base, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
-    }
-    terminal_writestring("Welcome files created.\n");
     return INSTALLER_OK;
 }
