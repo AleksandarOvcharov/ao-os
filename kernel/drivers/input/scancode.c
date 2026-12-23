@@ -99,6 +99,9 @@ unsigned char translate_scancode(unsigned char scancode) {
             case 0x4D: return KEY_RIGHT + shift;
             case 0x49: return KEY_PAGEUP + shift;
             case 0x51: return KEY_PAGEDOWN + shift;
+            case 0x47: return KEY_HOME + shift;
+            case 0x4F: return KEY_END + shift;
+            case 0x53: return KEY_DELETE + shift;
             default: return 0;
         }
     }

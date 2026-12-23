@@ -102,6 +102,15 @@ void shell_run(void) {
             line_move(-1);
         } else if (c == KEY_RIGHT) {
             line_move(1);
+        } else if (c == KEY_HOME) {
+            line_move(-sh->at);
+        } else if (c == KEY_END) {
+            line_end();
+        } else if (c == KEY_DELETE) {
+            if (sh->at < sh->length) {
+                line_move(1);
+                line_erase(1);
+            }
         } else if (c == '\t') {
             shell_complete();
         } else if (c == '\n') {

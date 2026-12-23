@@ -12,7 +12,10 @@
 #define KEY_ALT_TAB  0x86
 #define KEY_ALT_F4   0x87
 #define KEY_CTRL_ESC 0x88
-#define KEY_SHIFT    0x10    /* added to an arrow or page key while Shift is down; only windows get to see it */
+#define KEY_HOME     0x89
+#define KEY_END      0x8A
+#define KEY_DELETE   0x8B
+#define KEY_SHIFT    0x10    /* added to an arrow, a page key, Home, End or Delete while Shift is down; only windows get to see it */
 
 void keyboard_init(void);
 /* Whether the letters are Bulgarian. Alt+Shift changes it too. */

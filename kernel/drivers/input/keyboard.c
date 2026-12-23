@@ -112,7 +112,7 @@ unsigned char keyboard_getchar(void) {
         ch = t->keys[t->key_tail];
         t->key_tail = (t->key_tail + 1) % TERMINAL_KEYS;
     }
-    return ch >= KEY_UP + KEY_SHIFT && ch <= KEY_PAGEDOWN + KEY_SHIFT ? ch - KEY_SHIFT : ch;
+    return ch >= KEY_UP + KEY_SHIFT && ch <= KEY_DELETE + KEY_SHIFT ? ch - KEY_SHIFT : ch;
 }
 
 unsigned char keyboard_take(void) {
