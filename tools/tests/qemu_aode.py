@@ -482,12 +482,27 @@ class Site(http.server.BaseHTTPRequestHandler):
         "/new": b"<title>Moved here</title>x", "/cut": b"<title>Cut</title>x",
         "/long": b"<title>Long</title>" + b"<p>line" * 500 + b"<h2 id=there>There</h2>" + b"<p>line" * 500, "/file": b"\0\1\2",
     }
+    def login(self):
+        """A page for who has logged in; the address says it all, so that it can be a link."""
+        said = self.headers["Cookie"]
+        self.asked.append((self.path, said))
+        body = b"<title>Welcome</title><a href=/login/out>out</a>" if said == "theme=dark; sid=a1b2" else \
+               b"<title>Log in</title><form action=/login method=post><input name=u><input type=password name=p><input type=submit></form>"
+        self.send_response(303 if self.command == "POST" or self.path == "/login/out" else 200)
+        if self.command == "POST":
+            self.asked.append((self.rfile.read(int(self.headers["Content-Length"])), self.headers["Origin"]))
+            self.send_header("Set-Cookie", "sid=a1b2; Path=/; HttpOnly; SameSite=Lax"); self.send_header("Set-Cookie", "theme=dark; path=/login")
+        if self.path == "/login/out": self.send_header("Set-Cookie", "sid=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
+        self.send_header("Location", "/login"); self.send_header("Content-Length", str(len(body))); self.send_header("Connection", "close"); self.end_headers()
+        self.wfile.write(body); self.close_connection = True
     def do_POST(self):
+        if self.path == "/login": return self.login()
         self.asked.append((self.path, self.headers["Content-Type"], self.rfile.read(int(self.headers["Content-Length"]))))
         self.send_response(303 if len(self.asked) % 2 else 200)       # a redirect the second time
         self.send_header("Location", "/new"); self.send_header("Content-Length", "21"); self.send_header("Connection", "close"); self.end_headers()
         self.wfile.write(b"<title>Thanks</title>"); self.close_connection = True
     def do_GET(self):
+        if self.path.startswith("/login"): return self.login()
         self.asked.append((self.path, self.headers["Host"]))
         body = self.pages.get(self.path, b"<title>404</title>no")
         self.send_response(302 if self.path == "/old" else 200 if self.path in self.pages else 404)
@@ -546,6 +561,11 @@ def browser(q):
     [q.key("tab") for _ in range(5)]; q.type("x&y\n"); q.check("the answer to it", titled("Thanks") and Site.asked == [0, form])
     q.key("ctrl-r"); time.sleep(1); q.check("it is not sent again without asking", len(Site.asked) == 2); q.type("n")
     q.key("backspace"); q.check("back to the form", titled("Form"))
+    q.key("ctrl-l"); q.type("http://" + home + "/login\n"); titled("Log in"); del Site.asked[:]
+    q.key("tab"); q.type("me"); q.key("tab"); q.type("pw\n"); q.check("logging in works", titled("Welcome"))
+    q.check("with the cookies the server gave", Site.asked == [("/login", None), (b"u=me&p=pw", "http://" + home), ("/login", "theme=dark; sid=a1b2")] or print(Site.asked))
+    q.key("ctrl-r"); time.sleep(1); q.check("and lasts", titled("Welcome") and len(Site.asked) == 4)
+    follow(1); q.check("until one logs out", titled("Log in") and Site.asked[-1] == ("/login", "theme=dark"))
     q.key("ctrl-l"); q.type("http://10.0.2.2:1/\n"); q.check("a server that is not there", titled("Not found", 40))
     q.key("ctrl-q"); time.sleep(1); q.check("Ctrl+Q ends it", q.windows() == 1)
     site.shutdown()

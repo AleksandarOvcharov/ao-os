@@ -97,6 +97,68 @@ static void form_checks(void) {
     for (int max = 1; max < 50; max++) { char data[50]; CHECK(form_data(&page, 1, 0, data, max) == -1); }
 }
 
+static int gives(const char* url, const char* from, int post, const char* expect) {
+    char out[8192];
+    int n = cookies_for(url, from, post, 100, out, sizeof out);
+    if (n == (int)strlen(out) && strcmp(out, expect) == 0) return 1;
+    printf("%s gets [%s]\n", url, out);
+    return 0;
+}
+
+static void cookie_checks(void) {
+    char big[6000];
+#define A "https://www.shop.com/a/b?x=/y"
+    cookies_set(A, " id=1; Path=/; HttpOnly", 100);
+    cookies_set(A, "deep = 2 ", 100);                                       /* the page's folder, /a */
+    CHECK(gives("https://www.shop.com/", "", 0, "id=1") && gives("https://WWW.shop.com/a/c", "", 0, "deep=2; id=1") && gives("https://www.shop.com/ab", "", 0, "id=1"));
+    CHECK(gives("https://shop.com/", "", 0, "") && gives("https://x.www.shop.com/", "", 0, "") && gives("https://evilwww.shop.com/", "", 0, ""));
+    cookies_set(A, "id=3; path=/", 100); CHECK(gives("https://www.shop.com/", "", 0, "id=3"));
+    cookies_set(A, "id=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT", 100); CHECK(gives("https://www.shop.com/", "", 0, ""));
+    cookies_set(A, "deep=; Max-Age=0; path=/a", 100); CHECK(gives("https://www.shop.com/a/", "", 0, ""));
+    cookies_set(A, "t=1; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=5", 100); CHECK(gives("https://www.shop.com/", "", 0, "t=1"));
+    cookies_set("https://www.shop.com/", "t=1; path=/; max-age=5", 90); CHECK(gives("https://www.shop.com/", "", 0, ""));
+
+    /* For a whole domain, but only one's own */
+    cookies_set(A, "all=1; Domain=.Shop.com; path=/", 100); CHECK(gives("https://pay.shop.com/", "", 0, "all=1") && gives("https://shop.com/", "", 0, "all=1") && gives("https://myshop.com/", "", 0, ""));
+    cookies_set(A, "all=; Domain=shop.com; path=/; max-age=0", 100); CHECK(gives("https://pay.shop.com/", "", 0, ""));
+    cookies_set(A, "e=1; domain=com; path=/", 100); cookies_set(A, "e=1; domain=bank.com; path=/", 100); cookies_set("https://a.co.uk/", "e=1; domain=co.uk; path=/", 100);
+    cookies_set("http://10.0.0.1/", "e=1; domain=0.0.1; path=/", 100); cookies_set(A, "e=1; domain=x.www.shop.com", 100);
+    CHECK(gives("https://bank.com/", "", 0, "") && gives("https://b.co.uk/", "", 0, "") && gives("https://a.co.uk/", "", 0, "") && gives(A, "", 0, "") && gives("http://10.0.0.1/", "", 0, ""));
+    cookies_set("https://mail.abv.bg/", "m=1; domain=abv.bg; path=/", 100); CHECK(gives("https://abv.bg/", "", 0, "m=1"));
+    cookies_set("http://localhost:80/", "l=1; domain=localhost", 100); CHECK(gives("http://localhost:81/", "", 0, "l=1"));
+
+    /* Only over HTTPS, and not to be replaced from outside it */
+    cookies_set("https://s.org/", "k=1; secure", 100); cookies_set("http://s.org/", "k=2", 100); cookies_set("http://s.org/", "n=1; secure", 100);
+    CHECK(gives("http://s.org/", "", 0, "") && gives("https://s.org/", "", 0, "k=1"));
+    cookies_set("https://s.org/", "__Host-a=1; secure; path=/x", 100); cookies_set("https://s.org/", "__Secure-a=1", 100); cookies_set("https://s.org/", "__Host-b=1; secure; path=/", 100);
+    CHECK(gives("https://s.org/x", "", 0, "k=1; __Host-b=1"));
+
+    /* Another site's links and forms */
+    cookies_set("https://bank.com/", "lax=1", 100); cookies_set("https://bank.com/", "strict=1; SameSite=Strict", 100); cookies_set("https://bank.com/", "none=1; SameSite=None; Secure", 100);
+    CHECK(gives("https://bank.com/", "", 1, "lax=1; strict=1; none=1") && gives("https://bank.com/", "https://www.bank.com/form", 1, "lax=1; strict=1; none=1"));
+    CHECK(gives("https://bank.com/", "https://evil.com/", 0, "lax=1; none=1") && gives("https://bank.com/", "https://evil.com/bank.com", 1, "none=1"));
+
+    /* Damaged, too long, too many */
+    static const char* const odd[] = { "", ";", "=", "=x", "x", "a=1\r\nEvil: 1", "a=\x01", "a=1; path", "a=1; domain", "a=1; max-age", ";;;=;", "a=1; path=; domain=; expires=" };
+    for (unsigned i = 0; i < sizeof odd / sizeof odd[0]; i++) for (size_t n = 0; n <= strlen(odd[i]); n++) {
+        char* copy = malloc(n + 1);
+        memcpy(copy, odd[i], n); copy[n] = '\0';
+        cookies_set("https://odd.com/", copy, 100);
+        free(copy);
+    }
+    CHECK(gives("https://odd.com/", "", 0, "a=1"));
+    memset(big, 'x', sizeof big); memcpy(big, "big=", 4);
+    big[5000] = '\0'; cookies_set("https://big.com/", big, 100); CHECK(gives("https://big.com/", "", 0, ""));
+    big[4095] = '\0'; cookies_set("https://big.com/", big, 100); CHECK(gives("https://big.com/", "", 0, big));
+    big[0] = 'c'; cookies_set("https://big.com/", big, 100); big[0] = 'd'; cookies_set("https://big.com/", big, 100);
+    char out[8192]; CHECK(cookies_for("https://big.com/", "", 0, 100, out, sizeof out) == 4095);        /* two of them have no room */
+    for (int i = 0; i < 500; i++) { char c[32]; sprintf(c, "n%d=1", i); cookies_set("https://many.com/", c, 100); }
+    CHECK(gives("https://s.org/", "", 0, "k=1; __Host-b=1"));                /* the others keep theirs */
+    CHECK(cookies_for("https://many.com/", "", 0, 100, out, sizeof out) == 20 * 6 + 19 * 2);
+    for (int i = 0; i < 500; i++) { char u[64]; sprintf(u, "https://n%d.com/", i); cookies_set(u, "a=1", 100); }
+    CHECK(gives("https://n499.com/", "", 0, "a=1") && gives("https://s.org/", "", 0, ""));
+}
+
 int main(void) {
     const char* b = "https://a.org/x/y.html?q=1";
     CHECK(join(b, "z.html", "https://a.org/x/z.html"));
@@ -148,6 +210,7 @@ int main(void) {
     CHECK(ao_strcmp(page.text, "a &amp; <b>\n\nc") == 0);
 
     form_checks();
+    cookie_checks();
 
     /* Every beginning of a page, and pages with some bytes changed. */
     static const char all[] = "<!DOCTYPE html><title>T&eacute;</title><base href=\"/q\"><h2 id='b'>H</h2><!-- c --><ul><li><a href=\"x&#38;y\" id=b>l\xD0\xB6</a><ol><li>"
