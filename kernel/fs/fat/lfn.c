@@ -1,7 +1,8 @@
 /* Long file names (VFAT): the entries that precede an 8.3 entry, and the
- * named view of a directory. Names are ASCII: a long name with other
- * characters shows as its 8.3 alias. */
+ * named view of a directory. A long name with characters that the code page
+ * does not have shows as its 8.3 alias. */
 #include "fat_internal.h"
+#include "cp1251.h"
 
 #define LFN_CHARS 13
 #define LFN_LAST  0x40
@@ -16,10 +17,8 @@ static uint8_t checksum(const fat_dir_entry_t* e) {
     return sum;
 }
 
-static char upper(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
-
 static int same_name(const char* a, const char* b) {
-    while (*a && upper(*a) == upper(*b)) { a++; b++; }
+    while (*a && cp1251_upper(*a) == cp1251_upper(*b)) { a++; b++; }
     return !*a && !*b;
 }
 
@@ -37,7 +36,7 @@ static void short_name(const fat_dir_entry_t* e, char* out) {
 /* The next file or directory at or after *index: returns the index of its 8.3
  * entry and fills long_name ("" if it has none), or -1 at the end. */
 static int dir_next(uint32_t dir, int* index, fat_dir_entry_t* e, char long_name[FS_MAX_FILENAME]) {
-    int expect = 0, ascii = 0;              /* the next ordinal of a run */
+    int expect = 0, known = 0;              /* the next ordinal of a run */
     uint8_t sum = 0;
     for (int i = *index; i < MAX_DIR_ENTRIES; i++) {
         if (dir_read(dir, i, e) != 0 || (uint8_t)e->name[0] == 0) break;
@@ -46,7 +45,7 @@ static int dir_next(uint32_t dir, int* index, fat_dir_entry_t* e, char long_name
         if (e->attr == ATTR_LFN) {
             int order = raw[0] & 0x3F;
             if (raw[0] & LFN_LAST) {
-                expect = order; sum = raw[13]; ascii = 1;
+                expect = order; sum = raw[13]; known = 1;
                 memset(long_name, 0, FS_MAX_FILENAME);
             }
             if (!order || order != expect || raw[13] != sum) { expect = 0; sum = 0; long_name[0] = 0; continue; }
@@ -55,13 +54,14 @@ static int dir_next(uint32_t dir, int* index, fat_dir_entry_t* e, char long_name
                 int at = (order - 1) * LFN_CHARS + c;
                 uint16_t u = (uint16_t)(raw[slot[c]] | (raw[slot[c] + 1] << 8));
                 if (u == 0 || u == 0xFFFF) continue;
-                if (u < 32 || u > 126 || at >= FS_MAX_FILENAME - 1) ascii = 0;
-                else long_name[at] = (char)u;
+                int ch = cp1251_from_unicode(u);
+                if (!cp1251_is_text(ch) || at >= FS_MAX_FILENAME - 1) known = 0;
+                else long_name[at] = (char)ch;
             }
             continue;
         }
         if (e->attr & ATTR_VOLUME_ID) { expect = 0; continue; }
-        if (expect != -1 || !ascii || sum != checksum(e)) long_name[0] = 0;
+        if (expect != -1 || !known || sum != checksum(e)) long_name[0] = 0;
         *index = i + 1;
         return i;
     }
@@ -133,7 +133,7 @@ static int fits_8_3(const char* name) {
 static int valid_long_name(const char* name) {
     int n = 0;
     for (; name[n]; n++) {
-        if (name[n] < 32 || name[n] > 126 || n >= FS_MAX_FILENAME - 1) return 0;
+        if (!cp1251_is_text((unsigned char)name[n]) || n >= FS_MAX_FILENAME - 1) return 0;
         for (const char* s = "\\/:*?\"<>|"; *s; s++) if (name[n] == *s) return 0;
     }
     return n && name[n - 1] != '.' && name[n - 1] != ' ';
@@ -159,9 +159,9 @@ static int make_alias(uint32_t dir, const char* name, char sfn[11]) {
     int n = 0, e = 8;
     memset(sfn, ' ', 11);
     for (const char* p = name; *p && p != dot && n < 8; p++)
-        if (*p != ' ' && *p != '.') base[n++] = short_char(*p) ? upper(*p) : '_';
+        if (*p != ' ' && *p != '.') base[n++] = short_char(*p) ? cp1251_upper(*p) : '_';
     for (const char* p = dot ? dot + 1 : ""; *p && e < 11; p++)
-        if (*p != ' ') sfn[e++] = short_char(*p) ? upper(*p) : '_';
+        if (*p != ' ') sfn[e++] = short_char(*p) ? cp1251_upper(*p) : '_';
     for (int number = 1; number <= MAX_DIR_ENTRIES; number++) {
         char digits[4];
         int d = 0;
@@ -200,7 +200,7 @@ int add_entry(uint32_t dir, const char* name, fat_dir_entry_t* e) {
         raw[13] = checksum(e);
         for (int c = 0; c < LFN_CHARS; c++) {
             int at = (order - 1) * LFN_CHARS + c;
-            uint16_t u = at < length ? (uint8_t)name[at] : (at == length ? 0 : 0xFFFF);
+            uint16_t u = at < length ? cp1251_to_unicode((unsigned char)name[at]) : (at == length ? 0 : 0xFFFF);
             raw[slot[c]] = (uint8_t)u;
             raw[slot[c] + 1] = (uint8_t)(u >> 8);
         }

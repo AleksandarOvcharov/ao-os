@@ -209,6 +209,12 @@ static void long_names(void) {
     CHECK(fat_create("bad:name.txt", "x", 1) != 0); CHECK(fat_create("trailing dot.", "x", 1) != 0);
     CHECK(fat_create(".hidden", "h", 1) == 0); CHECK(listed(".hidden") == 1); CHECK(fat_delete(".hidden") == 0);
 
+    /* Cyrillic; case does not count here either */
+    static const char* letter = "\xCF\xE8\xF1\xEC\xEE.txt";
+    CHECK(fat_create(letter, "da", 2) == 0); CHECK(listed(letter) == 1);
+    CHECK(fat_read("\xEF\xC8\xF1\xEC\xEE.TXT", out, &got, sizeof(out)) == 0 && got == 2 && out[0] == 'd');
+    CHECK(fat_delete(letter) == 0); CHECK(listed(letter) == 0);
+
     CHECK(fat_delete(one) == 0); CHECK(fat_delete(two) == 0);
     fat_get_disk_info(&total, &used1, &spare);
     CHECK(used1 >= used0);                           /* the directory may have grown */
