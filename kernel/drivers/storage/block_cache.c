@@ -1,5 +1,5 @@
 #include "block_cache.h"
-#include "ata.h"
+#include "disk.h"
 #include "string.h"
 #include "entropy.h"
 
@@ -8,7 +8,7 @@
 
 typedef struct {
     uint8_t valid;
-    uint32_t lba;
+    uint32_t disk, lba;
     uint32_t age;
     uint8_t data[SECTOR_SIZE];
 } cache_entry_t;
@@ -27,7 +27,7 @@ void block_cache_invalidate(void) {
 
 static int find_entry(uint32_t lba) {
     for (int i = 0; i < BLOCK_CACHE_SIZE; i++) {
-        if (cache[i].valid && cache[i].lba == lba) return i;
+        if (cache[i].valid && cache[i].lba == lba && cache[i].disk == disk_selected()) return i;
     }
     return -1;
 }
@@ -72,8 +72,10 @@ static int read_locked(uint32_t lba, uint8_t* buffer) {
     }
 
     idx = choose_victim();
-    if (ata_read_sector(lba, cache[idx].data) != 0) return -1;
+    cache[idx].valid = 0;
+    if (disk_read_sector(lba, cache[idx].data) != 0) return -1;
     cache[idx].valid = 1;
+    cache[idx].disk = disk_selected();
     cache[idx].lba = lba;
     cache[idx].age = clock_tick++;
     memcpy(buffer, cache[idx].data, SECTOR_SIZE);
@@ -82,11 +84,12 @@ static int read_locked(uint32_t lba, uint8_t* buffer) {
 
 static int write_locked(uint32_t lba, const uint8_t* buffer) {
     if (!buffer) return -1;
-    if (ata_write_sector(lba, (uint8_t*)buffer) != 0) return -1;
+    if (disk_write_sector(lba, buffer) != 0) return -1;
 
     int idx = find_entry(lba);
     if (idx < 0) idx = choose_victim();
     cache[idx].valid = 1;
+    cache[idx].disk = disk_selected();
     cache[idx].lba = lba;
     cache[idx].age = clock_tick++;
     memcpy(cache[idx].data, buffer, SECTOR_SIZE);

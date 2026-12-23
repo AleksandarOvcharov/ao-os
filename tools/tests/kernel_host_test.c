@@ -115,6 +115,21 @@ int main(void) {
         CHECK(strcmp(got, lines[i][1]) == 0);
     }
 
+    /* a second filesystem (the same files) at /usb: paths go in and out of it, and so does the current directory */
+    vfs_ops_t usb = ops;
+    fs_file_info_t* list; int n;
+    usb.list = ramfs_list; usb.shown = 1;
+    CHECK(vfs_mount("/usb", &usb) == 0 && vfs_mkdir("/usb/in") == 0 && cwd_is("/c"));
+    CHECK(vfs_chdir("../usb") == 0 && cwd_is("/usb") && vfs_chdir("in") == 0 && cwd_is("/usb/in"));
+    CHECK(vfs_create("f", "u", 1) == 0 && vfs_read_at("/usb/in/f", 0, out, 1) == 1 && cwd_is("/usb/in"));
+    CHECK(vfs_read_at("../../usb/in/f", 0, out, 1) == 1 && vfs_read_at("../usb/in/f", 0, out, 1) < 0);
+    CHECK(vfs_chdir("nope") != 0 && vfs_chdir("/usbx") != 0 && cwd_is("/usb/in"));
+    CHECK(vfs_chdir("../..") == 0 && cwd_is("/") && vfs_go("/usb/in") == 0 && cwd_is("/usb/in"));
+    CHECK(vfs_umount("/usb") == 0 && strcmp(vfs_getcwd(), "/usb/in") != 0);
+    CHECK(vfs_mount("/", &usb) == 0 && vfs_mount("/usb", &usb) == 0 && vfs_go("/") == 0 && vfs_list(&list, &n) == 0);
+    CHECK(strcmp(list[n - 1].name, "usb") == 0 && list[n - 1].is_directory);
+    CHECK(vfs_delete("/in/f") == 0 && vfs_rmdir("/in") == 0);
+
     /* page ranges: in one piece, and a freed gap too small is skipped */
     uint64_t x = pmm_alloc_pages(3), y = pmm_alloc_pages(2);
     CHECK(x && y == x + 3 * PAGE_SIZE);

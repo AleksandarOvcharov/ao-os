@@ -15,7 +15,9 @@
 
 const char* fatfs_name(void);
 void ramfs_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb);
-extern vfs_ops_t fat_ops;
+extern vfs_ops_t fat_ops[FAT_VOLUMES];
+void removable_init(void);
+void removable_update(void);          /* inside fs_lock(): mounts the disks that came, unmounts those that left */
 extern const vfs_ops_t ramfs_ops;
 int readonly_fail(const char* path, const char* data, uint32_t size);
 int path_fail(const char* path);

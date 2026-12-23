@@ -5,10 +5,10 @@
 static int load(uint32_t fat_start, uint32_t cluster, uint8_t sec[2][SECTOR_SIZE], uint8_t** low, uint8_t** high) {
     uint32_t offset = cluster + cluster / 2;
     uint32_t sector = fat_start + offset / SECTOR_SIZE, pos = offset % SECTOR_SIZE;
-    if (ata_read_sector(sector, sec[0]) != 0) return -1;
+    if (disk_read_sector(sector, sec[0]) != 0) return -1;
     *low = &sec[0][pos];
     if (pos < SECTOR_SIZE - 1) { *high = &sec[0][pos + 1]; return 0; }
-    if (ata_read_sector(sector + 1, sec[1]) != 0) return -1;
+    if (disk_read_sector(sector + 1, sec[1]) != 0) return -1;
     *high = &sec[1][0];
     return 0;
 }
@@ -29,8 +29,8 @@ static int write_entry(uint32_t fat_start, uint32_t cluster, uint32_t value) {
     v = (uint16_t)(cluster & 1 ? (v & 0x000F) | (value << 4) : (v & 0xF000) | (value & 0xFFF));
     *low = (uint8_t)v;
     *high = (uint8_t)(v >> 8);
-    if (high == &sec[1][0] && ata_write_sector(sector + 1, sec[1]) != 0) return -1;
-    return ata_write_sector(sector, sec[0]);
+    if (high == &sec[1][0] && disk_write_sector(sector + 1, sec[1]) != 0) return -1;
+    return disk_write_sector(sector, sec[0]);
 }
 
 const fat_variant_t fat12_variant = {

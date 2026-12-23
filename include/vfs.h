@@ -4,11 +4,14 @@
 #include <stdint.h>
 #include "fs.h"
 
+#define VFS_MAX_MOUNTS 8
+
 typedef struct {
     const char* name;
     int (*create)(const char* path, const char* data, uint32_t size);
     int (*read)(const char* path, char* buffer, uint32_t* size, uint32_t max_size);
     int (*delete)(const char* path);
+    /* The list has room for VFS_MAX_MOUNTS more. */
     int (*list)(fs_file_info_t** files, int* count);
     int (*mkdir)(const char* path);
     int (*rmdir)(const char* path);
@@ -18,6 +21,10 @@ typedef struct {
     /* Optional: filesystems without them go through read()/create(), which caps files at FS_MAX_FILESIZE. */
     int (*read_at)(const char* path, uint32_t offset, char* buffer, uint32_t len);
     int (*write_at)(const char* path, uint32_t offset, const char* data, uint32_t len);
+    /* For a driver with several volumes: called with the volume before any of the above. */
+    void (*use)(int volume);
+    int volume;
+    int shown;                      /* the directory above lists the place where it is mounted */
 } vfs_ops_t;
 
 void vfs_init(void);

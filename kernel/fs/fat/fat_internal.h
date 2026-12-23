@@ -5,14 +5,16 @@
 
 #include "fat.h"
 #include "fs.h"
-#include "ata.h"
+#include "disk.h"
+#include "vfs.h"
 #include "block_cache.h"
 #include "string.h"
 #include "klog.h"
 
-#define ata_read_sector block_cache_read_sector
+/* From here on sectors count from the start of the volume, which may be a partition. */
+#define disk_read_sector(lba, buffer) block_cache_read_sector(volume_start + (lba), buffer)
 
-#define ata_write_sector block_cache_write_sector
+#define disk_write_sector(lba, buffer) block_cache_write_sector(volume_start + (lba), buffer)
 
 #define SECTOR_SIZE 512
 
@@ -69,9 +71,11 @@ extern uint32_t first_data;
 extern uint32_t cluster_count;
 extern uint32_t root_cluster;
 extern uint32_t current_cluster;
-extern uint8_t mounted_drive;
+extern uint32_t next_free;                  /* every cluster below it is taken */
+extern uint32_t volume_start;
+extern uint32_t mounted_disk;
 extern char cwd[FS_MAX_FILENAME];
-extern fs_file_info_t file_list[MAX_DIR_ENTRIES];
+extern fs_file_info_t file_list[MAX_DIR_ENTRIES + VFS_MAX_MOUNTS];
 uint32_t entry_cluster(const fat_dir_entry_t* e);
 void set_entry_cluster(fat_dir_entry_t* e, uint32_t c);
 int is_eoc(uint32_t c);

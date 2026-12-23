@@ -2,8 +2,6 @@
 #include "string.h"
 #include "entropy.h"
 
-#define VFS_MAX_MOUNTS 8
-
 typedef struct {
     char path[32];
     const vfs_ops_t* ops;
@@ -11,13 +9,14 @@ typedef struct {
 
 static mount_t mounts[VFS_MAX_MOUNTS];
 static int mount_count;
+static int here;                    /* the mount with the current directory */
 
 static int is_sep(char c) {
     return c == '/' || c == '\0';
 }
 
 void vfs_init(void) {
-    mount_count = 0;
+    mount_count = here = 0;
     for (int i = 0; i < VFS_MAX_MOUNTS; i++) {
         mounts[i].path[0] = '\0';
         mounts[i].ops = 0;
@@ -54,6 +53,8 @@ int vfs_umount(const char* path) {
     if (!path || path[0] != '/' || strcmp(path, "/") == 0) return -1;
     for (int i = 0; i < mount_count; i++) {
         if (strcmp(mounts[i].path, path) == 0) {
+            if (here == i) here = 0;
+            if (here > i) here--;
             for (int j = i; j < mount_count - 1; j++) mounts[j] = mounts[j + 1];
             mount_count--;
             mounts[mount_count].path[0] = '\0';
@@ -82,34 +83,77 @@ int vfs_get_mounts(char* buffer, uint32_t* size, uint32_t max_size) {
     return 0;
 }
 
-static const vfs_ops_t* resolve(const char* path, const char** subpath) {
-    if (mount_count == 0) return 0;
-    if (!path || path[0] == '\0' || path[0] != '/') {
-        *subpath = path;
-        return mounts[0].ops;
-    }
+/* The filesystem of a mount, ready to be called. */
+static const vfs_ops_t* ops_of(int i) {
+    if (i >= mount_count) return 0;
+    const vfs_ops_t* ops = mounts[i].ops;
+    if (ops->use) ops->use(ops->volume);
+    return ops;
+}
 
-    int best = -1;
-    int best_len = -1;
-    for (int i = 0; i < mount_count; i++) {
+/* The mount an absolute path is in, and the rest of the path there. */
+static int mount_of(const char* path, const char** subpath) {
+    int best = 0, best_len = 0;                     /* 0: "/" */
+    for (int i = 1; i < mount_count; i++) {
         int len = (int)strlen(mounts[i].path);
-        if (len == 1) {
-            if (best_len < 1) { best = i; best_len = 1; }
-            continue;
-        }
         if (strncmp(path, mounts[i].path, (size_t)len) == 0 && is_sep(path[len]) && len > best_len) {
             best = i;
             best_len = len;
         }
     }
+    *subpath = path[best_len] ? path + best_len + 1 : "";
+    return best;
+}
 
-    if (best < 0) return 0;
-    if (best_len == 1) {
-        *subpath = path[1] ? path + 1 : "";
-    } else {
-        *subpath = path[best_len] == '/' ? path + best_len + 1 : "";
+/* Puts dir and path together, without "." and "..". 0, or -1 if it is too long. */
+static int join(char* out, int max, const char* dir, const char* path) {
+    const char* parts[2] = { path[0] == '/' ? "" : dir, path };
+    int n = 0;
+    for (int k = 0; k < 2; k++) {
+        for (const char* p = parts[k]; *p; ) {
+            while (*p == '/') p++;
+            int len = 0;
+            while (p[len] && p[len] != '/') len++;
+            if (len == 2 && p[0] == '.' && p[1] == '.') {
+                while (n > 0 && out[--n] != '/') { }
+            } else if (len && !(len == 1 && p[0] == '.')) {
+                if (n + len + 2 > max) return -1;
+                out[n++] = '/';
+                memcpy(out + n, p, (size_t)len);
+                n += len;
+            }
+            p += len;
+        }
     }
-    return mounts[best].ops;
+    if (n == 0) out[n++] = '/';
+    out[n] = '\0';
+    return 0;
+}
+
+static int has_up(const char* path) {
+    for (const char* p = path; *p; p++) if (p[0] == '.' && p[1] == '.' && is_sep(p[2]) && (p == path || p[-1] == '/')) return 1;
+    return 0;
+}
+
+/* The mount path is in, or -1. *subpath is the rest: from the mount's root if *absolute, else from its
+ * current directory. Only a path that leaves the current mount, or could, is looked at from the top. */
+static int resolve(const char* path, const char** subpath, int* absolute) {
+    static char full[2 * FS_MAX_FILENAME];
+    if (mount_count == 0) return -1;
+    *subpath = path;
+    *absolute = 0;
+    if (!path || !path[0]) return here;
+    if (path[0] != '/') {
+        if (join(full, sizeof full, vfs_getcwd(), path) != 0) return -1;
+        path = full;
+    }
+    const char* sub;
+    int i = mount_of(path, &sub);
+    if (path != full || i != here || has_up(*subpath)) {
+        *subpath = sub;
+        *absolute = 1;
+    }
+    return i;
 }
 
 const char* vfs_get_root_type(void) {
@@ -147,27 +191,28 @@ static int go_back(const vfs_ops_t* ops, const char* dir) {
 
 /* Remembers the current directory and, for an absolute path, goes to the root.
  * -1 if this filesystem has no directories. */
-static int leave_cwd(place_t* p, const char* path) {
+static int leave_cwd(place_t* p, int absolute) {
     if (!p->ops->chdir || !p->ops->getcwd) return -1;
     strncpy(p->back, p->ops->getcwd(), sizeof(p->back) - 1);
     p->back[sizeof(p->back) - 1] = '\0';
-    if (path[0] == '/' && p->ops->chdir("/") != 0) return -1;
+    if (absolute && p->ops->chdir("/") != 0) return -1;
     p->moved = 1;
     return 0;
 }
 
 static int open_path(const char* path, place_t* p) {
     const char* sub;
-    p->ops = resolve(path, &sub);
+    int absolute, i = resolve(path, &sub, &absolute);
+    if (i < 0) return -1;
+    p->ops = ops_of(i);
     p->moved = 0;
-    if (!p->ops) return -1;
     p->name = sub;
     if (!path) return 0;
 
     const char* last = sub;
     for (const char* c = sub; *c; c++) if (*c == '/') last = c + 1;
-    if (path[0] != '/' && last == sub) return 0;
-    if (leave_cwd(p, path) != 0) return last == sub ? 0 : -1;   /* /dev and /proc are flat */
+    if (!absolute && last == sub) return 0;
+    if (leave_cwd(p, absolute) != 0) return last == sub ? 0 : -1;   /* /dev and /proc are flat */
     if (walk(p->ops, sub, (size_t)(last - sub)) != 0) {
         go_back(p->ops, p->back);
         return -1;
@@ -245,8 +290,24 @@ int vfs_delete(const char* path) {
 }
 
 int vfs_list(fs_file_info_t** files, int* count) {
-    const char* sub; const vfs_ops_t* ops = resolve("", &sub);
-    return ops && ops->list ? ops->list(files, count) : -1;
+    const vfs_ops_t* ops = ops_of(here);
+    if (!ops || !ops->list || ops->list(files, count) != 0) return -1;
+    const char* dir = vfs_getcwd();
+    size_t len = dir[1] ? strlen(dir) : 0;
+    for (int i = 1; i < mount_count; i++) {
+        const char* path = mounts[i].path;
+        if (!mounts[i].ops->shown || strncmp(path, dir, len) != 0 || path[len] != '/') continue;
+        const char* name = path + len + 1;
+        int there = 0;
+        for (const char* c = name; *c; c++) there |= *c == '/';        /* deeper */
+        for (int k = 0; k < *count; k++) there |= strcmp((*files)[k].name, name) == 0;
+        if (there) continue;
+        fs_file_info_t* f = &(*files)[(*count)++];
+        memset(f, 0, sizeof *f);
+        strcpy(f->name, name);
+        f->used = f->is_directory = 1;
+    }
+    return 0;
 }
 
 int vfs_mkdir(const char* path) {
@@ -264,33 +325,44 @@ int vfs_rmdir(const char* path) {
 int vfs_chdir(const char* path) {
     place_t p;
     const char* sub;
-    p.ops = resolve(path, &sub);
+    int absolute, i = resolve(path, &sub, &absolute);
+    if (i < 0) return -1;
+    p.ops = ops_of(i);
     p.moved = 0;
-    if (!p.ops || !p.ops->chdir) return -1;
+    if (!p.ops->chdir) return -1;
     const char* slash = sub;
-    while (*slash && *slash != '/') slash++;
-    if (!*slash && !(path && path[0] == '/')) return p.ops->chdir(sub);
+    while (slash && *slash && *slash != '/') slash++;
+    if (!absolute && (!slash || !*slash)) return p.ops->chdir(sub);
     /* Several names: all of them, or stay where we were. */
-    if (leave_cwd(&p, path) != 0) return -1;
+    if (leave_cwd(&p, absolute) != 0) return -1;
     int r = walk(p.ops, sub, strlen(sub));
     if (r != 0) go_back(p.ops, p.back);
+    else here = i;
     return r;
 }
 
 int vfs_go(const char* dir) {
-    return mount_count > 0 && mounts[0].ops && mounts[0].ops->chdir ? go_back(mounts[0].ops, dir) : -1;
+    const char* sub;
+    if (mount_count == 0) return -1;
+    int i = mount_of(dir, &sub);
+    const vfs_ops_t* ops = ops_of(i);
+    if (!ops->chdir) return -1;
+    here = i;
+    return go_back(ops, sub);
 }
 
 const char* vfs_getcwd(void) {
-    return mount_count > 0 && mounts[0].ops && mounts[0].ops->getcwd ? mounts[0].ops->getcwd() : "/";
+    static char full[sizeof mounts[0].path + FS_MAX_FILENAME];
+    const vfs_ops_t* ops = ops_of(here);
+    const char* dir = ops && ops->getcwd ? ops->getcwd() : "/";
+    if (here == 0) return dir;
+    strcpy(full, mounts[here].path);
+    if (dir[1]) strcat(full, dir);
+    return full;
 }
 
 void vfs_get_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb) {
-    if (mount_count > 0 && mounts[0].ops && mounts[0].ops->disk_info) {
-        mounts[0].ops->disk_info(total_kb, used_kb, free_kb);
-    } else {
-        *total_kb = 0;
-        *used_kb = 0;
-        *free_kb = 0;
-    }
+    const vfs_ops_t* ops = ops_of(here);
+    *total_kb = *used_kb = *free_kb = 0;
+    if (ops && ops->disk_info) ops->disk_info(total_kb, used_kb, free_kb);
 }

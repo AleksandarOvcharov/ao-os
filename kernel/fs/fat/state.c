@@ -1,4 +1,4 @@
-/* State of the mounted volume. */
+/* State of the volume in use, and the others' while it is. */
 #include "fat_internal.h"
 
 const fat_variant_t* variant;
@@ -21,8 +21,31 @@ uint32_t root_cluster;
 
 uint32_t current_cluster;
 
-uint8_t mounted_drive;
+uint32_t next_free;
+
+uint32_t volume_start;
+
+uint32_t mounted_disk = DISK_NONE;
 
 char cwd[FS_MAX_FILENAME] = "/";
 
-fs_file_info_t file_list[MAX_DIR_ENTRIES];
+fs_file_info_t file_list[MAX_DIR_ENTRIES + VFS_MAX_MOUNTS];
+
+/* Everything above that belongs to a volume */
+#define VOLUME_STATE(X) X(variant) X(bpb) X(type) X(total_sectors) X(fat_size) X(root_sectors) X(first_data) \
+    X(cluster_count) X(root_cluster) X(current_cluster) X(next_free) X(volume_start) X(mounted_disk) X(cwd)
+
+#define FIELD(x) __typeof__(x) x;
+static struct { VOLUME_STATE(FIELD) } kept[FAT_VOLUMES];
+static int volume;
+
+void fat_use(int v) {
+    if (v != volume) {
+#define KEEP(x) memcpy(&kept[volume].x, &x, sizeof x);
+#define TAKE(x) memcpy(&x, &kept[v].x, sizeof x);
+        VOLUME_STATE(KEEP)
+        VOLUME_STATE(TAKE)
+        volume = v;
+    }
+    if (type != FAT_TYPE_NONE) disk_select(mounted_disk);
+}

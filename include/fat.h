@@ -10,7 +10,13 @@ typedef enum {
     FAT_TYPE_32 = 32
 } fat_type_t;
 
-void fat_init(void);
+/* Several volumes may be mounted. Number 0 is the one AO OS runs from; all calls but these three are about
+ * the one that fat_use() named last. */
+#define FAT_VOLUMES 4
+void fat_init(void);                            /* finds volume 0 and uses it */
+int fat_mount(int volume, uint32_t disk);       /* a disk's only volume or its first FAT partition. 0 or -1 */
+void fat_use(int volume);
+uint32_t fat_disk(void);                        /* the disk of the volume in use */
 int fat_available(void);
 fat_type_t fat_get_type(void);
 int fat_create(const char* name, const char* data, uint32_t size);

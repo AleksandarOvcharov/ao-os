@@ -24,14 +24,14 @@ static int dir_location(uint32_t dir, int index, uint32_t* sector, uint32_t* off
 
 int dir_read(uint32_t dir, int index, fat_dir_entry_t* e) {
     uint8_t sec[SECTOR_SIZE]; uint32_t sector, offset;
-    if (dir_location(dir, index, &sector, &offset) != 0 || ata_read_sector(sector, sec) != 0) return -1;
+    if (dir_location(dir, index, &sector, &offset) != 0 || disk_read_sector(sector, sec) != 0) return -1;
     memcpy(e, sec + offset, sizeof(*e)); return 0;
 }
 
 int dir_write(uint32_t dir, int index, const fat_dir_entry_t* e) {
     uint8_t sec[SECTOR_SIZE]; uint32_t sector, offset;
-    if (dir_location(dir, index, &sector, &offset) != 0 || ata_read_sector(sector, sec) != 0) return -1;
-    memcpy(sec + offset, e, sizeof(*e)); return ata_write_sector(sector, sec);
+    if (dir_location(dir, index, &sector, &offset) != 0 || disk_read_sector(sector, sec) != 0) return -1;
+    memcpy(sec + offset, e, sizeof(*e)); return disk_write_sector(sector, sec);
 }
 
 void make_sfn(const char* input, char out[11]) {

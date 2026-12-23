@@ -54,11 +54,12 @@ static void allocation_changed(int delta, uint32_t next_free) {
 
 uint32_t alloc_cluster(void) {
     uint8_t zero[SECTOR_SIZE]; memset(zero, 0, sizeof(zero));
-    for (uint32_t c = 2; c < cluster_count + 2; c++) {
+    for (uint32_t c = next_free; c < cluster_count + 2; c++) {
         if (fat_get(c) == 0) {
             if (fat_set(c, variant->eoc) != 0) return 0;
             for (uint32_t s = 0; s < bpb.sectors_per_cluster; s++)
-                if (ata_write_sector(cluster_sector(c) + s, zero) != 0) return 0;
+                if (disk_write_sector(cluster_sector(c) + s, zero) != 0) return 0;
+            next_free = c + 1;
             allocation_changed(-1, c + 1);
             return c;
         }
@@ -70,6 +71,7 @@ void free_chain(uint32_t c) {
     while (c >= 2 && c < cluster_count + 2) {
         uint32_t next = fat_get(c);
         fat_set(c, 0);
+        if (c < next_free) next_free = c;
         allocation_changed(1, c);
         if (is_eoc(next) || next < 2) break;
         c = next;

@@ -7,7 +7,7 @@
 
 #include "fat.h"
 #include "fs.h"
-#include "ata.h"
+#include "disk.h"
 #include "block_cache.h"
 #include "klog.h"
 
@@ -29,15 +29,16 @@ static uint32_t get32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)p[1
 static void put16(uint8_t* p, uint16_t v) { p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); }
 static void put32(uint8_t* p, uint32_t v) { p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); p[2]=(uint8_t)(v>>16); p[3]=(uint8_t)(v>>24); }
 
-void ata_init(void) {}
-int ata_is_available(void) { return 1; }
-uint32_t ata_get_sector_count(void) { return (uint32_t)disk_sectors; }
-void ata_select_drive(int slave) { selected_drive = slave; }
+uint32_t disk_boot(void) { return DISK_NONE; }
+int disk_is_available(uint32_t d) { return d < 2; }
+uint32_t disk_get_sector_count(void) { return (uint32_t)disk_sectors; }
+void disk_select(uint32_t d) { selected_drive = (int)d; }
+uint32_t disk_selected(void) { return (uint32_t)selected_drive; }
 
 static int image_on_slave;
 static int fail_data;   /* writes of sectors starting with '!' fail */
 
-int ata_read_sector(uint32_t lba, uint8_t* buffer) {
+int disk_read_sector(uint32_t lba, uint8_t* buffer) {
     if (image_on_slave) {
         if (!selected_drive) {      /* bootable, but not a FAT volume */
             for (int i = 0; i < SECTOR_SIZE; i++) buffer[i] = 0;
@@ -49,7 +50,7 @@ int ata_read_sector(uint32_t lba, uint8_t* buffer) {
     return fread(buffer, 1, SECTOR_SIZE, disk) == SECTOR_SIZE ? 0 : -1;
 }
 
-int ata_write_sector(uint32_t lba, uint8_t* buffer) {
+int disk_write_sector(uint32_t lba, const uint8_t* buffer) {
     if (fail_data && buffer[0] == '!') return -1;
     if (selected_drive != image_on_slave || lba >= disk_sectors || host_seek(disk, (int64_t)lba * SECTOR_SIZE, SEEK_SET) != 0) return -1;
     if (fwrite(buffer, 1, SECTOR_SIZE, disk) != SECTOR_SIZE) return -1;
@@ -71,8 +72,8 @@ typedef struct {
     uint32_t total, fat_size, root_sectors, first_data, clusters, root_cluster;
 } layout_t;
 
-static void read_sector(uint32_t lba, uint8_t* data) { CHECK(ata_read_sector(lba, data) == 0); checks++; }
-static void write_sector(uint32_t lba, uint8_t* data) { CHECK(ata_write_sector(lba, data) == 0); checks++; }
+static void read_sector(uint32_t lba, uint8_t* data) { CHECK(disk_read_sector(lba, data) == 0); checks++; }
+static void write_sector(uint32_t lba, uint8_t* data) { CHECK(disk_write_sector(lba, data) == 0); checks++; }
 
 static layout_t layout(void) {
     uint8_t b[512]; layout_t l; read_sector(0, b);

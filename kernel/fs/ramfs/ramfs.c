@@ -1,4 +1,5 @@
 #include "ramfs.h"
+#include "vfs.h"
 #include "string.h"
 #include "klog.h"
 #include "memory.h"
@@ -29,7 +30,7 @@ static void unlock(uint64_t flags) {
 #endif
 
 /* Listing handed out by ramfs_list(); rebuilt on every call. */
-static fs_file_info_t list_buf[MAX_FILES];
+static fs_file_info_t list_buf[MAX_FILES + VFS_MAX_MOUNTS];
 
 static int valid_name(const char* name) {
     if (!name || !*name) return 0;

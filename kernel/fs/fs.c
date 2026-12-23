@@ -19,7 +19,10 @@ int fs_try_lock(void) {
         lock_depth++;
     }
     arch_irq_restore(flags);
-    if (mine && lock_depth == 1 && fs_go(me->cwd) != 0) vfs_go("/");       /* it is gone: fs_cwd_lost() */
+    if (mine && lock_depth == 1) {
+        removable_update();
+        if (fs_go(me->cwd) != 0) vfs_go("/");      /* it is gone: fs_cwd_lost() */
+    }
     return mine;
 }
 
@@ -41,8 +44,8 @@ void fs_init(void) {
     fat_init();
 
     if (fat_available()) {
-        fat_ops.name = fatfs_name();
-        vfs_mount_root(&fat_ops);
+        fat_ops[0].name = fatfs_name();
+        vfs_mount_root(&fat_ops[0]);
         ramfs_init();
         vfs_mount("/dev", &dev_ops);
         vfs_mount("/proc", &proc_ops);
@@ -55,6 +58,7 @@ void fs_init(void) {
         vfs_mount("/proc", &proc_ops);
         klog_info("VFS mounted ramfs root filesystem");
     }
+    removable_init();
 }
 
 int fs_go(const char* dir) {
@@ -154,7 +158,10 @@ static int mount_locked(const char* type, const char* path) {
     if (strcmp(type, "proc") == 0 || strcmp(type, "procfs") == 0) return vfs_mount(path, &proc_ops);
     if (strcmp(type, "dev") == 0 || strcmp(type, "devfs") == 0) return vfs_mount(path, &dev_ops);
     if (strcmp(type, "ramfs") == 0) return vfs_mount(path, &ramfs_ops);
-    if (strcmp(type, "root") == 0) return vfs_mount(path, fat_available() ? &fat_ops : &ramfs_ops);
+    if (strcmp(type, "root") == 0) {
+        fat_use(0);
+        return vfs_mount(path, fat_available() ? &fat_ops[0] : &ramfs_ops);
+    }
     return -1;
 }
 
