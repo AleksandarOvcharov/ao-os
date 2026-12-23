@@ -43,10 +43,10 @@ def run(n):
             print("     %d at once: %.2f times as fast as one after the other" % (children, one * children / all_))
             if n > 1: check("programs run at the same time", all_ < one * children * 0.75)
         if not (done and "failures: 0" in text): print(text)
-        ticks = [int(t) for t in re.findall(r"\d+", q.cmd("xp /1dw 0x%x" % SYMS["system_ticks"]).split(":")[-1])][-1]
-        time.sleep(3)
-        later = [int(t) for t in re.findall(r"\d+", q.cmd("xp /1dw 0x%x" % SYMS["system_ticks"]).split(":")[-1])][-1]
-        check("the clock is right afterwards", 270 <= later - ticks <= 360)
+        def ticks(): return int(re.search(r":\s+(\d+)", q.cmd("xp /1dw 0x%x" % SYMS["system_ticks"])).group(1))
+        since, before = time.time(), ticks(); time.sleep(3)
+        rate = (ticks() - before) / (time.time() - since)
+        check("the clock is right afterwards (%.1f ticks a second)" % rate, (60 if os.name == "nt" else 97) < rate < 103)     # Windows may wake QEMU only 64 times a second
         q.type("clear\n"); q.type("echo still-here\n")
         check("the shell answers", q.wait_for("\nstill-here", 5))
     finally: q.close()
