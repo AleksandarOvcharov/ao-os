@@ -21,6 +21,7 @@
  * Without the desktop the program has the whole screen instead of a window. */
 
 #include "ao.h"
+#include "letters.h"
 
 #define UI_FACE   0xC0C0C0
 #define UI_LIGHT  0xFFFFFF
@@ -287,7 +288,7 @@ static inline int ui_dialog(const char* text, const char* labels, char* field, i
                 if (field) {
                     int size = (int)ao_strlen(field);
                     if (e.key == '\b' && size) field[size - 1] = '\0';
-                    if (e.key >= ' ' && e.key < 127 && size < max - 1) { field[size] = (char)e.key; field[size + 1] = '\0'; }
+                    if (letter_key(e.key) && size < max - 1) { field[size] = (char)e.key; field[size + 1] = '\0'; }
                 } else {
                     for (int i = 0; i < n; i++) if ((e.key | 0x20) == (b[i].label[0] | 0x20)) answer = i;
                 }

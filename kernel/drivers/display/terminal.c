@@ -1,5 +1,6 @@
 /* Terminal buffer management: text output, scrolling, editing */
 #include "vga.h"
+#include "letters.h"
 #include "string.h"
 #include "display_internal.h"
 #include "entropy.h"
@@ -82,12 +83,31 @@ void terminal_newline(void) {
     redraw();
 }
 
+/* Text comes in UTF-8, a byte at a time. 1 if c, which may be changed, can be shown now. */
+static int utf8_done(char* c) {
+    static int code, more;
+    unsigned char u = (unsigned char)*c;
+    if (u < 0x80) { more = 0; return 1; }
+    if ((u & 0xC0) == 0x80 && more) {
+        code = code << 6 | (u & 63);
+        if (--more) return 0;
+        *c = (char)letter_of(code);
+        if (!*c) *c = '?';
+        return 1;
+    }
+    more = u >= 0xF0 ? 3 : u >= 0xE0 ? 2 : u >= 0xC2 ? 1 : 0;
+    code = u & (0x3F >> more);
+    if (!more) *c = '?';
+    return !more;
+}
+
 void terminal_putchar(char c) {
     /* Red text is an error message: it stays on the screen. */
     if (capture && (terminal_color & 0x0F) != VGA_COLOR_LIGHT_RED) {
         if (capture_len < capture_max) capture[capture_len++] = c;
         return;
     }
+    if (!utf8_done(&c)) return;
     if (c == '\n') {
         terminal_newline();
         move_cursor();

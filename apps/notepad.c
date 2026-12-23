@@ -7,6 +7,8 @@
 
 static char text[TEXT_MAX + 1];
 static int size, cursor, dirty;
+static char file_text[TEXT_MAX];    /* the text as the file has it */
+static int as_is;                   /* the file is not UTF-8 or has characters without a letter: its bytes stay */
 static int top, left;               /* the first line and column shown */
 static int goal;                    /* the column Up and Down try to keep */
 static char name[256];
@@ -86,8 +88,32 @@ static void draw(void) {
 /* ── Files ──────────────────────────────────────────────────────────────── */
 
 static void empty(void) {
-    size = cursor = top = left = goal = dirty = 0;
+    size = cursor = top = left = goal = dirty = as_is = 0;
     text[0] = name[0] = '\0';
+}
+
+/* UTF-8 to letters, in place: they are never longer. */
+static void read_letters(void) {
+    const char* end = text + size;
+    for (const char* p = text; p < end; ) {
+        int code = utf8_get(&p, end);
+        if (code < 0 || !letter_of(code)) { as_is = 1; return; }
+    }
+    int n = 0;
+    for (const char* p = text; p < end; ) text[n++] = (char)letter_of(utf8_get(&p, end));
+    size = n;
+}
+
+/* How many bytes the file will have, or -1: too many. */
+static int write_letters(void) {
+    int n = 0;
+    for (int i = 0; i < size; i++) {
+        char bytes[3] = { text[i] };
+        int k = as_is ? 1 : utf8_put(bytes, letter_code((unsigned char)text[i]));
+        if (n + k > TEXT_MAX) return -1;
+        for (int j = 0; j < k; j++) file_text[n++] = bytes[j];
+    }
+    return n;
 }
 
 static void load(const char* file) {
@@ -100,6 +126,7 @@ static void load(const char* file) {
     for (int i = 0; i < n && !why; i++) if (!text[i]) why = "This is not a text file.";
     if (why) { ui_message(why, "OK"); return; }
     size = n;
+    read_letters();
     ao_strcpy(name, file);
 }
 
@@ -109,13 +136,17 @@ static int save(int ask_name) {
     ao_strcpy(file, name);
     if (ask_name || !name[0]) {
         if (!ui_ask("Save as:", file, sizeof file)) return 0;
+        for (const char* p = file; *p; p++)
+            if ((unsigned char)*p >= 0x80) { ui_message("Names of files have only Latin letters.\nAlt+Shift changes the keyboard.", "OK"); return 0; }
         int fd = ao_strcmp(file, name) != 0 ? ao_open(file) : -1;
         if (fd >= 0) {
             ao_close(fd);
             if (ui_message("This file exists. Replace it?", "Yes|No") != 0) return 0;
         }
     }
-    if (ao_write_file(file, text, (uint32_t)size) != 0) { ui_message("The file could not be saved.\nThe text is still here.", "OK"); return 0; }
+    int bytes = write_letters();
+    if (bytes < 0) { ui_message("The text is too big for a file (over 256 KB).", "OK"); return 0; }
+    if (ao_write_file(file, file_text, (uint32_t)bytes) != 0) { ui_message("The file could not be saved.\nThe text is still here.", "OK"); return 0; }
     ao_strcpy(name, file);
     dirty = 0;
     return 1;
@@ -160,7 +191,7 @@ static void edit_key(int key) {
     else if (key == AO_KEY_RIGHT) { if (cursor < size) cursor++; }
     else if (key == '\b') erase();
     else if (key == '\t') insert("    ", 4);
-    else if (key == '\n' || (key >= ' ' && key < 127)) insert(&c, 1);
+    else if (key == '\n' || letter_key(key)) insert(&c, 1);
     else return;
     goal = cursor - line_start(cursor);
     follow();

@@ -398,22 +398,23 @@ static void back(void) { if (visited) { visited--; go(history[visited].url, hist
 
 /* What was typed: an address, a file, or words to look for. */
 static void open_typed(void) {
-    char to[URL_MAX];
+    char to[URL_MAX], text[URL_MAX];
     const char* end = address + h_len(address);
     int dot = find(address, h_len(address), "."), space = find(address, h_len(address), " ");
+    letters_to_utf8(text, sizeof text, address);
     to[0] = '\0';
     if (!address[0]) { typing = 0; return; }
     if (address[0] == '/') h_add(to, sizeof to, "file:");
     else if (find(address, h_len(address), "://") < 0 && !h_starts(address, end, "about:") && !h_starts(address, end, "file:")) {
         if (space >= 0 || (dot < 0 && find(address, h_len(address), ":") < 0 && !h_starts(address, end, "localhost"))) {
             h_add(to, sizeof to, "https://frogfind.com/?q=");
-            if (url_encode(to, sizeof to, address) != 0) return;
+            if (url_encode(to, sizeof to, text) != 0) return;
             visit(to);
             return;
         }
         h_add(to, sizeof to, "http://");
     }
-    if (h_add(to, sizeof to, address) == 0) visit(to);
+    if (h_add(to, sizeof to, text) == 0 && url_ascii(to, sizeof to) == 0) visit(to);
 }
 
 /* ── Links and fields ───────────────────────────────────────────────────── */
@@ -430,7 +431,11 @@ static void open_link(int link) {
     if (link <= -2) {
         field_t* f = &page.fields[-2 - link];
         if (f->type == F_SUBMIT) { submit(f->form, -2 - link); return; }
-        if (ui_dialog("Text:", "OK|Cancel", f->value, sizeof f->value) != 0) return;
+        char text[sizeof f->value], old[sizeof f->value];
+        letters_from_utf8(text, sizeof text, f->value);
+        ao_strcpy(old, text);
+        if (ui_dialog("Text:", "OK|Cancel", text, sizeof text) != 0) return;
+        if (!h_same(text, old)) letters_to_utf8(f->value, sizeof f->value, text);
         int others = 0;
         for (int i = 0; i < page.field_count; i++) others += page.fields[i].type == F_TEXT && page.fields[i].form == f->form;
         if (others == 1 && f->form >= 0) { submit(f->form, -1); return; }       /* a search field */
@@ -485,7 +490,7 @@ static void type_address(int key) {
     else if (key == '\n') open_typed();
     else if (key == '\b') { if (n) address[n - 1] = '\0'; }
     else if (key == UI_CTRL('u')) address[0] = '\0';
-    else if (key >= ' ' && key < 127 && n < URL_MAX - 1) { address[n] = (char)key; address[n + 1] = '\0'; }
+    else if (letter_key(key) && n < URL_MAX - 1) { address[n] = (char)key; address[n + 1] = '\0'; }
 }
 
 static void start_typing(void) { typing = 1; address[0] = '\0'; }
