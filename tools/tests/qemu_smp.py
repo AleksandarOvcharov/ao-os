@@ -54,12 +54,8 @@ def run(n):
 
 def main():
     if len(sys.argv) > 1: return run(int(sys.argv[1]))
-    # They measure, so they must not take each other's processors
-    failed = 0
-    for pair in ((1, 2), (4,), (8,)):
-        parts = [subprocess.Popen([sys.executable, os.path.abspath(__file__), str(n)]) for n in pair]
-        failed += sum(p.wait() != 0 for p in parts)
-    return 1 if failed else 0
+    # One after the other: they measure, so they must not take each other's processors
+    return 1 if sum(subprocess.call([sys.executable, os.path.abspath(__file__), str(n)]) != 0 for n in PARTS) else 0
 
 if __name__ == "__main__":
     sys.exit(main())
