@@ -11,15 +11,16 @@ void process_idle_main(void) {
     }
 }
 
-void process_init_idle(cpu_t* cpu, uint8_t* stack) {
+void process_init_idle(cpu_t* cpu, uint8_t* memory) {
     process_t* p = &cpu->idle;
+    uint8_t* stack = memory + PAGE_SIZE;
+    vmm_guard_page(memory);
     strcpy(p->name, "idle");
     p->state = PROC_READY;
     p->kernel_stack = stack;
     p->kernel_stack_top = (uint64_t)(uintptr_t)stack + PROCESS_KERNEL_STACK_SIZE;
     p->cr3 = vmm_get_kernel_cr3();
     p->stdin_pipe = p->stdout_pipe = -1;
-    *(uint64_t*)(uintptr_t)stack = STACK_GUARD;
 
     cpu_context_t* ctx = (cpu_context_t*)(uintptr_t)p->kernel_stack_top - 1;
     memset(ctx, 0, sizeof *ctx);

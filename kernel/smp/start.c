@@ -72,12 +72,13 @@ static void prepare_page(void) {
     v->cr4 = (uint32_t)cr4;
     v->efer = (uint32_t)rdmsr(MSR_EFER) & ~(1u << 10);         /* "long mode is active" is not ours to say */
     memcpy(&v->gdt_limit, gdt_descriptor, 6);
+    vmm_map_page_in(vmm_get_kernel_cr3(), START_AT, START_AT, 0);       /* code now: it runs and is not written */
     pat_lo = (uint32_t)rdmsr(MSR_PAT);
     pat_hi = (uint32_t)(rdmsr(MSR_PAT) >> 32);
 }
 
 static int start(int n, uint32_t apic_id) {
-    uint64_t stack = pmm_alloc_pages(PROCESS_KERNEL_STACK_SIZE / PAGE_SIZE);
+    uint64_t stack = pmm_alloc_pages(1 + PROCESS_KERNEL_STACK_SIZE / PAGE_SIZE);
     if (!stack) return -1;
     cpus[n].apic_id = apic_id;
     process_init_idle(&cpus[n], (uint8_t*)(uintptr_t)stack);

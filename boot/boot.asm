@@ -5,7 +5,10 @@
 [BITS 64]
 
 section .bss
-align 16
+align 4096
+global stack_guard
+stack_guard:
+    resb 4096           ; not there (process_init): a stack that grows too far stops
 global stack_bottom
 stack_bottom:
     resb 16384

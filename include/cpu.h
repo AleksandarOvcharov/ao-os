@@ -23,6 +23,9 @@
 #define CPU_EXT_NX      (1 << 20)
 #define CPU_EXT_LM      (1 << 29)   /* Long Mode (64-bit) */
 
+/* CPUID leaf 7, EBX */
+#define CPU_FEAT7_SMEP  (1 << 7)    /* the kernel cannot run a program's pages */
+
 typedef struct {
     char vendor[13];
     char brand[49];
@@ -32,6 +35,7 @@ typedef struct {
     uint32_t features_edx;    /* CPUID leaf 1, EDX */
     uint32_t features_ecx;    /* CPUID leaf 1, ECX */
     uint32_t ext_features;    /* CPUID leaf 0x80000001, EDX */
+    uint32_t features_7;      /* CPUID leaf 7, EBX */
     uint32_t max_leaf;
     uint32_t max_ext_leaf;
 } cpu_info_t;

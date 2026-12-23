@@ -71,6 +71,7 @@ void kernel_main(void) {
 
     klog_info("Initializing kernel heap...");
     memory_init();
+    vmm_protect_kernel();       /* its tables come after the heap */
     timer_wait(20);
 
     klog_info("Initializing process subsystem...");

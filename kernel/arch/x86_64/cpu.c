@@ -44,6 +44,8 @@ void cpu_detect(void) {
         cpu_info.features_ecx = ecx;
     }
 
+    if (cpu_info.max_leaf >= 7) cpuid(7, &eax, &cpu_info.features_7, &ecx, &edx);
+
     /* Extended leaf 0x80000000: Max extended leaf */
     cpuid(0x80000000, &eax, &ebx, &ecx, &edx);
     cpu_info.max_ext_leaf = eax;

@@ -5,9 +5,13 @@
 
 static uint64_t next_pid = 1;
 
-/* Kernel stacks for processes 1-7 (PID 0 uses boot stack) */
-static uint8_t kernel_stacks[MAX_PROCESSES][PROCESS_KERNEL_STACK_SIZE]
-    __attribute__((aligned(16)));
+/* The kernel stacks (PID 0 has the boot stack), each with a page below that is not there */
+static uint8_t kernel_stacks[MAX_PROCESSES][PAGE_SIZE + PROCESS_KERNEL_STACK_SIZE]
+    __attribute__((aligned(PAGE_SIZE)));
+
+void process_init_stacks(void) {
+    for (int i = 0; i < MAX_PROCESSES; i++) vmm_guard_page(kernel_stacks[i]);
+}
 
 /* Each end is closed exactly once: the slot may be handed to a new pipeline
  * as soon as both ends are gone. */
@@ -77,11 +81,10 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     strcpy(p->cwd, current_process->cwd);
 
     /* Set up kernel stack */
-    p->kernel_stack = kernel_stacks[slot];
+    p->kernel_stack = kernel_stacks[slot] + PAGE_SIZE;
     p->kernel_stack_top = (uint64_t)(uintptr_t)(p->kernel_stack + PROCESS_KERNEL_STACK_SIZE);
     p->waits_for = 0;
     memset(p->kernel_stack, 0, PROCESS_KERNEL_STACK_SIZE);
-    *(uint64_t*)(uintptr_t)p->kernel_stack = STACK_GUARD;
 
     /* Set up initial CPU context on kernel stack */
     cpu_context_t* ctx = (cpu_context_t*)(p->kernel_stack_top - sizeof(cpu_context_t));

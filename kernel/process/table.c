@@ -32,7 +32,7 @@ void process_init(void) {
     p->term = 0;
     strcpy(p->cwd, "/");
     p->kernel_stack = (uint8_t*)stack_bottom;
-    *(uint64_t*)(uintptr_t)p->kernel_stack = STACK_GUARD;
+    vmm_guard_page(stack_guard);
     p->kernel_stack_top = (uint64_t)(uintptr_t)stack_top;
     p->kernel_rsp = 0;
     p->cr3 = vmm_get_cr3();
@@ -44,8 +44,9 @@ void process_init(void) {
 
     p->on_cpu = 1;
     cpus[0].current = p;
-    static uint8_t idle_stack[PROCESS_KERNEL_STACK_SIZE] __attribute__((aligned(16)));
+    static uint8_t idle_stack[PAGE_SIZE + PROCESS_KERNEL_STACK_SIZE] __attribute__((aligned(PAGE_SIZE)));
     process_init_idle(&cpus[0], idle_stack);
+    process_init_stacks();
 
     klog_info("Process subsystem initialized");
 }

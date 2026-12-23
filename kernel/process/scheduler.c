@@ -94,9 +94,6 @@ static process_t* next_ready(void) {
 static uint64_t switch_from(uint64_t current_rsp, process_t* next) {
     cpu_t* cpu = this_cpu();
     process_t* old = cpu->current;
-    /* A large frame may step over the guard: look at where the stack is now as well. */
-    if (current_rsp < (uint64_t)(uintptr_t)old->kernel_stack ||
-        *(uint64_t*)(uintptr_t)old->kernel_stack != STACK_GUARD) panic("Kernel stack overflow");
 
     cpu->quantum = TIME_QUANTUM;
     int goes_on = old->state == PROC_RUNNING || old->state == PROC_READY;

@@ -124,6 +124,7 @@ int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) 
     virt &= PTE_ADDR_MASK;
     phys &= PTE_ADDR_MASK;
     flags &= ~PTE_ADDR_MASK;
+    if (flags & PTE_NOCACHE && nx_available) flags |= PTE_NX;       /* a device */
 
     cr3 &= PTE_ADDR_MASK;
     if (!cr3) return -1;
@@ -323,8 +324,8 @@ int vmm_user_range_ok(uint64_t cr3, uint64_t virt, uint64_t size) {
     return user_range(cr3, virt, size, 0);
 }
 
-/* Same, for buffers the kernel is going to write into. Needed separately: with
- * CR0.WP clear, ring 0 writes straight through read-only mappings. */
+/* Same, for buffers the kernel is going to write into: a write to a read-only
+ * page would stop the system. */
 int vmm_user_range_writable(uint64_t cr3, uint64_t virt, uint64_t size) {
     return user_range(cr3, virt, size, PTE_WRITABLE);
 }

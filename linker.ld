@@ -11,11 +11,15 @@ SECTIONS
     .text BLOCK(4K) : ALIGN(4K)
     {
         *(.text .text.*)
+        . = ALIGN(4K);
+        _text_end = .;
     }
 
     .rodata BLOCK(4K) : ALIGN(4K)
     {
         *(.rodata .rodata.*)
+        . = ALIGN(4K);
+        _rodata_end = .;
     }
 
     .data BLOCK(4K) : ALIGN(4K)
