@@ -42,6 +42,11 @@ void cmd_about(void) {
     terminal_writestring("Aleksandar Ovcharov\n");
     
     terminal_setcolor(normal_color);
+    terminal_writestring("License: ");
+    terminal_setcolor(highlight_color);
+    terminal_writestring("GNU GPL version 3, without any warranty\n");
+    
+    terminal_setcolor(normal_color);
     terminal_writestring("\n");
     terminal_writestring("A simple operating system written in\n");
     terminal_writestring("C and Assembly for educational purposes.\n");
