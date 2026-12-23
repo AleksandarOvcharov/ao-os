@@ -3,8 +3,10 @@
 #include <stdio.h>
 #include <string.h>
 #include "aode_internal.h"
+#include "aob.h"
 #include "apps.h"
 #include "rtc.h"
+#include "system.h"
 
 #define W 640
 #define H 480
@@ -40,8 +42,10 @@ int fs_create(const char* name, const char* data, uint32_t size) {
 uint32_t timer_get_ticks(void) { return ticks; }
 void rtc_read(rtc_time_t* t) { memset(t, 0, sizeof *t); t->hour = 9; t->minute = 41; }
 const uint8_t* gfx_font(void) { return font; }
-const app_t apps[] = { { "fm.aob", 0, 0 }, { "paint.aob", 0, 0 }, { "snake.aob", 0, 0 } };
-const int app_count = 3;
+static const aob_header_t window = { .flags = AOB_FLAG_WINDOW }, text;
+#define FILE_OF(h) (const unsigned char*)&h, sizeof h
+const app_t apps[] = { { "fm.aob", FILE_OF(text) }, { "paint.aob", FILE_OF(window) }, { "snake.aob", FILE_OF(window) }, { "wc.aob", FILE_OF(text) } };
+const int app_count = 4;
 
 int wm_list(wm_info_t* out, int max) { (void)max; memcpy(out, wins, sizeof wins[0] * (size_t)nwins); return nwins; }
 void wm_activate(int id) { activated = id; }
@@ -49,6 +53,12 @@ void wm_minimize(int id) { minimized = id; }
 void aode_launch(const char* cmd) { strcpy(launched, cmd); }
 void aode_damage(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; damaged++; }
 void aode_quit(void) { quits++; }
+static void (*then)(void);
+void aode_quit_then(void (*f)(void)) { then = f; }
+void system_reboot(void) {}
+void system_shutdown(void) { quits = 0; }
+static int shown;
+void termwin_show(void) { shown++; }
 
 static uint32_t screen[W * H];
 
@@ -153,25 +163,33 @@ static void test_taskbar(void) {
     taskbar_tick();
     CHECK(click(80, bar) && activated == 4);            /* gone after three seconds */
 
-    CHECK(click(20, bar));              /* the menu: 4 items of 20 pixels */
-    int top = H - TASKBAR_HEIGHT - 4 * 20 - 3;
-    CHECK(mouse(1, 50, top + 25));
+    CHECK(click(20, bar));              /* the menu: paint, snake, fm, Terminal, Exit, Restart, Shut down */
+    int top = H - TASKBAR_HEIGHT - 7 * 20 - 3;
+    CHECK(mouse(1, 50, top + 5));
     draw();
-    CHECK(screen[(top + 22) * W + 100] == C_TITLE);
+    CHECK(screen[(top + 2) * W + 100] == C_TITLE);
     FILE* f = fopen("build/aode-host-test.ppm", "wb");
     if (f) {
         fprintf(f, "P6 %d %d 255\n", W, H);
         for (int i = 0; i < W * H; i++) { fputc(screen[i] >> 16, f); fputc(screen[i] >> 8, f); fputc(screen[i], f); }
         fclose(f);
     }
-    CHECK(click(50, top + 25) && strcmp(launched, "/paint.aob") == 0);
+    CHECK(click(50, top + 5) && strcmp(launched, "/paint.aob") == 0);
     launched[0] = '\0';
     CHECK(!click(50, top + 25) && !launched[0]);        /* closed now */
     click(20, bar);
     CHECK(!click(400, 100));                            /* a click elsewhere closes it */
     CHECK(!click(50, top + 25) && !launched[0]);
     click(20, bar);
-    CHECK(click(50, top + 65) && quits == 1);
+    CHECK(click(50, top + 45) && strcmp(launched, "/fm.aob") == 0);
+    click(20, bar);
+    CHECK(click(50, top + 65) && shown == 1);
+    click(20, bar);
+    CHECK(click(50, top + 85) && quits == 1);
+    click(20, bar);
+    CHECK(click(50, top + 105) && then == system_reboot);
+    click(20, bar);
+    CHECK(click(50, top + 125) && then == system_shutdown);
 
     strcpy(cfg, "color=FFFFFF\n");
     cfg_len = 13;

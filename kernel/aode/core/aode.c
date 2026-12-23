@@ -37,6 +37,7 @@ static void desktop_main(void) {
     keyboard_redirect(0);
     active = 0;
     terminal_repaint();
+    quit_last();
     process_exit(0);
 }
 

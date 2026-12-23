@@ -49,11 +49,13 @@ void canvas_box(canvas_t* c, int x, int y, int w, int h, int pressed);   /* a gr
 void aode_damage(int x, int y, int w, int h);   /* draw this area again soon */
 void aode_launch(const char* cmdline);          /* "/paint.aob args"; the bar says why if it does not start */
 void aode_quit(void);                           /* back to the shell */
+void aode_quit_then(void (*then)(void));        /* and then this, unless a program stays open */
 
 /* core/quit.c, for the main loop */
 void quit_reset(void);
 int  quit_sweep(void);                          /* removes the windows of ended programs; how many still have one */
 int  quit_ready(void);                          /* 1: it was asked to end, and no program is left */
+void quit_last(void);                           /* does what aode_quit_then() was given */
 void quit_programs(void);                       /* no more windows; ends who opened one at the last moment */
 
 /* ── wm/stack.c ───────────────────────────────────────────────────────────── */
@@ -92,6 +94,9 @@ void menu_draw(canvas_t* c);
 int  menu_has(int x, int y);                    /* 1 if it is open and this place is on it */
 void menu_point(int x, int y);                  /* the pointer is here */
 void menu_press(int x, int y);
+
+/* ── programs/termwin.c ─────────────────────────────────────────────────── */
+void termwin_show(void);                        /* brings the terminal to the front */
 
 /* ── core/config.c ───────────────────────────────────────────────────────────── */
 typedef struct {

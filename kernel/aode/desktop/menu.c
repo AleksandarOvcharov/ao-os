@@ -1,22 +1,47 @@
-/* The start menu, above the bar */
+/* The start menu, above the bar: the programs that can be used from it, the terminal, and the ways out */
 #include "../aode_internal.h"
+#include "aob.h"
 #include "apps.h"
 #include "string.h"
+#include "system.h"
 
 #define MENU_W   160
 #define ITEM_H   20
+#define MAX_ITEMS 24
 
-static int bar_y, menu_open;
+typedef struct {
+    const char* text;
+    void (*run)(void);                  /* 0: a program, and text is its file */
+    int line;                           /* a line above it */
+} item_t;
+
+static item_t items[MAX_ITEMS];
+static int count, bar_y, menu_open;
 static int hot;                         /* the item under the pointer, or -1 */
 
-/* The menu: the bundled programs, then "Exit to shell". */
-static int menu_items(void) { return app_count + 1; }
-static int menu_h(void) { return menu_items() * ITEM_H + 6; }
+static int menu_h(void) { return count * ITEM_H + 6; }
 static int menu_y(void) { return bar_y - menu_h(); }
+
+static void restart(void) { aode_quit_then(system_reboot); }
+static void shut_down(void) { aode_quit_then(system_shutdown); }
+
+static void add(const char* text, void (*run)(void), int line) {
+    if (count < MAX_ITEMS) items[count++] = (item_t){ text, run, line };
+}
 
 void menu_init(int y) {
     bar_y = y;
-    menu_open = 0;
+    menu_open = count = 0;
+    for (int i = 0; i < app_count && count < MAX_ITEMS - 5; i++) {
+        aob_header_t h;
+        memcpy(&h, apps[i].data, sizeof h);
+        if (h.flags & AOB_FLAG_WINDOW) add(apps[i].name, 0, 0);
+    }
+    add("fm.aob", 0, 0);                /* the rest print something and end: they are for the terminal */
+    add("Terminal", termwin_show, 1);
+    add("Exit to shell", aode_quit, 1);
+    add("Restart", restart, 0);
+    add("Shut down", shut_down, 0);
 }
 
 int menu_is_open(void) { return menu_open; }
@@ -26,13 +51,11 @@ int menu_has(int x, int y) { return menu_open && x < MENU_W && y >= menu_y() && 
 void menu_draw(canvas_t* c) {
     if (!menu_open) return;
     canvas_box(c, 0, menu_y(), MENU_W, menu_h(), 0);
-    for (int i = 0; i < menu_items(); i++) {
-        int y = menu_y() + 3 + i * ITEM_H, last = i == app_count;
+    for (int i = 0; i < count; i++) {
+        int y = menu_y() + 3 + i * ITEM_H, len = (int)strlen(items[i].text);
         if (i == hot) canvas_fill(c, 3, y, MENU_W - 6, ITEM_H, C_TITLE);
-        const char* s = last ? "Exit to shell" : apps[i].name;
-        int len = (int)strlen(s);
-        canvas_label(c, 12, y + 2, s, last ? len : len - 4, i == hot ? C_TITLE_TEXT : C_TEXT);     /* without ".aob" */
-        if (last) canvas_fill(c, 3, y, MENU_W - 6, 1, C_SHADOW);
+        canvas_label(c, 12, y + 2, items[i].text, items[i].run ? len : len - 4, i == hot ? C_TITLE_TEXT : C_TEXT);     /* without ".aob" */
+        if (items[i].line) canvas_fill(c, 3, y, MENU_W - 6, 1, C_SHADOW);
     }
 }
 
@@ -46,15 +69,15 @@ void menu_show(int open) {
 /* The menu item at a place, or -1. */
 static int item_at(int x, int y) {
     int i = y - menu_y() - 3;
-    return x < 3 || x >= MENU_W - 3 || i < 0 || i >= menu_items() * ITEM_H ? -1 : i / ITEM_H;
+    return x < 3 || x >= MENU_W - 3 || i < 0 || i >= count * ITEM_H ? -1 : i / ITEM_H;
 }
 
 static void choose(int item) {
     menu_show(0);
-    if (item == app_count) { aode_quit(); return; }
+    if (items[item].run) { items[item].run(); return; }
     char path[64];
     path[0] = '/';
-    strncpy(path + 1, apps[item].name, sizeof path - 2);
+    strncpy(path + 1, items[item].text, sizeof path - 2);
     path[sizeof path - 1] = '\0';
     aode_launch(path);
 }

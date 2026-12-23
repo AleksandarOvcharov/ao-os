@@ -95,6 +95,10 @@ def window(n):
 
 def icon(n): return 56, 28 + 72 * n         # files, notepad, paint, snake, settings
 
+def menu(n):
+    """A line of the start menu, counted from below: Shut down, Restart, Exit, Terminal, fm, snake."""
+    return BAR + 7 - 20 * n
+
 def close_box(n, w): return window(n)[0] + w - 11, window(n)[1] - 11
 
 def desktop(q):
@@ -122,7 +126,7 @@ def desktop(q):
 
     q.click(20, BAR + 12); q.point(60, BAR - 100); q.shot("menu")
     q.check("the start menu opens", q.at(150, BAR - 10) == GREY)
-    q.click(60, BAR - 5 * 20 + 7); time.sleep(1); q.shot("snake")       # the last five: snake, sort, tail, wc, Exit
+    q.click(60, menu(6)); time.sleep(1); q.shot("snake")
     q.check("and starts snake", q.windows() == 2 and q.at(window(3)[0] + 300, window(3)[1] + 31) == (0x55,) * 3)
 
 def settings(q):
@@ -139,7 +143,7 @@ def settings(q):
     q.click(*close_box(2, 296)); time.sleep(0.5)
     q.click(300, 300); q.say("cat /aode.cfg", "boot=1"); q.check("the color is in the file", "color=804020" in q.screen())
 
-    q.click(20, BAR + 12); q.click(60, BAR - 12); time.sleep(2); q.shot("shell")
+    q.click(20, BAR + 12); q.click(60, menu(3)); time.sleep(2); q.shot("shell")
     q.check("Exit to shell", q.at(900, 300) == (0, 0, 0))
     q.say("echo back", "back")
     q.type("settings.aob\n"); time.sleep(1.5); q.shot("fullscreen")
@@ -173,11 +177,11 @@ def notepad(q):
     q.check("No closes without saving", q.windows() == 1)
 
     q.click(*icon(1), 2); time.sleep(1); q.type("x")
-    q.click(20, BAR + 12); q.click(60, BAR - 12); time.sleep(2); q.shot("exit_asks")
+    q.click(20, BAR + 12); q.click(60, menu(3)); time.sleep(2); q.shot("exit_asks")
     q.check("Exit to shell waits for unsaved text", q.windows() == 2 and q.at(900, 600) == TEAL)
     q.key("esc"); time.sleep(1.5); q.type("y")
     q.check("and Esc keeps the desktop and the text", q.windows() == 2)
-    q.click(20, BAR + 12); q.click(60, BAR - 12); q.key("n"); time.sleep(1.5); q.shot("exit")
+    q.click(20, BAR + 12); q.click(60, menu(3)); q.key("n"); time.sleep(1.5); q.shot("exit")
     q.check("No lets it exit", q.at(900, 600) == (0, 0, 0))
 
 def files(q):
@@ -223,7 +227,14 @@ def leaving(q):
     q.check("and says so", "A program is still open." in q.screen())
     q.key("ctrl-q"); q.key("n"); time.sleep(1.5); q.shot("closed")
     q.check("the text can still be given up", q.windows() == 1)
-    q.type("reboot\n"); time.sleep(2); q.shot("rebooted")
+
+    q.click(*icon(1), 2); time.sleep(1); q.type("x"); q.click(20, BAR + 12); q.click(60, menu(2)); time.sleep(1.5); q.key("esc"); time.sleep(1); q.shot("restart_asks")
+    q.check("Restart in the menu waits for it too", q.at(900, 600) == TEAL and q.windows() == 2)
+    q.key("ctrl-q"); q.key("n"); time.sleep(1.5)
+    q.click(130, 420); q.type("edit a.txt\n"); time.sleep(1); q.click(20, BAR + 12); q.click(60, menu(2)); time.sleep(1.5); q.shot("editor")
+    q.check("and for the editor in the terminal", q.at(900, 600) == TEAL and q.word("notice") == int.from_bytes(b"The ", "little"))
+    q.click(130, 420); q.key("esc"); time.sleep(1); q.shot("editor_left")
+    q.type("clear\nreboot\n"); time.sleep(2); q.shot("rebooted")
     q.check("then it reboots", q.at(900, 600) != TEAL)
 
 def memory(q):
@@ -241,6 +252,11 @@ def memory(q):
     q.check("the desktop starts and ends 20 times", good)
     after = free()
     q.check("and gives all its memory back (%d pages free, %d before)" % (after, before), after == before)
+    q.type("aode\n"); time.sleep(1.5)
+    q.click(20, BAR + 12); q.point(60, menu(1)); q.shot("menu"); q.button(1)
+    end = time.time() + 10
+    while q.p.poll() is None and time.time() < end: time.sleep(0.2)
+    q.check("Shut down turns the computer off", q.p.poll() is not None)
 
 def install(q):
     q.wait_boot()

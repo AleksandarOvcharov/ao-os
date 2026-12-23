@@ -34,9 +34,11 @@ void termwin_close(void) {
     win = 0;
 }
 
+void termwin_show(void) { wm_activate(win->id); }
+
 /* Types the command at the shell's prompt. -1 if something is running or half typed there. */
 int termwin_run(const char* cmdline) {
-    wm_activate(win->id);
+    termwin_show();
     if (!shell_at_prompt()) return -1;
     while (*cmdline) keyboard_give((unsigned char)*cmdline++);
     keyboard_give('\n');

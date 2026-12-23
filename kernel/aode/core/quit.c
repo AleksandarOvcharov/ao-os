@@ -1,14 +1,33 @@
 /* Leaving the desktop: first its programs end, or one of them keeps it open */
 #include "../wm/wm.h"
+#include "fs.h"
 #include "ksignal.h"
 #include "process.h"
+#include "shell.h"
 #include "timer.h"
 
 static volatile int quitting;
+static void (*last)(void);
 
-void quit_reset(void) { quitting = 0; }
+void quit_reset(void) { quitting = 0; last = 0; }
 
 void aode_quit(void) { quitting = 1; }
+
+void aode_quit_then(void (*then)(void)) {
+    if (!shell_at_prompt()) {                   /* an editor there may hold unsaved text */
+        termwin_show();
+        taskbar_say("The terminal is busy");
+        return;
+    }
+    last = then;
+    aode_quit();
+}
+
+void quit_last(void) {
+    if (!last) return;
+    fs_lock();                                  /* no program is writing to the disk now */
+    last();
+}
 
 int aode_quit_wait(void) {
     aode_quit();
@@ -42,7 +61,8 @@ int quit_ready(void) {
         for (int i = 0; i < n; i++) if (stack[i]->pid) window_ask_close(stack[i]);
     } else if (now - asked_at > TIMER_HZ) {
         asked_at = 0;
-        quitting = 0;
+        quit_reset();
+        taskbar_say("A program is still open");
         window_t* win = 0;
         n = window_stack(stack);
         for (int i = 0; i < n; i++) if (stack[i]->pid) win = stack[i];
