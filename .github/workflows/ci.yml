@@ -38,7 +38,7 @@ jobs:
   # once its default hardening (stack protector, CET, PIE) is switched off.
   kernel:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20         # installing the tools alone has taken 6
     env:
       FLAGS: -march=x86-64 -fno-stack-protector -fcf-protection=none -fno-asynchronous-unwind-tables -Werror
     steps:
