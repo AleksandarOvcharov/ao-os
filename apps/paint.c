@@ -21,6 +21,16 @@ static void draw_bar(int chosen) {
     ao_draw_text(8 + NCOLORS * 40 + 8, 8, "left: paint   C: clear   Q: quit", 0xFFFFFF, 0x303030);
 }
 
+/* Squares from the last place to this one: a fast mouse gives only a few places. */
+static void line(int x0, int y0, int x, int y, uint32_t color) {
+    int dx = x - x0, dy = y - y0;
+    int far = dx < 0 ? -dx : dx, down = dy < 0 ? -dy : dy, steps = far > down ? far : down;
+    for (int i = 0; i <= steps; i += 2) {
+        int py = steps ? y0 + dy * i / steps : y0;
+        if (py >= BAR + 2) ao_fill_rect((steps ? x0 + dx * i / steps : x0) - 2, py - 2, 5, 5, color);
+    }
+}
+
 static void clear(void) {
     ao_fill_rect(0, BAR, scr.width, scr.height - BAR, 0x101820);
 }
@@ -34,7 +44,7 @@ void _start(void) {
     draw_bar(chosen);
     clear();
 
-    int held = 0;                           /* the left button is down */
+    int held = 0, lastx = 0, lasty = 0;     /* the left button is down, and where it was */
     for (;;) {
         int key = ao_getkey();
         if (key == 'q' || key == 'Q' || key == 27) break;
@@ -42,7 +52,7 @@ void _start(void) {
 
         ao_mouse_event_t e;
         if (ao_mouse_event(&e) != 1) { ao_sleep_ticks(1); continue; }
-        if (e.type == AO_MOUSE_PRESSED && e.button == AO_MOUSE_LEFT) held = 1;
+        if (e.type == AO_MOUSE_PRESSED && e.button == AO_MOUSE_LEFT) { held = 1; lastx = e.x; lasty = e.y; }
         if (e.type == AO_MOUSE_RELEASED && e.button == AO_MOUSE_LEFT) held = 0;
         if (!held) continue;
 
@@ -50,8 +60,10 @@ void _start(void) {
             int i = (e.x - 8) / 40;
             if (e.x >= 8 && i < NCOLORS && i != chosen) draw_bar(chosen = i);
         } else {
-            ao_fill_rect(e.x - 2, e.y - 2, 5, 5, colors[chosen]);
+            line(lastx, lasty, e.x, e.y, colors[chosen]);
         }
+        lastx = e.x;
+        lasty = e.y;
     }
     ao_exit(0);
 }

@@ -116,6 +116,8 @@ def desktop(q):
     x, y = window(2)
     q.drag(x + 100, y + 100, x + 160, y + 100); q.shot("painted")
     q.check("paint paints", q.at(x + 100, y + 100) == WHITE)
+    q.point(x + 100, y + 200); q.button(1); q.cmd("mouse_move 120 40", 0.3); q.button(0); time.sleep(0.4); q.shot("line")
+    q.check("a fast move is a line, not dots", all(q.at(x + 100 + 3 * i, y + 200 + i) == WHITE for i in range(38)))     # the pointer is on its end
     q.click(450, BAR + 12); q.point(900, 600); q.shot("minimized")
     q.check("its button on the bar minimizes it", q.windows() == 2 and q.wall(x + 640, y + 480))
     q.click(450, BAR + 12); q.point(900, 600); q.shot("restored")
@@ -127,6 +129,7 @@ def desktop(q):
     q.check("the start menu opens", max(q.at(200, BAR - 8)) < 70)
     q.click(60, BAR - 10 - 5 * 26 + 13); time.sleep(1); q.shot("snake")       # the last five: snake, sort, tail, wc, Exit
     q.check("and starts snake", q.windows() == 2 and q.at(window(3)[0] + 300, window(3)[1] + 31) == (0x55,) * 3)
+
 
 def settings(q):
     q.wait_boot()
