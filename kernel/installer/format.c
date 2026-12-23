@@ -25,7 +25,7 @@ static int refuse(const fat_format_t* f, const char* why) {
 }
 
 static int calculate_layout(const fat_format_t* f) {
-    uint32_t volume = ata_get_sector_count();
+    uint32_t volume = disk_get_sector_count();
     uint32_t root = ((uint32_t)f->root_entries * 32 + 511) / 512;
     if (volume <= BOOT_RESERVED_SECTORS + root + 100) return refuse(f, "small");
 
@@ -57,7 +57,7 @@ static int calculate_layout(const fat_format_t* f) {
 static int write_boot_sector(const fat_format_t* f) {
     uint32_t total = layout.volume_sectors;
     uint8_t* b = sector_buffer;
-    if (ata_read_sector(0, b) != 0) return INSTALLER_READ_ERROR;
+    if (disk_read_sector(0, b) != 0) return INSTALLER_READ_ERROR;
     b[0] = 0xEB; b[1] = 0x58; b[2] = 0x90;
     memcpy(&b[3], "AOOS2.0 ", 8);
     put16(&b[11], 512); b[13] = f->sectors_per_cluster;
@@ -69,13 +69,13 @@ static int write_boot_sector(const fat_format_t* f) {
     put32(&b[32], total >= 65536 ? total : 0);
     f->boot_fields(b, &layout);
     b[510] = 0x55; b[511] = 0xAA;
-    if (ata_write_sector(0, b) != 0) return INSTALLER_WRITE_ERROR;
+    if (disk_write_sector(0, b) != 0) return INSTALLER_WRITE_ERROR;
     return f->extra_sectors ? f->extra_sectors() : INSTALLER_OK;
 }
 
 static int write_zero(uint32_t lba) {
     memset(sector_buffer, 0, sizeof(sector_buffer));
-    return ata_write_sector(lba, sector_buffer) == 0 ? INSTALLER_OK : INSTALLER_WRITE_ERROR;
+    return disk_write_sector(lba, sector_buffer) == 0 ? INSTALLER_OK : INSTALLER_WRITE_ERROR;
 }
 
 static int initialize_fats(const fat_format_t* f) {
@@ -84,7 +84,7 @@ static int initialize_fats(const fat_format_t* f) {
         for (uint32_t s = 0; s < layout.fat_sectors; s++) {
             memset(sector_buffer, 0, sizeof(sector_buffer));
             if (s == 0) f->first_entries(sector_buffer);
-            if (ata_write_sector(base + s, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
+            if (disk_write_sector(base + s, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
         }
     }
     return INSTALLER_OK;
@@ -126,7 +126,7 @@ static int write_file(uint32_t cluster, const char* text) {
     memset(sector_buffer, 0, sizeof(sector_buffer));
     memcpy(sector_buffer, text, strlen(text));
     uint32_t lba = layout.first_data_sector + (cluster - 2) * format->sectors_per_cluster;
-    return ata_write_sector(lba, sector_buffer) == 0 ? INSTALLER_OK : INSTALLER_WRITE_ERROR;
+    return disk_write_sector(lba, sector_buffer) == 0 ? INSTALLER_OK : INSTALLER_WRITE_ERROR;
 }
 
 int write_welcome_files(void) {
@@ -134,19 +134,19 @@ int write_welcome_files(void) {
     const char* readme="AO OS persistent storage\r\nSupported formats: FAT12, FAT16 and FAT32.\r\n";
     uint32_t c1 = format->root_cluster ? format->root_cluster + 1 : 2, c2 = c1 + 1;
     uint32_t root_sector = format->root_cluster ? layout.first_data_sector : root_area();
-    if (ata_read_sector(root_sector, sector_buffer) != 0) return INSTALLER_READ_ERROR;
+    if (disk_read_sector(root_sector, sector_buffer) != 0) return INSTALLER_READ_ERROR;
     make_volume_entry(sector_buffer);
     make_entry(sector_buffer + 32, "WELCOME", "TXT", c1, strlen(welcome));
     make_entry(sector_buffer + 64, "README", "TXT", c2, strlen(readme));
-    if (ata_write_sector(root_sector, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
+    if (disk_write_sector(root_sector, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
     if (write_file(c1, welcome) != INSTALLER_OK || write_file(c2, readme) != INSTALLER_OK)
         return INSTALLER_WRITE_ERROR;
     for (uint32_t copy = 0; copy < 2; copy++) {
         uint32_t base = BOOT_RESERVED_SECTORS + copy * layout.fat_sectors;
-        if (ata_read_sector(base, sector_buffer) != 0) return INSTALLER_READ_ERROR;
+        if (disk_read_sector(base, sector_buffer) != 0) return INSTALLER_READ_ERROR;
         format->set_entry(sector_buffer, c1, format->eoc);
         format->set_entry(sector_buffer, c2, format->eoc);
-        if (ata_write_sector(base, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
+        if (disk_write_sector(base, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
     }
     terminal_writestring("Welcome files created.\n");
     return INSTALLER_OK;

@@ -8,7 +8,7 @@
  *   fat12.c, fat16.c, fat32.c   what differs between the three */
 
 #include "installer.h"
-#include "ata.h"
+#include "disk.h"
 #include "string.h"
 #include "vga.h"
 
