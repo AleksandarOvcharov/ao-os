@@ -60,7 +60,7 @@ Always test your changes with:
 ```bash
 make iso
 make test-kernel test-aode test-fat test-ramfs test-shell test-net test-tls   # on this computer
-make test-qemu test-qemu-aode                                                 # inside AO OS, in QEMU
+make test-qemu test-qemu-aode test-qemu-usb                                   # inside AO OS, in QEMU
 make run
 ```
 
@@ -73,6 +73,7 @@ make run
 | `test-net`, `test-tls` | network messages, TCP, cryptography and TLS |
 | `test-qemu` | file, memory and process calls of a program, UTF-8 files, a slow disk |
 | `test-qemu-aode` | the desktop, its programs, the command line, several terminals, Cyrillic and the installer, by mouse and keyboard |
+| `test-qemu-usb` | USB keyboard, mouse, sticks and hubs, pulling them out, and starting from a stick |
 
 GitHub runs all of them for every push to `main` and `aode-*`, the first seven with the compiler's memory checkers.
 

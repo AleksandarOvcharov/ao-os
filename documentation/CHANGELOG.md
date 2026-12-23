@@ -2,6 +2,16 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - USB
+
+- USB keyboards, mice and hubs work, also when plugged in later. `lsusb` lists the devices.
+- USB sticks and disks with FAT12, FAT16 or FAT32 show up at `/usb`, `/usb2` and `/usb3` when plugged in, and leave when pulled out. A shell that was in one says that its folder is gone.
+- AO OS can start from a USB stick and keep its files on it. `install` writes to the disk AO OS started from, and says which before it asks to erase it; before, it always took the first ATA disk, even one with something else on it.
+- `cd` works into every mounted filesystem with folders, and `..` leads out again.
+- `reboot` has a second way for computers without a keyboard controller.
+- Finding room for a file no longer starts at the beginning of the disk each time.
+- Only xHCI controllers; see the limitations in the README. Tests: `make test-qemu-usb`.
+
 ## Unreleased - Home, End, Delete
 
 - Home, End and Delete work on the command line, in `edit`, in notepad (with Shift, Home and End select) and in the text fields of windows, which now have a cursor. For programs: `AO_KEY_HOME`, `AO_KEY_END`, `AO_KEY_DELETE`.

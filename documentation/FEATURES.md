@@ -137,6 +137,9 @@
   - Waits up to 10 seconds of real time for a slow disk, then gives up
   - Error detection and status checking
   - Graceful fallback when no disk is attached
+- **USB**: up to 4 xHCI controllers, hubs, devices that come and go while running (`kernel/drivers/usb/`)
+  - Sticks and disks (bulk-only transport, SCSI) with FAT12/16/32, alone or in an MBR partition, at `/usb`, `/usb2`, `/usb3`
+  - AO OS starts from a stick, keeps its files there, and installs to it
 - **RAM Filesystem (ramfs)**:
   - In-memory filesystem (data is lost on reboot)
   - Maximum of 32 files and folders
@@ -151,7 +154,7 @@
   - `/proc` process pseudo-filesystem with `/proc/processes`
   - `/dev` device pseudo-filesystem with `/dev/null` and `/dev/zero`
   - Shell `mount`, `umount`, and `mounts` commands
-  - Foundation for future `/mnt/disk1` and persistent multi-disk mount configuration
+  - The current directory can be in any mounted filesystem that has folders
 - **PCI + Network Bootstrap**:
   - PCI configuration-space scan using ports `0xCF8/0xCFC`
   - Ethernet-class device detection
@@ -174,6 +177,7 @@
   - 256-byte ring buffer for non-blocking input
   - `hlt`-based wait loops for power-efficient key waiting
   - No busy-wait polling of port 0x60
+- **USB keyboards and mice** (boot protocol), with key repeat; they work next to PS/2 ones
 - **Shift Key**: Proper handling of shift key for uppercase and symbols
 - **Ctrl Key**: Ctrl+key combinations (e.g., Ctrl+S in editor)
 - **Arrow Keys**: Detection of arrow keys for navigation
@@ -198,6 +202,7 @@
 - **about**: Show OS information with colored output
 - **kernel**: Display kernel version information (supports -v and --version flags)
 - **sysinfo**: Display system information (CPU vendor, RAM, uptime, OS version)
+- **lsusb**: List the USB devices with their numbers, speed and kind
 - **diskinfo**: Display ATA disk controller status and configuration
 - **sconsole**: Display serial console status (use `sconsole --status`)
 - **mem**: Display memory usage statistics (total, used, free)
@@ -241,8 +246,7 @@
 
 #### System Commands
 - **install**: Install AO OS to disk (with confirmation prompt)
-  - Detects ATA disk
-  - Reads disk capacity with ATA IDENTIFY
+  - Installs on the disk or USB stick AO OS started from, and leaves the others alone
   - Offers FAT12, FAT16, and FAT32 formatting
   - Preserves the bootloader and raw kernel in a 2048-sector FAT reserved area
   - Creates valid BPB/EBPB metadata, mirrored FATs, roots, FAT32 FSInfo, and welcome files
@@ -288,7 +292,7 @@
 - **Architecture**: x86-64 (64-bit long mode)
 - **Boot Protocol**: Custom 2-stage bootloader (no GRUB)
 - **Display**: VESA framebuffer (32 bpp), VGA Text Mode 3 (80x25) as fallback
-- **Input**: PS/2 mouse and keyboard (IRQ1 interrupt-driven, Port 0x60/0x64)
+- **Input**: PS/2 mouse and keyboard (IRQ1 interrupt-driven, Port 0x60/0x64), USB mouse and keyboard
 - **Language**: C (kernel) and Assembly (bootloader, interrupts, GDT)
 - **Compiler**: GCC cross-compiler (x86_64-elf-gcc)
 - **Assembler**: NASM
@@ -301,7 +305,7 @@
   - x86-64 compatible CPU (64-bit long mode support)
   - 32 MB RAM
   - VGA-compatible display
-  - PS/2 keyboard
+  - PS/2 or USB keyboard
 
 - **Recommended** (for virtual machines):
   - 64 MB RAM

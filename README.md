@@ -13,6 +13,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **Enhanced CPUID**: Brand string, feature flags (SSE, AVX, NX...), family/model/stepping
 - **VESA graphics**: 1024x768 framebuffer text (128x48 cells, 16 colors, BIOS font), 80x25 VGA text mode when the BIOS has no such mode; 1000-line scrollback (PageUp/PageDown)
 - **Interrupt-Driven Keyboard**: PS/2 keyboard via IRQ1 with ring buffer (no polling)
+- **USB**: keyboards, mice, hubs, and sticks and disks that show up at `/usb` when plugged in (`lsusb`); needs a USB 3 (xHCI) controller
 - **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names, Cyrillic included
 - **AODE, an optional desktop**: windows, icons, a taskbar, a start menu and a clipboard, with a file manager, a text editor and settings (`aode` starts it)
 - **Several terminals** on the desktop, each with its own shell, history, folder and running program
@@ -22,7 +23,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **VFS + Block Cache**: FAT/RAMFS are mounted through a VFS mount table with cached sector I/O for FAT
 - **PCI + Networking**: PCI scan, IRQ-driven NE2000 and virtio-net drivers, DHCP with lease renewal, ARP, IPv4 routing via gateway, ICMP ping, UDP, DNS resolver, TCP with a sliding window, congestion control and fast retransmit, and an HTTP/1.1 client (`wget`) that reaches the real internet through QEMU user-mode networking
 - **HTTPS**: an own TLS 1.3 client with certificate verification (X25519, ChaCha20-Poly1305 / AES-128-GCM, RSA and ECDSA signatures, built-in root authorities) - see *TLS* below
-- **60 Shell Commands**: File operations, directory navigation, text editor, system tools, process management (`ps`, `kill`)
+- **61 Shell Commands**: File operations, directory navigation, text editor, system tools, process management (`ps`, `kill`)
 - **Interactive Shell**: Command history, line editing, Tab completion, colored prompts, working directory display
 - Serial console output for debugging (COM1)
 
@@ -56,6 +57,7 @@ make test-ramfs # RAM filesystem unit tests
 make test-kernel test-aode # Paths, strings and memory; the desktop's windows, menu, taskbar and settings
 make test-qemu # File, memory and process calls, UTF-8 files and a slow disk, in QEMU
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
+make test-qemu-usb # USB keyboard, mouse, sticks and hubs in QEMU, and starting from a stick
 make clean    # Clean build files
 ```
 
@@ -108,7 +110,7 @@ ao-os/
 │   ├── syscall/         # System call dispatch and handlers
 │   ├── ipc/             # Pipes
 │   ├── fs/              # VFS, FAT12/16/32 (fat/), RAM fs, /proc and /dev
-│   ├── drivers/         # display, input, storage, pci, serial, time, net
+│   ├── drivers/         # display, input, storage, usb, pci, serial, time, net
 │   ├── net/             # core, link, ip, transport (udp, tcp/), dhcp, dns,
 │   │                    # http/, tls/
 │   ├── crypto/          # Hashes, HKDF, AEAD ciphers, X25519, RSA, ECDSA
@@ -211,10 +213,11 @@ connections exist at once, shared with the kernel.
 - `mkdir <dirname>` / `rmdir <dirname>` - Create or remove an empty directory
 - `cd <dirname>` / `pwd` - Navigate and display the current directory
 - `mount <type> <path>` / `umount <path>` / `mounts` - Manage and list VFS mounts
+- `lsusb` - List USB devices; sticks are at `/usb`, `/usb2` and `/usb3`
 - `cat /proc/processes`, `cat /dev/null`, `cat /dev/zero` - Use pseudo-filesystems and devices
 - `aode` - Start the desktop; `aode exit` leaves it, `aode boot on` or `off` sets whether it starts at boot
 - `keyb [en|bg]` - English or Bulgarian letters; Alt+Shift changes them too
-- `install` - Reinstall AO OS using FAT12, FAT16, or FAT32
+- `install` - Reinstall AO OS, on the disk or stick it started from, using FAT12, FAT16, or FAT32
 - `*.aob` - Run an AOB program; append `&` for background execution
 - `mem` - Display memory usage statistics
 - `uptime` / `date` - Display system uptime, or the date and time
@@ -276,7 +279,11 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - Text has one byte per character (code page Windows-1251). UTF-8 files are converted by `cat`, `edit` and notepad, and
   saved as UTF-8 again; other programs show their bytes. Other scripts are not supported
 - FAT long names use the letters of that page; a name that fits 8.3 is stored upper case. No permissions
-- VFS has mount/umount commands, `/proc`, and `/dev`, but lacks per-mount CWD tracking and persistent multi-disk mount configuration
+- `mount` and `umount` do not last over a restart
+- USB: only xHCI controllers (computers since about 2012). Sticks need FAT12/16/32, not exFAT, NTFS or GPT, and
+  512-byte sectors; only the first FAT partition is used. Pulling a stick out during a write can damage its files.
+  It is slower than the hardware allows, and a hub works at USB 2 speed
+- When the computer's own disk has AO OS too, one started from a stick uses, and installs to, the computer's disk
 - Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)
 - Programs are position-dependent flat images linked at 0x200000 (no relocation or dynamic linking); there is no ELF support, by design
 - Inter-process communication is limited to pipes: one `|` per line, from a program or a printing command (`cat`, `ls`, ...) into a program
@@ -288,7 +295,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 
 - [ ] More complete UDP sockets and multi-listener dispatch
 - [ ] Better packet timeout tuning and interrupt diagnostics
-- [ ] Multiple physical block-device mounting under `/mnt`
+- [ ] exFAT and GPT on USB sticks
 - [ ] FAT write optimizations
 - [ ] Shared memory
 - [ ] Certificate revocation checks
