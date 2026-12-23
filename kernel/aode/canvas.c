@@ -64,12 +64,3 @@ void canvas_tint(canvas_t* c, int x, int y, int w, int h, uint32_t rgb, uint32_t
         for (int i = 0; i < w; i++) p[i] = mix_color(p[i], rgb, alpha);
     }
 }
-
-void canvas_box(canvas_t* c, int x, int y, int w, int h, int pressed) {
-    uint32_t light = pressed ? C_SHADOW : C_LIGHT, dark = pressed ? C_LIGHT : C_SHADOW;
-    canvas_fill(c, x, y, w, h, C_FACE);
-    canvas_fill(c, x, y, w, 1, light);
-    canvas_fill(c, x, y, 1, h, light);
-    canvas_fill(c, x, y + h - 1, w, 1, dark);
-    canvas_fill(c, x + w - 1, y, 1, h, dark);
-}

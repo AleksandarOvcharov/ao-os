@@ -10,9 +10,10 @@
 #define ROW      18
 #define HISTORY  32
 
-#define C_LINK   0x0000C8
-#define C_HEAD   0x800000
-#define C_CODE   0x006000
+#define C_LINK   0x1A5FD0
+#define C_HEAD   0x1F3A70
+#define C_TRACK  0xDDE1EA                 /* behind the scroll bar */
+#define C_CODE   0x2B6E3F
 
 static const char home_page[] =
     "<title>Start</title><h1>AO OS Browser</h1>"
@@ -110,7 +111,7 @@ static void draw_page(void) {
     int seen = rows_seen(), height = ui_h - TOP - FOOT;
     ao_fill_rect(0, TOP, ui_w - UI_BAR, height, UI_PAPER);
     for (int i = span_at(top); i < page.span_count && page.spans[i].row < top + seen; i++) draw_span(i);
-    ao_fill_rect(ui_w - UI_BAR, TOP, UI_BAR, height, UI_SHADOW);
+    ao_fill_rect(ui_w - UI_BAR, TOP, UI_BAR, height, C_TRACK);
     if (page.rows > seen) {
         int size = height * seen / page.rows;
         if (size < 16) size = 16;

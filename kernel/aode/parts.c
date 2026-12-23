@@ -11,7 +11,7 @@ WEAK void desktop_draw(canvas_t* c) { canvas_fill(c, 0, 0, screen_w, screen_h, C
 WEAK void desktop_mouse(const mouse_event_t* e) { (void)e; }
 
 WEAK void taskbar_init(int width, int height) { screen_w = width; screen_h = height; }
-WEAK void taskbar_draw(canvas_t* c) { canvas_box(c, 0, screen_h - TASKBAR_HEIGHT, screen_w, TASKBAR_HEIGHT, 0); }
+WEAK void taskbar_draw(canvas_t* c) { canvas_fill(c, 0, screen_h - TASKBAR_HEIGHT, screen_w, TASKBAR_HEIGHT, C_FACE); }
 WEAK int  taskbar_mouse(const mouse_event_t* e) { return e->y >= screen_h - TASKBAR_HEIGHT; }
 WEAK int  taskbar_key(uint8_t key) { (void)key; return 0; }
 WEAK void taskbar_tick(void) {}

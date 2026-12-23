@@ -13,7 +13,7 @@ qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 
 OUT = os.path.join(ROOT, "build", "qemu-aode")
 PORT = 5711                                    # and the next ones, one for each part
 
-NAVY, GREY, WHITE = (0, 0, 0x80), (0xC0,) * 3, (255,) * 3
+BLUE, GREY, WHITE = (0x2F, 0x6F, 0xE0), (0xF0, 0xF2, 0xF7), (255,) * 3
 BAR = 768 - 40
 
 class Desktop(Qemu):
@@ -70,7 +70,7 @@ class Desktop(Qemu):
     def wall(self, x, y):
         """Is this the wallpaper in its first color? Blue to pink: never grey, and with little green."""
         seen = self.at(x, y)                    # nothing, if the screen is smaller now
-        return len(seen) == 3 and max(seen) - min(seen) > 25 and seen[1] <= min(seen) + 12 and seen != NAVY
+        return len(seen) == 3 and max(seen) - min(seen) > 25 and seen[1] <= min(seen) + 12 and seen != BLUE
     def bar(self):
         """Is the bar there? It is nearly black, and in the middle no window has a button yet."""
         return max(self.at(700, BAR + 4)) < 90
@@ -110,7 +110,7 @@ def desktop(q):
     q.point(700, 600); q.shot("start")
     q.check("wallpaper, taskbar and the terminal's window", q.wall(900, 300) and q.bar() and q.windows() == 1)
     q.click(*icon(2)); q.shot("selected")
-    q.check("one click selects", q.at(37, 12 + 144 + 52) == NAVY and q.windows() == 1)
+    q.check("one click selects", q.at(37, 12 + 144 + 52) == BLUE and q.windows() == 1)
     q.click(*icon(2), 2); time.sleep(1); q.shot("paint")
     q.check("a double click starts paint in a window", q.windows() == 2 and q.at(window(2)[0] + 100, window(2)[1] + 100) == (0x10, 0x18, 0x20))
     x, y = window(2)

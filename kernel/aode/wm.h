@@ -12,9 +12,9 @@
 #define GRIP      14            /* the corner that resizes */
 #define WQUEUE    32
 
-#define C_TERM       0x161822   /* the terminal, and its frame: with the focus and without */
-#define C_TERM_FRAME 0x2C3142
-#define C_TERM_BACK  0x20232F
+#define C_TERM       0x161822   /* the terminal */
+#define C_FRAME      0x2C3142   /* around the window in front, and around the others */
+#define C_FRAME_BACK 0x20232F
 
 typedef struct {
     int used, id;               /* id counts up: also the order they were opened in */

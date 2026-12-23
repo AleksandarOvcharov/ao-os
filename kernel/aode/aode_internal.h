@@ -22,11 +22,9 @@
 #define TASKBAR_HEIGHT 40
 
 /* The look */
-#define C_FACE    0xC0C0C0      /* bars, buttons, window borders */
-#define C_LIGHT   0xFFFFFF      /* the lit edge of something raised */
-#define C_SHADOW  0x808080      /* its other edge */
+#define C_FACE    0xF0F2F7      /* a window until its program draws; as UI_FACE */
 #define C_TEXT    0x000000
-#define C_TITLE   0x000080      /* the focused window, and what is selected */
+#define C_TITLE   0x2F6FE0      /* what is selected */
 #define C_TITLE_TEXT 0xFFFFFF
 #define C_DESKTOP 0x2458E8      /* the wallpaper, if the settings name no color */
 
@@ -47,7 +45,6 @@ void canvas_text(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t
 void canvas_blit(canvas_t* c, int x, int y, int w, int h, const uint32_t* pixels);
 void canvas_letters(canvas_t* c, int x, int y, const char* s, uint32_t fg);     /* the terminal's 9x18 letters */
 void canvas_tint(canvas_t* c, int x, int y, int w, int h, uint32_t rgb, uint32_t alpha);        /* 0..255 of rgb over what is there */
-void canvas_box(canvas_t* c, int x, int y, int w, int h, int pressed);   /* a grey box with 3D edges */
 
 static inline uint32_t mix_color(uint32_t under, uint32_t over, uint32_t alpha) {     /* alpha 0..255 */
     uint32_t a = alpha + (alpha >> 7), b = 256 - a;             /* 0..256; red and blue together, then green */
