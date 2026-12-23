@@ -77,4 +77,10 @@ void termwin_close(void);
 window_t* termwin(void);
 int  termwin_run(const char* cmdline);
 
+/* ../programs/termclip.c */
+void termclip_reset(void);
+int  termclip_mouse(const mouse_event_t* e);
+void termclip_key(uint8_t k);
+void termclip_run(void);        /* called again and again */
+
 #endif

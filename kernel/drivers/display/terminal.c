@@ -72,6 +72,7 @@ void terminal_newline(void) {
             memcpy(term_color_buffer[i], term_color_buffer[i + 1], TERM_MAX_WIDTH);
         }
         current_line = TERM_HISTORY - 1;
+        terminal_select_none();                 /* its lines have moved */
         for (int j = 0; j < TERM_MAX_WIDTH; j++) {
             term_buffer[current_line][j] = ' ';
             term_color_buffer[current_line][j] = terminal_color;
@@ -131,6 +132,7 @@ void terminal_writestring(const char* data) {
 }
 
 void terminal_clear(void) {
+    terminal_select_none();
     current_line = 0;
     terminal_column = 0;
     scroll_offset = 0;

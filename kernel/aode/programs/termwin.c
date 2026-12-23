@@ -29,6 +29,7 @@ int termwin_open(void) {
 }
 
 void termwin_close(void) {
+    termclip_reset();
     terminal_to_window(0, 0, 0);
     window_remove(win);
     win = 0;

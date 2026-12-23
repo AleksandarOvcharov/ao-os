@@ -23,5 +23,6 @@ unsigned char keyboard_getchar(void);       /* the next key for the terminal, or
 void keyboard_redirect(int on);
 unsigned char keyboard_take(void);
 void keyboard_give(unsigned char ch);
+int keyboard_given(void);                   /* 1 while the terminal has not taken all of it */
 
 #endif

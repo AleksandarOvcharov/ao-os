@@ -2,6 +2,7 @@
 #include "vga.h"
 #include "io.h"
 #include "display_internal.h"
+#include "entropy.h"
 
 uint8_t vga_entry_color(enum vga_color fg, enum vga_color bg) {
     return fg | bg << 4;
@@ -11,7 +12,7 @@ uint16_t vga_entry(unsigned char uc, uint8_t color) {
     return (uint16_t) uc | (uint16_t) color << 8;
 }
 
-static int first_visible_line(void) {
+int first_visible_line(void) {
     int start_line = current_line - term_rows + 1 - scroll_offset;
     return start_line < 0 ? 0 : start_line;
 }
@@ -25,6 +26,7 @@ static int cursor_row(void) {
 
 void terminal_render(void) {
     if (!rendering_enabled) return;
+    uint64_t flags = arch_irq_save();           /* the desktop draws it too, while text is selected */
 
     int start_line = first_visible_line();
     int cur_row = (fb_active && cursor_visible) ? cursor_row() : -1;
@@ -39,11 +41,13 @@ void terminal_render(void) {
             uint8_t color = term_color_buffer[buffer_line][x];
             if (y == cur_row && x == (int)terminal_column)   /* no hardware cursor: show it inverted */
                 color = (uint8_t)(color << 4 | color >> 4);
+            if (terminal_is_selected(buffer_line, x)) color = SELECTED_COLOR;
             uint16_t entry = vga_entry(c, color);
             if (fb_active) fb_cell(y, x, entry);
             else vga_memory[y * term_cols + x] = entry;
         }
     }
+    arch_irq_restore(flags);
 }
 
 void terminal_cell_at(int x, int y, int* col, int* row) {

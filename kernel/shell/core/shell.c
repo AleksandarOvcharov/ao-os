@@ -10,6 +10,9 @@ static uint8_t user_color = 0;
 
 static volatile int waiting;                    /* at the prompt, not running a command */
 
+static volatile int running;
+
+int shell_is_running(void) { return running; }
 int shell_at_prompt(void) { return waiting && command_index == 0; }
 
 void shell_print_prompt(void) {
@@ -99,7 +102,9 @@ void shell_run(void) {
             command_buffer[command_index] = '\0';
             history_add(command_buffer);
             waiting = 0;
+            running = 1;
             shell_execute_command(command_buffer);
+            running = 0;
             shell_clear_command();
             history_stop_browsing();
             shell_print_prompt();

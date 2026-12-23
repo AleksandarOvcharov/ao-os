@@ -1,7 +1,6 @@
 /* Where keys and mouse events go: the bar, the frames, the windows or the desktop */
 #include "wm.h"
 #include "keyboard.h"
-#include "ksignal.h"
 
 enum { MOVED = 1, PRESSED, RELEASED, WHEEL };
 
@@ -17,7 +16,7 @@ static void to_program(window_t* win, const mouse_event_t* e) {
     r.y -= win->y + BORDER + TITLE_H;
     r.col = r.x / 8;
     r.row = r.y / 16;
-    window_push_event(win, &r);
+    if (win->pid || !termclip_mouse(&r)) window_push_event(win, &r);
 }
 
 static int still_there(const window_t* win) {
@@ -75,8 +74,8 @@ static void key(uint8_t k) {
         window_ask_close(win);
     } else if (win->pid) {
         window_push_key(win, k);
-    } else if (k != 3 || !signal_interrupt_foreground()) {      /* Ctrl+C in the terminal */
-        keyboard_give(k);
+    } else {
+        termclip_key(k);
     }
 }
 
@@ -84,4 +83,5 @@ void input_run(void) {
     mouse_event_t e;
     while (mouse_next_event(&e)) mouse(&e);
     for (uint8_t k; (k = keyboard_take()) != 0; ) key(k);
+    termclip_run();
 }

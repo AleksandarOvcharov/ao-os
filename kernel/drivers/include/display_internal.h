@@ -27,4 +27,10 @@ int fb_init(void);                                   /* 1 if the bootloader set 
 void fb_cell(int row, int col, uint16_t entry);      /* draws a cell if it changed */
 void fb_cell_at(int x, int y, int* col, int* row);   /* the cell under a pixel; text mode: 8x16 pixels each */
 
+int first_visible_line(void);                   /* the line of the history in the top row */
+
+/* select.c */
+#define SELECTED_COLOR 0x70                     /* black on light grey */
+int terminal_is_selected(int line, int col);
+
 #endif

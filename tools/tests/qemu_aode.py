@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|install]
 """
 import os, re, shutil, subprocess, sys, time
 import qemu_files
@@ -286,6 +286,37 @@ def memory(q):
     while q.p.poll() is None and time.time() < end: time.sleep(0.2)
     q.check("Shut down turns the computer off", q.p.poll() is not None)
 
+def clipboard(q):
+    q.wait_boot()
+    q.type("write a.txt one-two\n"); q.type("aode\n"); time.sleep(2)
+    x, y = window(1)
+    q.say("cat a.txt", "\none-two")
+    q.drag(x + 1, y + 24, x + 7 * 8, y + 24); q.shot("terminal")
+    q.check("a drag in the terminal selects", q.at(x + 60, y + 17) == (0, 0, 0) and q.at(x + 1, y + 17) != (0, 0, 0))
+    q.key("ctrl-c"); q.type("clear\n"); q.type("echo "); q.key("ctrl-v"); q.type("-three\n"); time.sleep(0.5)
+    q.check("and it is copied and pasted", "\none-two-three" in q.screen())
+
+    q.say("cat a.txt", "\none-two")
+    q.drag(x + 9 * 8, y + 8, x + 7 * 8, y + 24); q.key("ctrl-c"); q.type("clear\n")
+    q.key("ctrl-v"); time.sleep(1)
+    q.check("a pasted command waits for Enter", q.screen().rstrip().endswith("> cat a.txt"))
+    q.type("\n"); time.sleep(0.5)
+    q.check("which runs it", "\none-two" in q.screen())
+    q.type("edit b.txt\n"); time.sleep(0.5); q.key("ctrl-v"); time.sleep(1); q.key("esc"); time.sleep(1)
+    q.say("cat b.txt", "\ncat a.txt\none-two")
+
+    q.click(*icon(1), 2); time.sleep(1)
+    q.type("0123456789\n")
+    for _ in range(6): q.key("ctrl-a"); q.key("ctrl-c"); q.key("right"); q.key("ctrl-v")
+    q.key("ctrl-a"); q.key("ctrl-c"); q.key("ctrl-q"); q.key("n"); time.sleep(1)
+    q.type("edit c.txt\n"); time.sleep(0.5); q.key("ctrl-v"); time.sleep(4); q.key("esc"); time.sleep(1)
+    q.say("wc c.txt", "704")                                    # 64 lines: more than the keys that can wait
+
+    q.say("echo b.txt", "\nb.txt")
+    q.drag(x + 1, y + 24, x + 5 * 8, y + 24); q.key("ctrl-c")
+    q.click(*icon(1), 2); time.sleep(1); q.key("ctrl-o"); q.key("ctrl-v"); q.key("ret"); time.sleep(0.5); q.shot("field")
+    q.check("a text field takes it too", q.title(1) == "b.txt - Notepad")
+
 def install(q):
     q.wait_boot()
     q.type("install\n"); time.sleep(1.5); q.shot("ask0")
@@ -309,7 +340,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, files, leaving, memory, install]
+PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)

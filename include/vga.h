@@ -59,6 +59,11 @@ void terminal_to_window(terminal_cell_fn fn, int cols, int rows);
 void terminal_put_cell(int row, int col, char c, uint8_t color);
 void terminal_status_update(void);   /* redraws the status bar of a graphics mode */
 void terminal_cell_at(int x, int y, int* col, int* row);   /* text cell under a pixel (640x400 pixels in text mode) */
+/* Selects from the cell edge where it started to this one. */
+void terminal_select(int col, int row, int start);
+void terminal_select_none(void);
+uint32_t terminal_selected_max(void);                       /* room for the selected text; 0: there is none */
+uint32_t terminal_selected(char* out, uint32_t max);        /* returns its length */
 void terminal_repaint(void);         /* draws the whole screen again (graphics mode) */
 void terminal_disable_rendering(void);
 void terminal_enable_rendering(void);

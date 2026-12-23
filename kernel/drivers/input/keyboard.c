@@ -27,6 +27,8 @@ void keyboard_give(unsigned char ch) {
     tk_head = next;
 }
 
+int keyboard_given(void) { return tk_head != tk_tail; }
+
 /* Timeout for PS/2 controller waits */
 #define PS2_TIMEOUT 100000
 
