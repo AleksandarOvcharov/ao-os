@@ -2,6 +2,15 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - UEFI and laptops
+
+- AO OS starts on computers with UEFI. `make usb` builds `ao-os-usb.img`, for a stick that starts on both kinds; the screen has the resolution the firmware chose.
+- eMMC storage. AO OS leaves it alone unless it was started from it; `install` offers it next to the disk AO OS runs from.
+- A clock for computers whose PIT does not tick: the processor's own timer.
+- FAT32 has larger clusters on disks over 512 MB; its tables would have taken about 1 GB of a 64 GB one.
+- `install` keeps the UEFI loader that is on the disk.
+- Made for the Geo GeoBook 2e, not tried on a real one yet. Its touchpad and Wi-Fi have no drivers. Tests: `make test-qemu-uefi`.
+
 ## Unreleased - System folders
 
 - The disk has folders with a purpose: `/bin` for programs, `/etc` for settings, `/dev` for devices, `/proc` for what is running, `/tmp` for files until the restart, `/usb` for sticks and `/user` for your files. Shells and the desktop's programs start in `/user`.

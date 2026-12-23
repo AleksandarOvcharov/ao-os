@@ -66,6 +66,7 @@
   - System tick counter at 100 Hz
   - Uptime tracking
 - **Memory Management**:
+  - **UEFI**: `/EFI/BOOT/BOOTX64.EFI` (`bootloader/uefi/`) starts the same kernel from the same disk layout
   - **E820 Memory Map**: BIOS INT 0x15 detection in bootloader, accurate physical RAM layout
   - **Physical Page Frame Allocator (PMM)**: Bitmap-based, manages all 4KB pages up to 4 GB
   - **Virtual Memory Manager (VMM)**: 4-level page tables (PML4/PDPT/PD/PT), per-process address spaces, map/unmap 4KB pages, 2MB huge page splitting
@@ -137,6 +138,8 @@
   - Waits up to 10 seconds of real time for a slow disk, then gives up
   - Error detection and status checking
   - Graceful fallback when no disk is attached
+- **eMMC**: the storage of small laptops, behind an SDHCI controller (`kernel/drivers/storage/mmc.c`)
+- **Clock**: the PIT, or the processor's own APIC timer when the PIT does not tick (`kernel/arch/x86_64/apic.c`)
 - **USB**: up to 4 xHCI controllers, hubs, devices that come and go while running (`kernel/drivers/usb/`)
   - Sticks and disks (bulk-only transport, SCSI) with FAT12/16/32, alone or in an MBR partition, at `/usb`, `/usb2`, `/usb3`
   - AO OS starts from a stick, keeps its files there, and installs to it
@@ -247,7 +250,7 @@
 
 #### System Commands
 - **install**: Install AO OS to disk (with confirmation prompt)
-  - Installs on the disk or USB stick AO OS started from, and leaves the others alone
+  - Installs on the disk or USB stick AO OS started from, or on the computer's eMMC if asked to, and leaves the others alone
   - Offers FAT12, FAT16, and FAT32 formatting
   - Preserves the bootloader and raw kernel in a 2048-sector FAT reserved area
   - Creates valid BPB/EBPB metadata, mirrored FATs, roots, FAT32 FSInfo, and welcome files
