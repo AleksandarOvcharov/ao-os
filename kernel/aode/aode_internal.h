@@ -18,7 +18,7 @@
 #include "aode.h"
 #include "mouse.h"
 
-#define TASKBAR_HEIGHT 28
+#define TASKBAR_HEIGHT 40
 
 /* The look */
 #define C_FACE    0xC0C0C0      /* bars, buttons, window borders */
@@ -44,6 +44,8 @@ typedef struct {
 void canvas_fill(canvas_t* c, int x, int y, int w, int h, uint32_t rgb);
 void canvas_text(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t bg);   /* 8x16 */
 void canvas_blit(canvas_t* c, int x, int y, int w, int h, const uint32_t* pixels);
+void canvas_letters(canvas_t* c, int x, int y, const char* s, uint32_t fg);     /* the terminal's 9x18 letters */
+void canvas_tint(canvas_t* c, int x, int y, int w, int h, uint32_t rgb, uint32_t alpha);        /* 0..255 of rgb over what is there */
 void canvas_box(canvas_t* c, int x, int y, int w, int h, int pressed);   /* a grey box with 3D edges */
 
 static inline uint32_t mix_color(uint32_t under, uint32_t over, uint32_t alpha) {     /* alpha 0..255 */
@@ -79,12 +81,14 @@ void desktop_draw(canvas_t* c);                 /* everything under the windows 
 void desktop_mouse(const mouse_event_t* e);     /* only events that hit no window and no bar */
 
 /* ── icons.c ────────────────────────────────────────────────────────────── */
-void icon_draw(canvas_t* c, int x, int y, const char* name);    /* 48x48, of the program called name (no ".aob") */
+/* Of the program called name (no ".aob"), 48 or 24 pixels wide, or a sign of 20. 0 if there is none. */
+int icon_draw(canvas_t* c, int x, int y, const char* name, int size);
 
 /* ── taskbar.c ──────────────────────────────────────────────────────────── */
 void taskbar_init(int width, int height);
 void taskbar_draw(canvas_t* c);                 /* over the windows: the bar and its open menu */
 int  taskbar_mouse(const mouse_event_t* e);     /* gets every event first; 1 if it was for the bar */
+int  taskbar_key(uint8_t key);                  /* the same for a key: 1 while its menu is open */
 void taskbar_tick(void);                        /* many times a second: damage what changed */
 
 /* ── config.c ───────────────────────────────────────────────────────────── */

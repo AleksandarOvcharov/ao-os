@@ -232,24 +232,104 @@ def browser():
     i.paint(both(ball, soft(ellipse(16.5, 13.5, 6, 4), 2.2)), 0xFFFFFF, .5)
     return i
 
+def terminal():
+    i = Icon()
+    body = rounded(3, 7, 45, 41, 4)
+    i.shadow(body, .8, 1.6, 1.4, .5)
+    i.paint(body, mix((Y - 7) / 34, 0x4A5168, 0x262B3A))
+    i.paint(rounded(5, 14, 43, 39, 2.5), mix((Y - 14) / 25, 0x10131C, 0x1A1F2E))
+    for x, color in ((8.5, 0xFF6058), (13, 0xFFC030), (17.5, 0x30C848)): i.paint(ellipse(x, 10.6, 1.5, 1.5), color)
+    i.paint(line([(11, 20), (17.5, 26), (11, 32)], 3), 0x7EE787)
+    i.paint(line([(21, 33), (31, 33)], 3), 0xE6E9F0)
+    i.bevel(body, .4, .3)
+    return i
+
+def program():
+    i = Icon()
+    body = rounded(5, 7, 43, 41, 3)
+    i.shadow(body, .8, 1.6, 1.4, .5)
+    i.paint(body, mix((Y - 7) / 34, 0xFFFFFF, 0xD8DEEA))
+    i.paint(both(body, rounded(5, 0, 43, 15, 0)), mix((Y - 7) / 8, 0x6AA0FF, 0x2C62D8))
+    for y in (21, 27, 33): i.paint(line([(11, y), (37 if y < 33 else 28, y)], 2.4), 0x9AA8C0)
+    return i
+
+# The bar's signs: light, one color, thick lines that stay sharp when small
+LIGHT, DIM, WARN = 0xE6E9F0, 0x8A90A2, 0xFF7B72
+
+def start():
+    i = Icon()
+    for x, y, color in ((5, 5, 0x6CA8FF), (26, 5, 0x9A8CFF), (5, 26, 0xC878E8), (26, 26, 0xFF6A9A)):
+        i.paint(rounded(x, y, x + 17, y + 17, 3), mix((X + Y - x - y) / 34, color, color))
+    return i
+
+def search():
+    i = Icon()
+    i.paint(cut(ellipse(20, 20, 14, 14), ellipse(20, 20, 9.6, 9.6)), LIGHT)
+    i.paint(line([(30.5, 30.5), (41, 41)], 5), LIGHT)
+    return i
+
+def network(color):
+    i = Icon()                                                                # a screen and its cable
+    i.paint(cut(rounded(3, 7, 41, 34, 3), rounded(7.5, 11.5, 36.5, 29.5, 0)), color)
+    i.paint(rounded(19.5, 34, 24.5, 40, 0), color)
+    i.paint(rounded(11, 38.5, 33, 43, 0), color)
+    return i
+
+def net_on():
+    i = network(LIGHT)
+    i.paint(ellipse(38, 36, 10, 10), 0x1A1D28)
+    i.paint(ellipse(38, 36, 7.5, 7.5), 0x4CD070)
+    return i
+
+def cross(i):
+    i.paint(ellipse(37, 36, 11, 11), 0x1A1D28)
+    for a, b in (((31, 30), (43, 42)), ((43, 30), (31, 42))): i.paint(line([a, b], 4.6), WARN)
+    return i
+
+def net_off(): return cross(network(DIM))
+
+def sound_off():
+    i = Icon()
+    i.paint(poly((3, 17), (12, 17), (24, 6), (24, 42), (12, 31), (3, 31)), DIM)
+    return cross(i)
+
+def battery():
+    i = Icon()                                                                # there is one; how full is not known
+    i.paint(cut(rounded(1, 12, 41, 37, 4), rounded(5.2, 16.2, 36.8, 32.8, 1)), LIGHT)
+    i.paint(rounded(41.5, 19, 46.5, 30, 1.5), LIGHT)
+    for x in (13, 21, 29): i.paint(ellipse(x, 24.5, 2.6, 2.6), LIGHT)
+    return i
+
+def mains():
+    i = Icon()                                                                # a plug
+    for x in (15, 29): i.paint(rounded(x, 3, x + 5, 16, 1.5), LIGHT)
+    i.paint(rounded(9, 14, 40, 20, 2), LIGHT)
+    i.paint(both(ellipse(24.5, 19, 13, 14), rounded(0, 19, 48, 48, 0)), LIGHT)
+    i.paint(rounded(22, 30, 27, 46, 1), LIGHT)
+    return i
+
 def main():
     out = ['/* The desktop\'s icons. Made by tools/icons.py: change the drawings there. */', '#include "icons.h"', ""]
-    table, sheet = [], Image.new("RGBA", (6 * 240, 300), (0, 120, 124, 255))
-    for k, draw in enumerate((files, notepad, paint, snake, settings, browser)):
-        name = draw.__name__
-        small = draw().image.convert("RGBa").resize((SIZE, SIZE), Image.LANCZOS).convert("RGBA")
-        few = small.quantize(255, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    apps, signs = (files, notepad, paint, snake, settings, browser), (search, net_on, net_off, sound_off, battery, mains)
+    wanted = [(d, 48) for d in apps] + [(d, 24) for d in apps + (terminal, program, start)] + [(d, 20) for d in signs]
+    table, sheet, place = [], Image.new("RGBA", (6 * 240, 620), (26, 29, 40, 255)), [0, 0]
+    for draw, size in wanted:
+        name, tag = draw.__name__, "%s_%d" % (draw.__name__, size)
+        small = draw().image.convert("RGBa").resize((size, size), Image.LANCZOS).convert("RGBA")
+        few = small.quantize(255 if size == 48 else 63, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
         colors = np.array(few.getpalette("RGBA")).reshape(-1, 4)
         colors[colors[:, 3] < 8] = 0                                          # or a faint square is seen around it
         cells = np.asarray(few)
         shown = Image.fromarray(colors[cells].astype("uint8"), "RGBA")
-        sheet.alpha_composite(shown.resize((192, 192), Image.NEAREST), (k * 240 + 24, 10))
-        sheet.alpha_composite(shown, (k * 240 + 96, 230))
-        out += ["static const uint32_t %s_colors[] = {          /* AARRGGBB */" % name]
+        wide = size * 4 + 10
+        if place[0] + wide > sheet.width: place = [0, place[1] + (200 if place[1] == 0 else 110)]
+        sheet.alpha_composite(shown.resize((size * 4, size * 4), Image.NEAREST), tuple(place))
+        place[0] += wide
+        out += ["static const uint32_t %s_colors[] = {          /* AARRGGBB */" % tag]
         values = ["0x%02X%02X%02X%02X" % (a, r, g, b) for r, g, b, a in colors]
-        out += ["    " + ", ".join(values[j:j + 12]) + "," for j in range(0, len(values), 12)] + ["};", "static const uint8_t %s_pixels[ICON_SIZE * ICON_SIZE] = {" % name]
+        out += ["    " + ", ".join(values[j:j + 12]) + "," for j in range(0, len(values), 12)] + ["};", "static const uint8_t %s_pixels[%d * %d] = {" % (tag, size, size)]
         out += ["    " + ",".join(map(str, row)) + "," for row in cells] + ["};", ""]
-        table.append('    { "%s", %s_colors, %s_pixels },' % (name, name, name))
+        table.append('    { "%s", %d, %s_colors, %s_pixels },' % (name, size, tag, tag))
     out += ["const icon_t icons[] = {"] + table + ["};", "const int icon_count = sizeof icons / sizeof icons[0];", ""]
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     open(os.path.join(root, "kernel", "aode", "icons_data.c"), "w", newline="\n").write("\n".join(out))

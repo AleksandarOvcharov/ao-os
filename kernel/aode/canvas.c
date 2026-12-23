@@ -1,6 +1,7 @@
 /* Drawing into memory: rectangles, text and pictures, cut to the canvas */
 #include "aode_internal.h"
 #include "gfx.h"
+#include "termfont.h"
 
 /* Cuts the rectangle to the canvas and makes x, y relative to it. 0 if nothing is left. */
 static int clip(const canvas_t* c, int* x, int* y, int* w, int* h) {
@@ -51,6 +52,25 @@ void canvas_text(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t
                 if (rgb != NO_COLOR) c->pixels[py * c->w + px] = rgb;
             }
         }
+    }
+}
+
+void canvas_letters(canvas_t* c, int x, int y, const char* s, uint32_t fg) {
+    if (y >= c->y + c->h || y + TERM_CELL_H <= c->y) return;
+    for (; *s; s++, x += TERM_CELL_W)
+        for (int i = 0; i < TERM_CELL_W * TERM_CELL_H; i++) {
+            int px = x + i % TERM_CELL_W - c->x, py = y + i / TERM_CELL_W - c->y, two = termfont[(unsigned char)*s][i / 2];
+            if (px < 0 || px >= c->w || py < 0 || py >= c->h) continue;
+            uint32_t* p = &c->pixels[py * c->w + px];
+            *p = mix_color(*p, fg, (uint32_t)(i & 1 ? two & 15 : two >> 4) * 17);
+        }
+}
+
+void canvas_tint(canvas_t* c, int x, int y, int w, int h, uint32_t rgb, uint32_t alpha) {
+    if (!clip(c, &x, &y, &w, &h)) return;
+    for (int j = 0; j < h; j++) {
+        uint32_t* p = c->pixels + (y + j) * c->w + x;
+        for (int i = 0; i < w; i++) p[i] = mix_color(p[i], rgb, alpha);
     }
 }
 

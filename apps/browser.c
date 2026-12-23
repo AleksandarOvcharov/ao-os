@@ -542,7 +542,10 @@ void _start(void) {
     page.anchors = memory((page.anchor_max = 4000) * (int)sizeof(anchor_t));
 
     if (ao_argc() > 1) {
-        h_add(address, sizeof address, ao_argv(1));
+        for (int i = 1; i < ao_argc(); i++) {       /* an address, or words to search for */
+            if (i > 1) h_add(address, sizeof address, " ");
+            h_add(address, sizeof address, ao_argv(i));
+        }
         draw();
         open_typed();
     } else go("about:home", 0);

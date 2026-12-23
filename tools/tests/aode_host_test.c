@@ -4,7 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "aode_internal.h"
+#include "bar.h"
 #include "apps.h"
+#include "battery.h"
+#include "keyboard.h"
+#include "net.h"
 #include "rtc.h"
 
 #define W 640
@@ -39,10 +43,17 @@ int fs_create(const char* name, const char* data, uint32_t size) {
     return 0;
 }
 uint32_t timer_get_ticks(void) { return ticks; }
-void rtc_read(rtc_time_t* t) { memset(t, 0, sizeof *t); t->hour = 9; t->minute = 41; }
+void rtc_read(rtc_time_t* t) { memset(t, 0, sizeof *t); t->hour = 9; t->minute = 41; t->day = 24; t->month = 12; t->year = 2026; }
 const uint8_t* gfx_font(void) { return font; }
 const app_t apps[] = { { "fm.aob", 0, 0 }, { "paint.aob", 0, 0 }, { "snake.aob", 0, 0 } };
 const int app_count = 3;
+
+static int battery;
+static net_status_t net_status;
+static net_config_t net_config;
+int battery_present(void) { return battery; }
+const net_status_t* net_get_status(void) { return &net_status; }
+const net_config_t* net_get_config(void) { return &net_config; }
 
 int wm_list(wm_info_t* out, int max) { (void)max; memcpy(out, wins, sizeof wins[0] * (size_t)nwins); return nwins; }
 void wm_activate(int id) { activated = id; }
@@ -52,6 +63,7 @@ void aode_damage(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)
 void aode_quit(void) { quits++; }
 
 static uint32_t screen[W * H];
+static uint32_t tip_under;
 
 /* In strips, as compose.c does; twice, to see that drawing changes nothing. */
 static void draw(void) {
@@ -172,29 +184,29 @@ static void test_taskbar(void) {
     damaged = 0;
     taskbar_tick();
     CHECK(damaged == 0);                /* nothing changed */
-    CHECK(click(80, bar) && activated == 4 && minimized == 0);
-    CHECK(click(240, bar) && minimized == 7);
-    CHECK(click(500, bar));             /* the empty part */
+    CHECK(click(260, bar) && activated == 4 && minimized == 0);
+    CHECK(click(340, bar) && minimized == 7);
+    CHECK(click(411, bar));             /* the empty part */
 
-    CHECK(click(20, bar));              /* the menu: 4 items of 20 pixels */
-    int top = H - TASKBAR_HEIGHT - 4 * 20 - 3;
-    CHECK(mouse(1, 50, top + 25));
+    CHECK(click(20, bar));              /* the menu: 4 items of 26 pixels */
+    int top = H - TASKBAR_HEIGHT - 4 - 6 - 4 * 26;
+    CHECK(mouse(1, 50, top + 35));
     draw();
-    CHECK(screen[(top + 22) * W + 100] == C_TITLE);
+    CHECK(screen[(top + 28) * W + 200] == C_BAR_LIT);
     FILE* f = fopen("build/aode-host-test.ppm", "wb");
     if (f) {
         fprintf(f, "P6 %d %d 255\n", W, H);
         for (int i = 0; i < W * H; i++) { fputc(screen[i] >> 16, f); fputc(screen[i] >> 8, f); fputc(screen[i], f); }
         fclose(f);
     }
-    CHECK(click(50, top + 25) && strcmp(launched, "/paint.aob") == 0);
+    CHECK(click(50, top + 35) && strcmp(launched, "/paint.aob") == 0);
     launched[0] = '\0';
-    CHECK(!click(50, top + 25) && !launched[0]);        /* closed now */
+    CHECK(!click(50, top + 35) && !launched[0]);        /* closed now */
     click(20, bar);
     CHECK(!click(400, 100));                            /* a click elsewhere closes it */
-    CHECK(!click(50, top + 25) && !launched[0]);
+    CHECK(!click(50, top + 35) && !launched[0]);
     click(20, bar);
-    CHECK(click(50, top + 65) && quits == 1);
+    CHECK(click(50, top + 90) && quits == 1);
 
     strcpy(cfg, "color=FFFFFF\n");
     cfg_len = 13;
@@ -211,6 +223,69 @@ static void test_taskbar(void) {
     CHECK(aode_config.color == 0xFFFFFF && damaged == 1);
 }
 
+static void type(const char* text) { while (*text) CHECK(taskbar_key((uint8_t)*text++)); }
+
+static void test_search(void) {
+    int bar = H - TASKBAR_HEIGHT + 10;
+    CHECK(!taskbar_key('s'));                           /* closed: the key is for the window */
+    launched[0] = '\0';
+    click(100, bar);
+    type("n\bSn\n");                                    /* any case, and only what has it */
+    CHECK(strcmp(launched, "/snake.aob") == 0 && !menu_is_open());
+    click(100, bar);
+    CHECK(!menu_query()[0]);                            /* empty again */
+    type("a\n");                                        /* p-a-int before sn-a-ke, and nothing begins with it */
+    CHECK(strcmp(launched, "/paint.aob") == 0);
+    click(100, bar);
+    type("m\n");
+    CHECK(strcmp(launched, "/fm.aob") == 0);
+    click(100, bar);
+    CHECK(taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key('\n') && strcmp(launched, "/snake.aob") == 0);
+    click(100, bar);
+    type("two words\n");
+    CHECK(strcmp(launched, "/browser.aob two words") == 0);
+    click(100, bar);
+    for (int i = 0; i < 100; i++) type("x");
+    draw();
+    CHECK(strlen(menu_query()) == 40);
+    launched[0] = '\0';
+    type("\x1B");
+    CHECK(!menu_is_open() && !launched[0] && !taskbar_key('x'));
+}
+
+/* What the click on a sign says is seen as a dark box over the desktop. */
+static int tip_seen(void) { draw(); return screen[(H - TASKBAR_HEIGHT - 10) * W + W - 10] == mix_color(tip_under, C_BAR, 244); }
+
+static void test_tray(void) {
+    int bar = H - TASKBAR_HEIGHT + 10, x = tray_x();
+    draw();
+    tip_under = screen[(H - TASKBAR_HEIGHT - 10) * W + W - 10];
+    CHECK(!tip_seen());
+    for (int i = 0; i < 4; i++) {
+        CHECK(click(x + (i ? 36 + 30 * (i - 1) : 0) + 10, bar) && tip_seen());
+        CHECK(click(x + (i ? 36 + 30 * (i - 1) : 0) + 10, bar) && !tip_seen());       /* again: gone */
+    }
+    click(x + 80, bar);
+    CHECK(!click(300, 200) && !tip_seen());             /* and by a click elsewhere */
+
+    net_status.driver = NET_DRIVER_NE2000;              /* a guessed address is no connection */
+    net_config.configured = 1;
+    net_config.ip = 0x0A00020F;
+    ticks += 100;
+    damaged = 0;
+    taskbar_tick();
+    CHECK(damaged == 0);
+    net_config.dhcp = 1;
+    ticks += 100;
+    taskbar_tick();
+    CHECK(damaged == 1);
+    net_config.ip = 0xFFFFFFFF;                         /* the longest address fits */
+    CHECK(click(x + 36 + 30 + 10, bar) && tip_seen());
+    battery = 1;
+    taskbar_init(W, H);
+    CHECK(click(x + 46, bar) && tip_seen());
+}
+
 int main(void) {
     for (int i = 33 * 16; i < 127 * 16; i++) font[i] = i % 16 > 3 && i % 16 < 12 ? 0x7C : 0;     /* a block per letter */
     test_config();
@@ -219,6 +294,8 @@ int main(void) {
     test_wallpaper();
     test_desktop();
     test_taskbar();
+    test_search();
+    test_tray();
     if (failed) return 1;
     printf("PASS aode (%d checks)\n", checks);
     return 0;

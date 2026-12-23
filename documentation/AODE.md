@@ -36,7 +36,9 @@ The window system is a kernel subsystem, `kernel/aode/`. Applications are ordina
 | `termfont.c` | the letters of the terminal's window, made by `tools/termfont.py` |
 | `desktop.c` | icons, starting programs |
 | `icons.c`, `icons_data.c` | drawing the icons; their pictures, made by `tools/icons.py` |
-| `taskbar.c` | menu, window buttons, clock |
+| `taskbar.c` | the bar and its window buttons |
+| `startmenu.c` | the start menu, which is also the search |
+| `tray.c` | language, battery, network, sound, clock and date |
 | `termwin.c` | the terminal in a window |
 | `aode_internal.h` | shared only inside the subsystem |
 

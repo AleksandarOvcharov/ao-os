@@ -5,12 +5,11 @@
 
 #include <stdint.h>
 
-#define ICON_SIZE 48
-
 typedef struct {
-    const char* name;           /* of the program, without ".aob" */
+    const char* name;           /* of the program, without ".aob", or of the sign on the bar */
+    int size;                   /* 48 on the desktop, 24 and 20 on the bar */
     const uint32_t* colors;     /* 0xAARRGGBB, alpha 0 is see-through */
-    const uint8_t* pixels;      /* ICON_SIZE rows, each pixel a number in colors */
+    const uint8_t* pixels;      /* size rows, each pixel a number in colors */
 } icon_t;
 
 extern const icon_t icons[];

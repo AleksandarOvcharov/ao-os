@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|browser|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|browser|bar|leaving|memory|install]
 """
 import http.server, os, re, shutil, subprocess, sys, threading, time
 import qemu_files
@@ -14,7 +14,7 @@ OUT = os.path.join(ROOT, "build", "qemu-aode")
 PORT = 5711                                    # and the next ones, one for each part
 
 NAVY, GREY, WHITE = (0, 0, 0x80), (0xC0,) * 3, (255,) * 3
-BAR = 768 - 28
+BAR = 768 - 40
 
 class Desktop(Qemu):
     failed = 0
@@ -71,6 +71,9 @@ class Desktop(Qemu):
         """Is this the wallpaper in its first color? Blue to pink: never grey, and with little green."""
         seen = self.at(x, y)                    # nothing, if the screen is smaller now
         return len(seen) == 3 and max(seen) - min(seen) > 25 and seen[1] <= min(seen) + 12 and seen != NAVY
+    def bar(self):
+        """Is the bar there? It is nearly black, and in the middle no window has a button yet."""
+        return max(self.at(700, BAR + 4)) < 90
     def check(self, what, good):
         print(("ok   " if good else "FAIL ") + what, flush=True)
         self.failed += not good
@@ -105,7 +108,7 @@ def desktop(q):
     q.wait_boot()
     q.type("aode\n"); time.sleep(2)
     q.point(700, 600); q.shot("start")
-    q.check("wallpaper, taskbar and the terminal's window", q.wall(900, 300) and q.at(600, BAR + 4) == GREY and q.windows() == 1)
+    q.check("wallpaper, taskbar and the terminal's window", q.wall(900, 300) and q.bar() and q.windows() == 1)
     q.click(*icon(2)); q.shot("selected")
     q.check("one click selects", q.at(37, 12 + 144 + 52) == NAVY and q.windows() == 1)
     q.click(*icon(2), 2); time.sleep(1); q.shot("paint")
@@ -113,16 +116,16 @@ def desktop(q):
     x, y = window(2)
     q.drag(x + 100, y + 100, x + 160, y + 100); q.shot("painted")
     q.check("paint paints", q.at(x + 100, y + 100) == WHITE)
-    q.click(240, BAR + 12); q.point(900, 600); q.shot("minimized")
+    q.click(450, BAR + 12); q.point(900, 600); q.shot("minimized")
     q.check("its button on the bar minimizes it", q.windows() == 2 and q.wall(x + 640, y + 480))
-    q.click(240, BAR + 12); q.point(900, 600); q.shot("restored")
+    q.click(450, BAR + 12); q.point(900, 600); q.shot("restored")
     q.check("and brings it back", q.at(x + 100, y + 100) == WHITE)
     q.click(*close_box(2, 640)); time.sleep(1)
     q.check("its close button ends it", q.windows() == 1)
 
     q.click(20, BAR + 12); q.point(60, BAR - 100); q.shot("menu")
-    q.check("the start menu opens", q.at(150, BAR - 10) == GREY)
-    q.click(60, BAR - 5 * 20 + 7); time.sleep(1); q.shot("snake")       # the last five: snake, sort, tail, wc, Exit
+    q.check("the start menu opens", max(q.at(200, BAR - 8)) < 70)
+    q.click(60, BAR - 10 - 5 * 26 + 13); time.sleep(1); q.shot("snake")       # the last five: snake, sort, tail, wc, Exit
     q.check("and starts snake", q.windows() == 2 and q.at(window(3)[0] + 300, window(3)[1] + 31) == (0x55,) * 3)
 
 def settings(q):
@@ -196,10 +199,10 @@ def files(q):
     q.check("which leaves files open", q.windows() == 2)
     q.key("d"); time.sleep(0.3); q.shot("delete"); q.key("esc"); time.sleep(0.3)
     q.click(130, 420); q.say("cat /note.txt", "abcfirst")
-    q.click(300, BAR + 12); q.key("d"); q.key("y"); time.sleep(1); q.shot("deleted")
+    q.click(450, BAR + 12); q.key("d"); q.key("y"); time.sleep(1); q.shot("deleted")
     q.click(130, 420); q.say("ls", "docs")
     q.check("Delete deletes", "note.txt" not in q.screen())
-    q.click(300, BAR + 12)
+    q.click(450, BAR + 12)
     for _ in range(3): q.key("pgdn")
     q.key("ret"); time.sleep(0.5); q.shot("text_program"); q.key("ret")      # wc, the last one
     q.check("a program for the terminal is not started", q.windows() == 2)
@@ -276,6 +279,31 @@ def leaving(q):
     q.type("reboot\n"); time.sleep(2); q.shot("rebooted")
     q.check("then it reboots", not q.wall(900, 600))
 
+def bar(q):
+    seen = []
+    class Site(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            seen.append(self.path); self.send_response(200); self.end_headers(); self.wfile.write(b"<p>found")
+    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2.5)
+    q.check("the network is connected", q.word("online") == 1)
+    q.check("the battery is found", q.word("has_battery") == 1)
+    q.click(788 + 36 + 15, BAR + 20); q.shot("battery")
+    q.check("a click on it tells more", max(q.at(1010, BAR - 10)) < 70)
+    q.click(140, BAR + 20); q.type("note"); time.sleep(0.3); q.shot("search"); q.key("ret"); time.sleep(1.5); q.shot("found")
+    q.check("the search starts notepad", q.windows() == 2)
+    q.type("abc"); q.click(20, BAR + 12); q.type("zz"); q.key("esc"); q.type("d\n"); q.key("ctrl-s"); q.type("bar.txt\n"); time.sleep(0.8)
+    q.click(300, BAR + 12); q.say("cat /bar.txt", "abcd")
+    q.check("what is typed in the search goes nowhere else", "zz" not in q.screen())
+    q.click(140, BAR + 20)
+    for c in "10.0.2.2:%d/from-search" % site.server_port: q.key("shift-semicolon") if c == ":" else q.type(c)
+    q.key("ret"); time.sleep(3); q.shot("web")
+    q.check("what is no program goes to the browser", q.windows() == 3 and seen == ["/from-search"])
+    site.shutdown()
+
 def memory(q):
     q.wait_boot()
     def free():                                     # a command first: it clears away what has ended
@@ -302,7 +330,7 @@ def install(q):
     end = time.time() + 70
     while time.time() < end:
         q.key("ret"); time.sleep(1.5); q.shot("booted")
-        if q.wall(900, 300) and q.at(600, BAR + 4) == GREY: break
+        if q.wall(900, 300) and q.bar(): break
     q.check("the desktop starts by itself after boot", q.wall(900, 300))
 
     q.cmd("system_reset")                          # memory survives it, until the kernel clears its own
@@ -315,7 +343,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, files, browser, leaving, memory, install]
+PARTS = [desktop, settings, notepad, files, browser, bar, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
@@ -324,7 +352,11 @@ def run(part):
     shutil.copy(os.path.join(ROOT, "ao-os.iso"), here)          # it is written to; Qemu takes it from ROOT
     qemu_files.ROOT = here
     qemu_files.PORT = PORT + PARTS.index(part)
-    if part is browser: qemu_files.NETWORK = ["-netdev", "user,id=n0", "-device", "ne2k_pci,netdev=n0"]
+    if part in (browser, bar): qemu_files.NETWORK = ["-netdev", "user,id=n0", "-device", "ne2k_pci,netdev=n0"]
+    if part is bar:                             # firmware that names a battery: Name (_HID, EisaId ("PNP0C0A"))
+        table = os.path.join(here, "battery.aml")
+        open(table, "wb").write(b"\x08_HID\x0C\x41\xD0\x0C\x0A")
+        qemu_files.NETWORK += ["-acpitable", "sig=SSDT,data=" + table]
     empty = os.path.join(here, "empty.img")
     open(empty, "wb").write(bytes(1440 * 1024))
     q = Desktop(empty)

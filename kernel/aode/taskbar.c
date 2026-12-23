@@ -1,36 +1,22 @@
-/* The bar at the bottom: the start button and its menu, a button per window, the clock */
-#include "aode_internal.h"
-#include "apps.h"
+/* The bar at the bottom: start, search, a button for each open window, and the tray */
+#include "bar.h"
 #include "fs.h"
-#include "rtc.h"
 #include "string.h"
 #include "timer.h"
 
-enum { MOVED = 1, PRESSED, RELEASED };
-
-#define START_W  56
-#define CLOCK_W  56
-#define BUTTON_H (TASKBAR_HEIGHT - 6)
-#define WINDOWS_X (START_W + 8)
-#define MENU_W   160
-#define ITEM_H   20
+#define START_W   48
+#define WINDOWS_X (SEARCH_X + SEARCH_W + 8)
+#define BUTTON_W  168
 
 static int screen_w, screen_h, bar_y;
 static wm_info_t wins[MAX_WINDOWS];     /* what the bar shows; taskbar_tick() keeps it up to date */
 static int nwins;
-static char clock_text[6];
-static uint32_t last_read;               /* ticks when the clock was read */
-static int menu_open, hot;              /* hot: the item under the pointer, or -1 */
+static uint32_t last_second;
 static int pressed_here;                /* a button went down on the bar: the rest until its release is ours */
 
-/* The menu: the bundled programs, then "Exit to shell". */
-static int menu_items(void) { return app_count + 1; }
-static int menu_h(void) { return menu_items() * ITEM_H + 6; }
-static int menu_y(void) { return bar_y - menu_h(); }
-
 static int button_w(void) {
-    int w = nwins ? (screen_w - WINDOWS_X - CLOCK_W - 8) / nwins : 0;
-    return w > 160 ? 160 : w;
+    int w = nwins ? (tray_x() - WINDOWS_X - 6) / nwins : 0;
+    return w > BUTTON_W ? BUTTON_W : w;
 }
 
 void taskbar_init(int width, int height) {
@@ -38,76 +24,69 @@ void taskbar_init(int width, int height) {
     screen_h = height;
     bar_y = height - TASKBAR_HEIGHT;
     nwins = 0;
-    clock_text[0] = '\0';
-    last_read = timer_get_ticks() - TIMER_HZ;
-    menu_open = pressed_here = 0;
+    last_second = timer_get_ticks() - TIMER_HZ;
+    pressed_here = 0;
+    menu_init(bar_y);
+    tray_init(width, bar_y);
 }
 
-/* Text cut to max characters. */
-static void label(canvas_t* c, int x, int y, const char* s, int max, uint32_t fg) {
+/* The end of text that does not fit is cut, or its beginning if tail is 1. */
+static void label(canvas_t* c, int x, int y, const char* s, int max, int tail, uint32_t fg) {
     char cut[40];
-    if (max > (int)sizeof cut - 1) max = sizeof cut - 1;
-    int n = 0;
-    while (n < max && s[n]) { cut[n] = s[n]; n++; }
+    int len = (int)strlen(s), n = len < max ? len : max;
+    if (n > (int)sizeof cut - 1) n = sizeof cut - 1;
+    if (n <= 0) return;
+    memcpy(cut, tail ? s + len - n : s, (size_t)n);
     cut[n] = '\0';
-    canvas_text(c, x, y, cut, fg, NO_COLOR);
+    canvas_letters(c, x, y, cut, fg);
 }
 
-static void draw_menu(canvas_t* c) {
-    canvas_box(c, 0, menu_y(), MENU_W, menu_h(), 0);
-    for (int i = 0; i < menu_items(); i++) {
-        int y = menu_y() + 3 + i * ITEM_H, last = i == app_count;
-        if (i == hot) canvas_fill(c, 3, y, MENU_W - 6, ITEM_H, C_TITLE);
-        const char* s = last ? "Exit to shell" : apps[i].name;
-        int len = (int)strlen(s);
-        label(c, 12, y + 2, s, last ? len : len - 4, i == hot ? C_TITLE_TEXT : C_TEXT);     /* without ".aob" */
-        if (last) canvas_fill(c, 3, y, MENU_W - 6, 1, C_SHADOW);
-    }
+/* The icon of the program with this title: its first word. */
+static void window_icon(canvas_t* c, int x, int y, const char* title) {
+    char name[16];
+    int n = 0;
+    while (n < 15 && (title[n] | 32) >= 'a' && (title[n] | 32) <= 'z') { name[n] = (char)(title[n] | 32); n++; }
+    name[n] = '\0';
+    if (!icon_draw(c, x, y, name, 24)) icon_draw(c, x, y, "program", 24);
+}
+
+static void draw_search(canvas_t* c) {
+    int y = bar_y + 5, open = menu_is_open();
+    const char* query = menu_query();
+    int room = (SEARCH_W - 44) / 9, len = (int)strlen(query);
+    canvas_tint(c, SEARCH_X, y, SEARCH_W, TASKBAR_HEIGHT - 10, C_BAR_LIT, open ? 255 : 170);
+    if (open) canvas_fill(c, SEARCH_X, y + TASKBAR_HEIGHT - 12, SEARCH_W, 2, C_BAR_LINE);
+    icon_draw(c, SEARCH_X + 7, y + 5, "search", 20);
+    if (!open) canvas_letters(c, SEARCH_X + 34, y + 6, "Search", C_BAR_DIM);
+    label(c, SEARCH_X + 34, y + 6, query, room, 1, C_BAR_TEXT);
+    if (open) canvas_fill(c, SEARCH_X + 34 + 9 * (len < room ? len : room), y + 7, 2, 16, C_BAR_TEXT);
 }
 
 void taskbar_draw(canvas_t* c) {
-    int y = bar_y + 3;
-    canvas_box(c, 0, bar_y, screen_w, TASKBAR_HEIGHT, 0);
-    canvas_box(c, 3, y, START_W, BUTTON_H, menu_open);
-    canvas_text(c, 3 + (START_W - 5 * 8) / 2, y + 3, "Start", C_TEXT, NO_COLOR);
+    menu_draw(c);
+    canvas_tint(c, 0, bar_y, screen_w, TASKBAR_HEIGHT, C_BAR, BAR_CLEAR);
+    if (menu_is_open()) canvas_fill(c, 4, bar_y + 4, START_W - 8, TASKBAR_HEIGHT - 8, C_BAR_LIT);
+    icon_draw(c, (START_W - 24) / 2, bar_y + 8, "start", 24);
+    draw_search(c);
 
     int w = button_w();
     for (int i = 0; i < nwins; i++) {
         int x = WINDOWS_X + i * w;
-        canvas_box(c, x, y, w - 3, BUTTON_H, wins[i].focused);
-        label(c, x + 6, y + 3, wins[i].title, (w - 15) / 8, C_TEXT);
+        if (wins[i].focused) canvas_fill(c, x, bar_y + 3, w - 4, TASKBAR_HEIGHT - 6, C_BAR_LIT);
+        window_icon(c, x + 7, bar_y + 7, wins[i].title);
+        label(c, x + 37, bar_y + 11, wins[i].title, (w - 45) / 9, 0, wins[i].minimized ? C_BAR_DIM : C_BAR_TEXT);
+        int line = wins[i].focused ? w - 4 : 16;        /* a short line: open, but not in front */
+        canvas_fill(c, x + (w - 4 - line) / 2, bar_y + TASKBAR_HEIGHT - 3, line, 3, wins[i].focused ? C_BAR_LINE : C_BAR_DIM);
     }
-
-    canvas_box(c, screen_w - CLOCK_W - 3, y, CLOCK_W, BUTTON_H, 1);
-    canvas_text(c, screen_w - CLOCK_W - 3 + (CLOCK_W - 5 * 8) / 2, y + 3, clock_text, C_TEXT, NO_COLOR);
-    if (menu_open) draw_menu(c);
-}
-
-static void show_menu(int open) {
-    menu_open = open;
-    hot = -1;
-    aode_damage(0, menu_y(), MENU_W, menu_h() + TASKBAR_HEIGHT);
-}
-
-/* The menu item at a place, or -1. */
-static int item_at(int x, int y) {
-    int i = y - menu_y() - 3;
-    return x < 3 || x >= MENU_W - 3 || i < 0 || i >= menu_items() * ITEM_H ? -1 : i / ITEM_H;
-}
-
-static void choose(int item) {
-    show_menu(0);
-    if (item == app_count) { aode_quit(); return; }
-    char path[64];
-    path[0] = '/';
-    strncpy(path + 1, apps[item].name, sizeof path - 2);
-    path[sizeof path - 1] = '\0';
-    aode_launch(path);
+    tray_draw(c);
 }
 
 static void press_bar(int x) {
-    if (x < 3 + START_W) { show_menu(!menu_open); return; }
-    if (menu_open) show_menu(0);
+    if (x >= tray_x()) { menu_close(); tray_press(x); return; }
+    tray_press(-1);
+    if (x < START_W) { menu_toggle(); return; }
+    if (x >= SEARCH_X && x < SEARCH_X + SEARCH_W) { if (!menu_is_open()) menu_toggle(); return; }
+    menu_close();
     int w = button_w(), i = x >= WINDOWS_X && w ? (x - WINDOWS_X) / w : nwins;
     if (i >= nwins) return;
     if (wins[i].focused) wm_minimize(wins[i].id);
@@ -115,43 +94,24 @@ static void press_bar(int x) {
 }
 
 int taskbar_mouse(const mouse_event_t* e) {
-    int on_bar = e->y >= bar_y, on_menu = menu_open && e->x < MENU_W && e->y >= menu_y() && !on_bar;
-
-    if (menu_open && e->type == MOVED) {
-        int now = on_menu ? item_at(e->x, e->y) : -1;
-        if (now != hot) {
-            hot = now;
-            aode_damage(0, menu_y(), MENU_W, menu_h());
-        }
-    }
     if (pressed_here) {
         if (e->type == RELEASED && !e->buttons) pressed_here = 0;
         return 1;
     }
-    if (!on_bar && !on_menu) {
-        if (menu_open && e->type == PRESSED) show_menu(0);      /* and the click does its work there */
-        return 0;
-    }
+    int on_bar = e->y >= bar_y;
+    if (e->type == PRESSED && !on_bar) tray_press(-1);
+    if (!menu_mouse(e) && !on_bar) return 0;
     if (e->type == PRESSED) {
         pressed_here = 1;
-        if (e->button == 1) {
-            if (on_bar) press_bar(e->x);
-            else if (item_at(e->x, e->y) >= 0) choose(item_at(e->x, e->y));
-        }
+        if (on_bar && e->button == 1) press_bar(e->x);
     }
     return 1;
 }
 
-/* Once a second: the clock, and the settings file, which a program may have changed. */
-static void every_second(void) {
-    rtc_time_t t;
-    rtc_read(&t);
-    char now[6] = { (char)('0' + t.hour / 10), (char)('0' + t.hour % 10), ':',
-                    (char)('0' + t.minute / 10), (char)('0' + t.minute % 10), '\0' };
-    if (strcmp(now, clock_text) != 0) {
-        strcpy(clock_text, now);
-        aode_damage(screen_w - CLOCK_W - 3, bar_y, CLOCK_W, TASKBAR_HEIGHT);
-    }
+int taskbar_key(uint8_t key) { return menu_key(key); }
+
+/* The settings file, which a program may have changed. */
+static void read_settings(void) {
     if (!fs_try_lock()) return;                 /* the disk is busy: in a second, then */
     uint32_t color = aode_config.color;
     aode_config_load();
@@ -167,8 +127,9 @@ void taskbar_tick(void) {
         nwins = n;
         aode_damage(0, bar_y, screen_w, TASKBAR_HEIGHT);
     }
-    if (timer_get_ticks() - last_read >= TIMER_HZ) {
-        last_read = timer_get_ticks();
-        every_second();
+    if (timer_get_ticks() - last_second >= TIMER_HZ) {
+        last_second = timer_get_ticks();
+        tray_second();
+        read_settings();
     }
 }

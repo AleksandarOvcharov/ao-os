@@ -19,6 +19,21 @@ To give a program an icon, draw it in `tools/icons.py`, run that
 (`python tools/icons.py`, needs Pillow and numpy) and add its name in `desktop.c`. The build uses
 the made file `icons_data.c` and does not need Python for it.
 
+## The bar
+
+From the left: start, search, a button for each open window, then language, battery, network,
+sound, and the clock with the date. Typing while the start menu or the search is open finds
+programs by name; Enter starts the chosen one, or searches the web if no program has that name.
+Up and Down choose, Esc closes.
+
+The signs at the right show only what the system knows, and a click tells it in words:
+
+- Network: connected means that a DHCP server gave an address. Only cable: there is no Wi-Fi driver.
+- Battery: whether the firmware's ACPI tables name one (`kernel/drivers/acpi/battery.c`). How full it
+  is needs an AML interpreter, which AO OS does not have.
+- Sound: always off, there is no sound driver.
+- Language: the keyboard is English (US), there is no other layout.
+
 ## Settings: `/aode.cfg`
 
     boot=1

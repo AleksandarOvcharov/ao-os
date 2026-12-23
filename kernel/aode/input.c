@@ -83,5 +83,5 @@ static void key(uint8_t k) {
 void input_run(void) {
     mouse_event_t e;
     while (mouse_next_event(&e)) mouse(&e);
-    for (uint8_t k; (k = keyboard_take()) != 0; ) key(k);
+    for (uint8_t k; (k = keyboard_take()) != 0; ) if (!taskbar_key(k)) key(k);
 }

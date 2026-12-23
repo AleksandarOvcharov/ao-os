@@ -32,7 +32,7 @@ void desktop_draw(canvas_t* c) {
     wallpaper_draw(c);
     for (int i = 0; i < COUNT; i++) {
         int w = (int)strlen(names[i]) * 8, x = cell_x(i), y = cell_y(i), on = i == selected;
-        icon_draw(c, x + (CELL_W - 48) / 2, y, names[i]);
+        icon_draw(c, x + (CELL_W - 48) / 2, y, names[i], 48);
         x += (CELL_W - w) / 2;
         if (on) canvas_fill(c, x - 2, y + 50, w + 4, 16, C_TITLE);
         else canvas_text(c, x + 1, y + 51, names[i], C_TEXT, NO_COLOR);       /* a shadow */
