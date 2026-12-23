@@ -18,7 +18,7 @@ void signal_post(process_t* p, int sig) {
     if (p->state != PROC_UNUSED && p->state != PROC_TERMINATED &&
         handler != SIG_IGN && !(handler == SIG_DFL && sig == SIGCHLD)) {
         p->sig_pending |= BIT(sig);
-        if (p->state == PROC_BLOCKED || p->state == PROC_SLEEPING) p->state = PROC_READY;
+        if (p->state == PROC_BLOCKED || p->state == PROC_SLEEPING) process_ready(p);
     }
     arch_irq_restore(fl);
 }

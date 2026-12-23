@@ -48,6 +48,7 @@ ISR_ERR   21    ; Control Protection Exception
 ; We save all general-purpose registers and pass a pointer to the C handler.
 
 extern exception_handler
+extern kernel_enter
 
 isr_common_stub:
     cld
@@ -72,31 +73,8 @@ isr_common_stub:
     mov rax, cr2
     push rax
 
+    call kernel_enter
+
     ; Pass pointer to this register frame as argument to C handler
     mov rdi, rsp
-    call exception_handler
-
-    ; Pop CR2
-    add rsp, 8
-
-    ; Restore all general-purpose registers
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop r11
-    pop r10
-    pop r9
-    pop r8
-    pop rbp
-    pop rdi
-    pop rsi
-    pop rdx
-    pop rcx
-    pop rbx
-    pop rax
-
-    ; Remove interrupt number and error code from stack
-    add rsp, 16
-
-    iretq
+    call exception_handler      ; does not return

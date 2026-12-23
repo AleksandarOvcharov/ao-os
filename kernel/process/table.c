@@ -1,10 +1,9 @@
 /* The process table and simple queries. */
 #include "process_internal.h"
+#include "entropy.h"
 #include "terminal.h"
 
 process_t processes[MAX_PROCESSES];
-
-process_t* current_process = 0;
 
 void process_set_foreground(uint64_t pid) {
     terminal_current()->foreground = pid;
@@ -44,13 +43,19 @@ void process_init(void) {
     p->stdout_pipe = -1;
     p->user_page_count = 0;
 
-    current_process = p;
+    p->on_cpu = 1;
+    cpus[0].current = p;
+    static uint8_t idle_stack[PROCESS_KERNEL_STACK_SIZE] __attribute__((aligned(16)));
+    process_init_idle(&cpus[0], idle_stack);
 
     klog_info("Process subsystem initialized");
 }
 
 process_t* process_get_current(void) {
-    return current_process;
+    uint64_t flags = arch_irq_save();       /* or it might go on on another processor in between */
+    process_t* p = this_cpu()->current;
+    arch_irq_restore(flags);
+    return p;
 }
 
 process_t* process_get(uint64_t pid) {

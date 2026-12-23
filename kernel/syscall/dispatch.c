@@ -202,6 +202,7 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
 
 /* int 0x80 (boot/interrupt/syscall.asm). */
 void syscall_entry(cpu_context_t* ctx) {
+    if (process_get_current()->state == PROC_TERMINATED) process_yield();       /* killed by another processor: does not return */
     if (ctx->rax == SYS_SIGRETURN) {        /* replaces the whole context */
         if (signal_return(ctx) != 0) process_exit(128 + SIGKILL);
     } else {

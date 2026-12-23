@@ -87,6 +87,7 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     /* Set up kernel stack */
     p->kernel_stack = kernel_stacks[slot];
     p->kernel_stack_top = (uint64_t)(uintptr_t)(p->kernel_stack + PROCESS_KERNEL_STACK_SIZE);
+    p->waits_for = 0;
     memset(p->kernel_stack, 0, PROCESS_KERNEL_STACK_SIZE);
     *(uint64_t*)(uintptr_t)p->kernel_stack = STACK_GUARD;
 
@@ -139,7 +140,7 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
      * unmapped/not-yet-user-accessible code page. process_activate()
      * flips it to PROC_READY once setup actually finishes. Kernel
      * processes do no such setup, so they're ready immediately. */
-    p->state = is_user ? PROC_LOADING : PROC_READY;
+    if (!is_user) process_ready(p);
 
     serial_writestring("[INFO]  Process created\n");     /* on the screen it would land on the prompt */
     return p;
@@ -147,5 +148,5 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
 
 void process_activate(uint64_t pid) {
     process_t* p = process_get(pid);
-    if (p && p->state == PROC_LOADING) p->state = PROC_READY;
+    if (p && p->state == PROC_LOADING) process_ready(p);
 }

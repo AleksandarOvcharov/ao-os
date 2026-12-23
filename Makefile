@@ -26,7 +26,7 @@ KERNEL_MAX_SECS := $(shell awk '/define BOOT_KERNEL_MAX_SECTORS/ {print $$3}' in
 KERNEL_LBA      := $(shell awk '/define BOOT_KERNEL_LBA/ {print $$3}' include/bootlayout.h)
 STAGE2_SECS     := $(shell awk '/define BOOT_STAGE2_SECTORS/ {print $$3}' include/bootlayout.h)
 
-BOOT_OBJ = $(BUILD_DIR)/boot.o $(BUILD_DIR)/interrupt.o $(BUILD_DIR)/gdt_asm.o
+BOOT_OBJ = $(BUILD_DIR)/boot.o $(BUILD_DIR)/interrupt.o $(BUILD_DIR)/gdt_asm.o $(BUILD_DIR)/smp_asm.o
 
 # Every .c file under kernel/ is part of the kernel; its object mirrors the
 # path under build/.
@@ -81,7 +81,7 @@ $(BUILD_DIR)/boot.o: $(BOOT_DIR)/boot.asm | $(BUILD_DIR)
 $(BUILD_DIR)/interrupt.o: $(BOOT_DIR)/interrupt.asm $(wildcard $(BOOT_DIR)/interrupt/*.asm) | $(BUILD_DIR)
 	$(AS) $(ASFLAGS_ELF) -I$(BOOT_DIR)/ $< -o $@
 
-$(BUILD_DIR)/gdt_asm.o: $(BOOT_DIR)/gdt.asm | $(BUILD_DIR)
+$(BUILD_DIR)/%_asm.o: $(BOOT_DIR)/%.asm | $(BUILD_DIR)
 	$(AS) $(ASFLAGS_ELF) -I$(BOOT_DIR)/ $< -o $@
 
 # ── Kernel C objects ───────────────────────────────────────────────────────

@@ -3,27 +3,12 @@
 ; rbx = arg1, rcx = arg2, rdx = arg3
 ; return value in rax
 ;
-; The registers are pushed as a cpu_context_t (same order as irq0_handler), so
+; The registers are pushed as a cpu_context_t (ENTER_KERNEL), so
 ; C can read the arguments, set the result and redirect the return (signals).
 global syscall_handler
 extern syscall_entry
 syscall_handler:
-    cld
-    push rax
-    push rbx
-    push rcx
-    push rdx
-    push rsi
-    push rdi
-    push rbp
-    push r8
-    push r9
-    push r10
-    push r11
-    push r12
-    push r13
-    push r14
-    push r15
+    ENTER_KERNEL
 
     ; int 0x80 is an interrupt gate (idt.c sets 0x80 with flags 0xEE), so
     ; the CPU clears IF on entry and it stays clear for this whole handler
@@ -40,19 +25,4 @@ syscall_handler:
     mov rdi, rsp        ; cpu_context_t*
     call syscall_entry  ; returns with interrupts off
 
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop r11
-    pop r10
-    pop r9
-    pop r8
-    pop rbp
-    pop rdi
-    pop rsi
-    pop rdx
-    pop rcx
-    pop rbx
-    pop rax
-    iretq
+    LEAVE_KERNEL

@@ -23,6 +23,7 @@
 #include "usb.h"
 #include "mmc.h"
 #include "iommu.h"
+#include "smp.h"
 
 /* Boot flag written by stage2 bootloader at physical 0x7000:
  *   0x00 = normal boot
@@ -117,6 +118,7 @@ void kernel_main(void) {
         installer_run();
     }
 
+    smp_init();
     scheduler_start();
     usb_start();
 
@@ -124,7 +126,5 @@ void kernel_main(void) {
     if (aode_boot_wanted() && !stay_in_shell()) aode_start();
     shell_run();
 
-    while (1) {
-        asm volatile("hlt");
-    }
+    for (;;) cpu_halt();
 }

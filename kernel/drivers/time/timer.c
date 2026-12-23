@@ -5,6 +5,7 @@
 #include "entropy.h"
 #include "vga.h"
 #include "iommu.h"
+#include "smp.h"
 
 static volatile uint32_t system_ticks = 0;
 
@@ -48,7 +49,7 @@ uint32_t timer_get_ticks(void) {
 void timer_wait(uint32_t ticks) {
     uint32_t end_tick = system_ticks + ticks;
     while (system_ticks < end_tick) {
-        asm volatile("hlt");
+        cpu_halt();
     }
 }
 

@@ -5,6 +5,7 @@
 #include "mmc.h"
 #include "keyboard.h"
 #include "klog.h"
+#include "smp.h"
 #include "commands.h"
 #include "fat.h"
 #include "fs.h"
@@ -25,7 +26,7 @@ static unsigned char choose(char from, char to) {
     for (;;) {
         unsigned char c = keyboard_getchar();
         if (c >= from && c <= to) { terminal_putchar((char)c); terminal_writestring("\n"); return c; }
-        asm volatile("hlt");
+        cpu_halt();
     }
 }
 
@@ -95,7 +96,7 @@ static int ask(const char* question) {
     for (;;) {
         unsigned char c = keyboard_getchar() | 0x20;            /* lower case */
         if (c == 'y' || c == 'n') { terminal_putchar((char)c); terminal_writestring("\n"); return c == 'y'; }
-        asm volatile("hlt");
+        cpu_halt();
     }
 }
 

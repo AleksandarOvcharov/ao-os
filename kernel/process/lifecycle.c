@@ -19,9 +19,7 @@ void process_die(process_t* p, int exit_code) {
     }
     if (p->parent_pid) signal_post(process_get(p->parent_pid), SIGCHLD);
 
-    /* Everyone blocked in waitpid looks again and blocks again if need be. */
-    for (int i = 0; i < MAX_PROCESSES; i++)
-        if (processes[i].state == PROC_BLOCKED) processes[i].state = PROC_READY;
+    process_wake_all(processes);        /* waitpid() looks again */
 
     /* Close any pipe ends now, not only once someone reaps it: a process on
      * the other end may be blocked waiting for exactly this. */
@@ -40,10 +38,7 @@ void process_exit(int exit_code) {
     asm volatile("cli");
     process_die(current_process, exit_code);
 
-    /* Spin until scheduler switches us out */
-    while (1) {
-        asm volatile("sti; hlt");
-    }
+    for (;;) process_yield();           /* the first one does not return */
 }
 
 void process_wait(uint64_t pid) {
@@ -77,7 +72,7 @@ int process_waitpid(uint64_t pid, int* status, int options) {
              * shell, PID 0, owns the machine and may wait for anything. */
             if ((any || self->pid) && c->parent_pid != self->pid) continue;
             children = 1;
-            if (c->state == PROC_TERMINATED) dead = c;
+            if (c->state == PROC_TERMINATED && !c->on_cpu) dead = c;    /* else its processor wakes us as it leaves */
         }
         if (dead || !children || (options & 1)) {
             result = dead ? (int)dead->pid : (children ? 0 : -1);
@@ -89,15 +84,13 @@ int process_waitpid(uint64_t pid, int* status, int options) {
             break;
         }
         if (lend) process_set_foreground(pid);
-        self->state = PROC_BLOCKED;
-        asm volatile("sti; hlt");
+        process_wait_on(processes);
         arch_irq_restore(fl);
         /* A caught signal ends the wait; SIGCHLD is what we are waiting for. */
         if (signal_interrupted() && (self->sig_pending & ~(1u << SIGCHLD))) { result = -1; break; }
     }
 
     if (lend) process_set_foreground(self->pid);
-    self->state = PROC_RUNNING;
     return result;
 }
 
@@ -110,7 +103,7 @@ int process_reap_terminated(void) {
     int reaped = 0;
     for (int i = 1; i < MAX_PROCESSES; i++) {
         uint64_t fl = arch_irq_save();          /* the shell and the desktop both reap */
-        if (processes[i].state == PROC_TERMINATED && processes[i].detached && &processes[i] != current_process) {
+        if (processes[i].state == PROC_TERMINATED && processes[i].detached && !processes[i].on_cpu) {
             release_slot(&processes[i]);
             reaped++;
         }

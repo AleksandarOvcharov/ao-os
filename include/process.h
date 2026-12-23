@@ -60,6 +60,8 @@ typedef struct {
 typedef struct {
     uint64_t pid;
     process_state_t state;
+    volatile int on_cpu;        /* a processor is on its stack: whatever its state, no other may take or release it */
+    const void* waits_for;      /* process_wait_on() */
     char name[32];
 
     uint64_t kernel_rsp;        /* Saved kernel stack pointer */
@@ -114,6 +116,11 @@ void process_detach(uint64_t pid);
  * the process's code/API/argv pages - see PROC_LOADING. */
 void process_activate(uint64_t pid);
 void process_sleep_ticks(uint64_t ticks);
+void process_yield(void);   /* lets another ready process run now, or returns at once */
+/* Sleeps until process_wake_all() is called for the same address, or a signal comes. Call it with
+ * interrupts off, right after looking: nothing can happen in between. Look again afterwards. */
+void process_wait_on(const void* what);
+void process_wake_all(const void* what);
 void process_idle(void);    /* for loops that wait: others run, or the CPU halts until an interrupt */
 int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags);
 int process_write_user(process_t* p, uint64_t virt, const void* data, uint64_t size);
@@ -138,7 +145,11 @@ uint64_t process_foreground(void);
 
 /* Scheduler */
 void scheduler_start(void);  /* Enable scheduling (call after boot completes) */
-uint64_t schedule_tick(uint64_t current_rsp);  /* Called from timer IRQ */
+/* The interrupts that may switch (boot/interrupt/irq.asm): from the stack pointer to the one to go on with */
+uint64_t schedule_tick(uint64_t current_rsp);       /* IRQ 0, on the first processor */
+uint64_t schedule_cpu_tick(uint64_t current_rsp);   /* the clock of the others */
+uint64_t schedule_nudge(uint64_t current_rsp);
+uint64_t schedule_yield(uint64_t current_rsp);
 
 /* Human-readable name for a process state (ps, /proc/processes). */
 const char* process_state_name(process_state_t s);
