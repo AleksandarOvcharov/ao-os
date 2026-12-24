@@ -9,6 +9,8 @@ and the programs made for it. The plan of the whole desktop is in `AODE.md`.
 - **Start**: every program from `apps/`, and "Exit to shell". Programs without a window
   are typed into the terminal, which has to be at an empty prompt.
 - **Window buttons**: a click brings the window to the front, or minimizes it if it is there already.
+- **Maximizing**: the middle button or a double click on the title, the same to go back. Pulling the title
+  goes back too. Windows with one fixed size (the terminal, paint, snake) do not have the button.
 - **Closing**: the close button and Alt+F4 ask a program to end. Closing again ends it by force,
   unless it took a key or a click in between.
 - **Exit to shell** closes every program first. If one stays, for example to ask about unsaved
@@ -51,17 +53,23 @@ desktop reads the file every second, so a change is seen at once. The installer 
 
 ## Programs
 
-All four also work without the desktop, on the whole screen. Ctrl+Q closes them.
+They also work without the desktop, on the whole screen. Ctrl+Q closes them.
 
 | Program | What it does | Keys |
 |---------|--------------|------|
-| `files.aob` | opens folders, programs with a window, and other files in notepad; makes folders, deletes files | Enter: open, Backspace: up, N: new folder, D: delete, R: refresh |
-| `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S |
+| `files.aob` | opens folders, programs with a window, and other files in notepad; makes folders, renames, copies, moves and deletes | Enter: open, Backspace: up, N: new folder, E: rename, Ctrl+C, Ctrl+X, Ctrl+V: copy, cut, paste, D or Delete: delete, R: refresh |
+| `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S, Shift and arrows or the mouse: select, Ctrl+A: all, Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Z: undo, Ctrl+F: find, Ctrl+G: next |
 | `browser.aob [address]` | shows web pages as text, with links and forms | Ctrl+L: address, Tab and Enter: next link and open it, Backspace: back, Ctrl+R: again, Ctrl+S: save, Esc: stop |
 | `settings.aob` | wallpaper color, start at boot; saved at once | Space: start at boot |
+| `calculator.aob` | works out what is typed or pressed, with `( )` and `%` (200+10% is 220) | Enter: result, Esc: clear, Ctrl+C, Ctrl+V |
+| `tasks.aob` | the running programs, their share of the processor and memory, once a second; ends one | Delete: end the program |
 
-Limits: `files` deletes only empty folders and does not start programs that work in the terminal. `notepad` does not wrap long lines, has no selection or
-clipboard, and shows a tab as one space. If the disk is too full to save, the file keeps
+The clipboard holds one text of up to 64 KB for all programs; every text field and the terminal take
+Ctrl+V. Copy in `files` puts the file's path there, so it can be pasted into another files window, or as
+text into any program. In the terminal Ctrl+V types the first line, and Enter is left to you; Ctrl+C there still stops a program.
+
+Limits: `files` copies files but not folders, deletes only empty folders and does not start programs that work in the terminal. `notepad` does not wrap long lines, undoes the last 256 changes,
+and shows a tab as one space. `calculator` has numbers of up to 15 digits before the point. If the disk is too full to save, the file keeps
 its old text and the new text stays in the window: a save needs room for both at once.
 Files are UTF-8. If one is not, or has characters that cannot be shown, `notepad` keeps its bytes as
 they are. Names of files have only Latin letters.
@@ -116,9 +124,11 @@ void _start(void) {
 - `draw` draws everything for a window of `ui_w` by `ui_h`: it is called again after a resize
   and after a message box.
 - `ui_wait` sleeps until a key, a mouse button, the wheel, a new size or a request to close.
-  It leaves out moves of the mouse: a program that needs them calls `ao_mouse_event` itself.
+  It leaves out moves of the mouse, unless `ui_moves` is 1. With `ui_every` set to 100 it also gives
+  `UI_TICK` once a second.
 - `ui_message("Delete it?", "Yes|No")` returns the button's number, or -1 for Esc.
   `ui_ask("Name:", text, sizeof text)` asks for a line of text.
+- `ui_field_key(text, sizeof text, key)` is what a key does in a text field, Ctrl+C and Ctrl+V included.
 - `ui_list_t` is a list with a scroll bar; see `apps/files.c`.
 - `ao_print` goes to the terminal, not to the window.
 
@@ -127,4 +137,4 @@ void _start(void) {
 - `make test-aode`: the settings file, icons and taskbar on the host. The picture is in
   `build/aode-host-test.ppm`.
 - `make test-qemu-aode`: uses the desktop and the programs with the mouse and the keyboard in
-  QEMU, five parts at the same time. Pictures are in `build/qemu-aode/`.
+  QEMU, all parts at the same time. Pictures are in `build/qemu-aode/`.

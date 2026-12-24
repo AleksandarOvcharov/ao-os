@@ -2,6 +2,17 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Clipboard, calculator, task manager
+
+- Windows maximize: a button, or a double click on the title. Pulling the title takes the window back to its old size.
+- One clipboard for all programs (`ao_clip_set`, `ao_clip_get`, 64 KB). `notepad.aob` selects with Shift or the mouse, copies, cuts, pastes, undoes and finds. Ctrl+V works in text fields, the browser's address and the terminal, where it types the first line and does not run it.
+- `files.aob` renames files and folders, and copies and moves files. For programs: `ao_rename`.
+- `calculator.aob`: `+ - * / % ( )` on decimal numbers, exact to ten places. `make test-browser` tests its arithmetic too.
+- `tasks.aob`: what is running, its share of the processor and its memory, and a button that ends a program. For programs: `ao_processes`, `ao_end_process` (only for the one that has the keyboard).
+- Fixed: while the desktop ran, one program that never waited kept every program started after it from running.
+- Keys for programs: `AO_KEY_HOME`, `AO_KEY_END`, `AO_KEY_DELETE`, and `AO_KEY_SHIFT` added to the arrows while Shift is held.
+- System calls 55-59 are the ones above.
+
 ## Unreleased - Bulgarian, and one look
 
 - Bulgarian on the desktop: Alt+Shift or a click on ENG in the bar changes the keyboard (phonetic). The terminal, `notepad` and the browser show Cyrillic letters and read and write UTF-8; the search in the bar and on the web takes them too. `include/letters.h` says which letters there are, one byte each. The characters from 0x80 on are no longer those of code page 437.
