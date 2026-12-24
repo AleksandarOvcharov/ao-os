@@ -379,6 +379,12 @@ def lists(q):
     q.type("buy milk\ncall mum\nfix it\n"); time.sleep(0.3); q.key("up"); q.key("spc"); q.click(x + 22, y + 46 + 9); time.sleep(0.4); q.shot("todo_done")
     q.key("down"); q.key("down"); q.key("delete"); time.sleep(0.4); q.key("ctrl-q"); time.sleep(0.7)
     q.say("cat todo.txt", "[x] buy milk"); text = q.screen(); q.check("ticked off, deleted and kept", "[x] call mum" in text and "fix it" not in text)
+    q.type("clear\n"); q.click(*icon(12), 2); time.sleep(1); q.shot("planner")
+    q.check("the planner opens", q.windows() == 2)
+    q.type("18:00 dinner\n09:00 dentist\n"); time.sleep(0.4); q.shot("planner_day"); q.key("pgdn"); q.key("right"); q.type("later\n"); time.sleep(0.4); q.shot("planner_next")
+    q.key("home"); q.type("gone\n"); q.key("delete"); time.sleep(0.4); q.key("ctrl-q"); time.sleep(0.7)
+    q.say("cat planner.txt", "later"); lines = [l[11:] for l in q.screen().splitlines() if re.match(r"\d{4}-\d\d-\d\d ", l)]
+    q.check("what was written is kept, in order", lines == ["09:00 dentist", "18:00 dinner", "later"])
 
 def busy(q):
     """A program that never waits (two bytes: jmp to itself) must leave the others their turn."""

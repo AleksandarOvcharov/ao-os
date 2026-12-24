@@ -326,6 +326,19 @@ def todo():
     for y in (18, 26.5): i.paint(line([(13.5, y - .5), (16, y + 2.4), (20.5, y - 4)], 2.2), 0x1EA050)
     return i
 
+def planner():
+    i = Icon()
+    page = rounded(5, 7, 43, 44, 4)
+    i.shadow(page, .8, 1.6, 1.4, .5)
+    i.paint(page, mix((Y - 7) / 37, 0xFFFFFF, 0xD8DFEB))
+    i.paint(both(page, rounded(5, 0, 43, 17, 0)), mix((Y - 7) / 10, 0xF06058, 0xB82028))
+    i.bevel(page, .5, .3)
+    for x in (14, 34): i.paint(line([(x, 4.5), (x, 10.5)], 3), 0x505A6E)
+    for k in range(12):
+        x, y = 10 + k % 4 * 7.6, 21 + k // 4 * 7.4
+        i.paint(rounded(x, y, x + 5.4, y + 5, 1), 0x2F6FE0 if k == 6 else 0xA4AFC4)
+    return i
+
 def terminal():
     i = Icon()
     body = rounded(3, 7, 45, 41, 4)
@@ -398,9 +411,9 @@ def mains():
 
 def main():
     out = ['/* The desktop\'s icons. Made by tools/icons.py: change the drawings there. */', '#include "icons.h"', ""]
-    apps, signs = (files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines, blocks, todo), (search, net_on, net_off, sound_off, battery, mains)
+    apps, signs = (files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines, blocks, todo, planner), (search, net_on, net_off, sound_off, battery, mains)
     wanted = [(d, 48) for d in apps] + [(d, 24) for d in apps + (terminal, program)] + [(d, 20) for d in signs]
-    table, sheet, place = [], Image.new("RGBA", (12 * 202, 620), (26, 29, 40, 255)), [0, 0]
+    table, sheet, place = [], Image.new("RGBA", (13 * 202, 620), (26, 29, 40, 255)), [0, 0]
     for draw, size in wanted:
         name, tag = draw.__name__, "%s_%d" % (draw.__name__, size)
         small = draw().image.convert("RGBa").resize((size, size), Image.LANCZOS).convert("RGBA")
