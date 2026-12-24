@@ -57,8 +57,8 @@ def input_devices(here):
         q.type("aode\n"); time.sleep(2)
         q.click(*icon("paint"), 2); time.sleep(1); q.shot("paint")
         q.check("the mouse points and clicks", q.windows() == 2)
-        q.click(*close_box(2, 640)); time.sleep(0.5); q.key("n"); time.sleep(1)
-        q.check("and closes the window", q.windows() == 1)
+        q.click(*close_box(2, 640)); time.sleep(0.5); q.key("n")
+        q.check("and closes the window", q.soon("closed", lambda: q.windows() == 1))
         return q.failed
     finally: q.close()
 
