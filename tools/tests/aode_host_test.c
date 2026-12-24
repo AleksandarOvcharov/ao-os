@@ -113,8 +113,8 @@ static void test_config(void) {
     config_is("boot=0\n", 0, C_DESKTOP);
 }
 
-/* The sky changes softly, the waves are there in the chosen color, and every
- * piece is the same as in the whole. */
+/* It changes softly, the white letters are there and nothing else is white, and
+ * every piece is the same as in the whole. */
 static void test_wallpaper(void) {
     static const uint32_t colors[] = { 0x000000, 0xFFFFFF, 0x808080, 0xFF0000, C_DESKTOP };
     for (unsigned k = 0; k < sizeof colors / sizeof colors[0]; k++) {
@@ -124,8 +124,8 @@ static void test_wallpaper(void) {
             wallpaper_draw(&c);
         }
         int most = 0;
-        for (int y = 1; y < H / 6; y++)
-            for (int x = 1; x < W; x++)
+        for (int y = 1; y < H; y++)
+            for (int x = W * 95 / 100; x < W; x++)        /* right of the letters and their light */
                 for (int s = 0; s < 24; s += 8) {
                     int here = screen[y * W + x] >> s & 255;
                     int up = abs(here - (int)(screen[(y - 1) * W + x] >> s & 255)), left = abs(here - (int)(screen[y * W + x - 1] >> s & 255));
@@ -134,14 +134,22 @@ static void test_wallpaper(void) {
                 }
         CHECK(most <= 4);
     }
-    uint32_t wave = screen[(H * 71 / 100) * W + 4];         /* the first wave at the left: blue */
-    CHECK((wave & 255) > 150 && (wave & 255) > (wave >> 16 & 255) + 60);
-    wave = screen[(H - 4) * W + W * 73 / 100];              /* the last one: pink */
-    CHECK((wave >> 16 & 255) > 180 && (wave >> 16 & 255) > (wave & 255) + 60);
+    int letters = 0, others = 0;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+            if (screen[y * W + x] == 0xFFFFFF) {
+                if (x > W / 2 && x < W * 95 / 100 && y > H * 3 / 10 && y < H * 7 / 10) letters++;
+                else others++;
+            }
+    CHECK(letters > W * H / 200 && letters < W * H / 25 && !others);
+    uint32_t corner = screen[0];                /* warm: red, then green, then blue */
+    CHECK((corner >> 16) > 220 && (corner >> 16) > (corner >> 8 & 255) + 60);
+    corner = screen[W * H - 1];                 /* dark and blue */
+    CHECK((corner & 255) < 120 && (corner & 255) > (corner >> 8 & 255) + 25);
     uint32_t part[40 * 8];                      /* a piece is the same as in the whole */
-    canvas_t c = { part, 301, 203, 40, 8 };
+    canvas_t c = { part, 401, 203, 40, 8 };
     wallpaper_draw(&c);
-    for (int j = 0; j < 8; j++) CHECK(memcmp(part + j * 40, screen + (203 + j) * W + 301, 160) == 0);
+    for (int j = 0; j < 8; j++) CHECK(memcmp(part + j * 40, screen + (203 + j) * W + 401, 160) == 0);
     aode_config.color = C_DESKTOP;
 }
 

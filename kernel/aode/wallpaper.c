@@ -1,19 +1,27 @@
-/* The wallpaper: a dark sky with a glow and four waves in front of it, each with
- * a shadow on what is behind. The first wave has the color from the settings, the
- * others go over to a second color, which is the first with its red, green and
- * blue changed around (blue gives pink). */
+/* The wallpaper: one soft blend from a warm corner to a dark one, and AO OS in
+ * white letters, seen a little from the side, with light falling through them to
+ * the left. The blend is made of the color from the settings and a second one,
+ * which is the first with its red, green and blue changed around (blue gives pink). */
 #include "aode_internal.h"
-
-#define WAVES 4
-#define SKY (-1)
 
 typedef struct { int c[3]; } fine_t;    /* red, green, blue in 1/256 */
 
+#define STOPS 4
+static const int stop_at[STOPS] = { 0, 1500, 2450, 4096 };
+static fine_t stop[STOPS];
+
 static int screen_w, screen_h;
+static int left, right, middle;         /* the letters: their sides, and the row between AO and OS */
+static int near_h, far_h;               /* half their height at the right side, and at the left */
 
 void wallpaper_init(int width, int height) {
     screen_w = width;
     screen_h = height;
+    left = width * 71 / 100 - height * 16 / 100;
+    right = left + height * 32 / 100;
+    middle = (height - TASKBAR_HEIGHT) / 2;
+    near_h = height * 163 / 1000;
+    far_h = height * 121 / 1000;
 }
 
 /* part of 4096: how much of b */
@@ -22,94 +30,106 @@ static fine_t mix(fine_t a, fine_t b, int part) {
     return a;
 }
 
-/* A sine of -4096..4096 made of parabolas; a turn is 65536. */
-static int sine(int angle) {
-    int a = angle & 32767, v = a * (32768 - a) >> 16;
-    v -= (v - v * v / 4096) * 58 / 256;
-    return angle & 32768 ? -v : v;
-}
-
-/* What does not change from pixel to pixel */
-static struct {
-    fine_t sky, sky_low, glow;
-    fine_t left[WAVES], right[WAVES], low[WAVES];       /* a wave's edge at both sides of the screen, and deep inside */
-} paint;
-
-static void mix_paint(void) {
-    static const fine_t black, white = { { 65280, 65280, 65280 } };
+static void mix_stops(void) {
+    static const fine_t black, white = { { 65280, 65280, 65280 } }, warm = { { 65280, 56320, 40960 } };
     uint32_t rgb = aode_config.color;
     int r = (rgb >> 16 & 255) << 8, g = (int)(rgb & 0xFF00), b = (rgb & 255) << 8;
     fine_t first = { { r, g, b } }, second = { { b, r, g } };
-    paint.sky = mix(first, black, 2950);
-    paint.sky_low = mix(mix(first, second, 1430), black, 2250);
-    paint.glow = mix(first, white, 490);
-    for (int k = 0; k < WAVES; k++) {
-        int part = 4096 * k / (WAVES - 1), more = part + 1230 > 4096 ? 4096 : part + 1230;
-        paint.left[k] = mix(mix(first, second, part), white, 900 - 160 * k);
-        paint.right[k] = mix(mix(first, second, more), white, 410);
-        paint.low[k] = mix(mix(first, second, part * 6 / 10), black, 1840 + part / 10);
-    }
+    stop[0] = mix(second, warm, 2460);
+    stop[1] = mix(mix(first, second, 2050), white, 820);
+    stop[2] = mix(mix(first, second, 900), black, 1100);
+    stop[3] = mix(mix(first, second, 700), black, 2300);
 }
 
-typedef struct {
-    int x;
-    int edge[WAVES];            /* where the waves begin, in 1/16 of a row */
-    fine_t top[WAVES];          /* their colors there */
-} column_t;
-
-static void column(column_t* o, int x) {
-    /* in 1/100 of the screen's height; turns and start in 1/65536 of a turn */
-    static const struct { int top, height, slope, turns, start; } waves[WAVES] = {
-        { 50, 12, -30, 40600, 3300 }, { 66, 11, -22, 45900, 27500 }, { 82, 10, -12, 43300, 52400 }, { 100, 9, 5, 52400, 9800 } };
-    int across = x * 4096 / screen_w;
-    o->x = x;
-    for (int k = 0; k < WAVES; k++) {
-        o->edge[k] = screen_h * 16 * waves[k].top / 100 + screen_h * waves[k].slope / 100 * (across - 2048) / 256
-                   + screen_h * waves[k].height / 100 * sine(waves[k].start + across * waves[k].turns / 4096) / 256;
-        o->top[k] = mix(paint.left[k], paint.right[k], across);
-    }
+static fine_t blend(int x, int y) {
+    int at = (x * 4096 / screen_w + y * 4096 / screen_h) / 2, k = 0;
+    while (k < STOPS - 2 && at >= stop_at[k + 1]) k++;
+    return mix(stop[k], stop[k + 1], (at - stop_at[k]) * 4096 / (stop_at[k + 1] - stop_at[k]));
 }
 
-static fine_t sky(int x, int y) {
-    fine_t c = mix(paint.sky, paint.sky_low, y * 13 / 10 >= screen_h ? 4096 : y * 5325 / screen_h);
-    int dx = (x * 1024 / screen_w - 768) * 4 / 3, dy = (y * 1024 / screen_h - 123) * 16 / 15;
-    int far = (dx * dx + dy * dy) / 256;                /* 4096: where the glow ends */
-    return far >= 4096 ? c : mix(c, paint.glow, (4096 - far) * (4096 - far) / 8192);
+/* ── The letters ──────────────────────────────────────────────────────────
+ * They lie on a plane of -1024..1024 both ways, each in its quarter: its middle
+ * is 540 from the plane's, and it reaches TALL up and down. */
+#define TALL  430
+#define WIDE  390
+#define THICK 38                        /* half a line's thickness */
+
+static int length(int x, int y) {
+    uint32_t v = (uint32_t)(x * x + y * y), root = 0;
+    for (uint32_t bit = 1u << 11; bit; bit >>= 1) if ((root | bit) * (root | bit) <= v) root |= bit;
+    return (int)root;
 }
 
-/* The color of wave k (or the sky) here, with the shadows of the waves before it. */
-static fine_t color_of(const column_t* o, int k, int y) {
-    fine_t c;
-    if (k == SKY) c = sky(o->x, y);
-    else {
-        int deep = (y * 16 - o->edge[k]) * 100 / 42 * 256 / screen_h;
-        c = mix(o->top[k], paint.low[k], deep < 0 ? 0 : deep > 4096 ? 4096 : deep);
-    }
-    for (int j = k + 1; j < WAVES; j++) {
-        int far = (o->edge[j] - y * 16) * 40 / screen_h;        /* 64: a tenth of the screen */
-        if (far >= 64) continue;
-        int dark = far < 0 ? 64 : 64 - far;
-        for (int i = 0; i < 3; i++) c.c[i] -= c.c[i] * dark / 64 * dark / 200;
-    }
-    return c;
+static int absolute(int v) { return v < 0 ? -v : v; }
+
+/* All of these: how far this place is from the letter's line. */
+
+/* a box of 2*wide x 2*tall with round corners */
+static int far_box(int x, int y, int wide, int tall) {
+    int round = tall < wide ? tall : wide;
+    x = absolute(x) - (wide - round);
+    y = absolute(y) - (tall - round);
+    return absolute((x > 0 && y > 0 ? length(x, y) : x > y ? x : y) - round);
+}
+
+static int far_a(int x, int y) {
+    x = absolute(x);
+    int along = x * WIDE + (y + TALL) * 2 * TALL, all = WIDE * WIDE + 4 * TALL * TALL;
+    along = along < 0 ? 0 : along > all ? all : along;
+    int side = length(x - WIDE * (along / 64) / (all / 64), y + TALL - 2 * TALL * (along / 64) / (all / 64));
+    int bar = x < WIDE * 2 / 3 ? absolute(y - TALL / 3) : side;
+    return side < bar ? side : bar;
+}
+
+/* Two boxes, one on the other, without a quarter of each. */
+static int far_s(int x, int y) {
+    int half = TALL / 2, wide = WIDE * 4 / 5;
+    int up = x > 0 && y > -half ? length(x - wide, y + half) : far_box(x, y + half, wide, half);
+    int down = x < 0 && y < half ? length(x + wide, y - half) : far_box(x, y - half, wide, half);
+    return up < down ? up : down;
+}
+
+/* How much of the pixel the letters cover, 0..4096. */
+static int letters(int x, int y) {
+    if (x < left || x >= right) return 0;
+    int wide = right - left, tall = far_h * 256 + (near_h - far_h) * 256 * (x - left) / wide;      /* half of it here, in 1/256 */
+    if (absolute(y - middle) * 256 > tall) return 0;
+    int px = (x - left) * 16384 / wide * near_h / (tall / 32) - 1024, py = (y - middle) * 262144 / tall;
+    int qx = px < 0 ? px + 540 : px - 540, qy = py < 0 ? py + 540 : py - 540;
+    int far = py < 0 && px < 0 ? far_a(qx, qy) : py >= 0 && px >= 0 ? far_s(qx, qy) : far_box(qx, qy, WIDE, TALL);
+    int pixel = 262144 / tall + 1, in = (THICK - far) * 4096 / pixel + 2048;
+    return in < 0 ? 0 : in > 4096 ? 4096 : in;
+}
+
+/* ── The light ──────────────────────────────────────────────────────────── */
+
+/* 0..256: is y between two lines that part to the left? They begin at the letters'
+ * right side, up and down from the middle, and rise and fall by so many 1/256 a pixel. */
+static int between(int x, int y, int up, int rise, int down, int fall) {
+    int away = right - x, a = (y - middle + up) * 256 + away * rise, b = (middle + down - y) * 256 + away * fall;
+    if (a > b) a = b;
+    return a < 0 ? 0 : a > 256 ? 256 : a;
+}
+
+static int light(int x, int y) {
+    if (x >= right) return 0;
+    int strong = between(x, y, near_h, 77, near_h, 82) * 7 / 4 + between(x, y, screen_h / 10, 21, screen_h * 7 / 100, 40) * 3 / 4;
+    return strong * (right / 3 + x) / (right / 3 + right);
 }
 
 void wallpaper_draw(canvas_t* c) {
     /* a pattern hides the steps between shades */
     static const uint8_t pattern[4][4] = { { 0, 128, 32, 160 }, { 192, 64, 224, 96 }, { 48, 176, 16, 144 }, { 240, 112, 208, 80 } };
-    mix_paint();
-    for (int i = 0; i < c->w; i++) {
-        column_t o;
-        column(&o, c->x + i);
-        for (int j = 0; j < c->h; j++) {
-            int y = c->y + j, k = WAVES - 1;
-            while (k > SKY && y * 16 <= o.edge[k]) k--;
-            fine_t f = color_of(&o, k, y);
-            if (k > SKY && y * 16 - o.edge[k] < 24)     /* a smooth edge */
-                f = mix(color_of(&o, k - 1, y), f, (y * 16 - o.edge[k]) * 4096 / 24);
+    static const fine_t white = { { 65280, 65280, 65280 } };
+    mix_stops();
+    for (int j = 0; j < c->h; j++) {
+        for (int i = 0; i < c->w; i++) {
+            int x = c->x + i, y = c->y + j, over = letters(x, y);
+            fine_t f = mix(blend(x, y), white, light(x, y));
+            if (over) f = mix(f, white, over);
             uint32_t rgb = 0;
             for (int n = 0; n < 3; n++) {
-                int v = (f.c[n] + pattern[y & 3][(c->x + i) & 3]) >> 8;
+                int v = (f.c[n] + pattern[y & 3][x & 3]) >> 8;
                 rgb = rgb << 8 | (uint32_t)(v > 255 ? 255 : v);
             }
             c->pixels[j * c->w + i] = rgb;

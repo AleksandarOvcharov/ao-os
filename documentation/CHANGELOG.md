@@ -5,6 +5,7 @@ All notable changes to AO OS will be documented in this file.
 ## Unreleased - Pictures, folders, calendar, Tab
 
 - `paint.aob` opens and saves `.bmp` pictures, fills areas, undoes the last change, and has six sizes of pen and more colors. `files.aob` opens pictures in it. `apps/bmp.h` has the format; `make test-browser` tests it.
+- The wallpaper is one soft blend from a warm corner to a dark one, with light falling through the letters AO OS. It follows the color from the settings.
 - Print Screen saves the desktop as `/screen1.bmp`, `/screen2.bmp` and so on.
 - A window let go at the left or right edge of the screen takes that half, at the top everything.
 - A click on the clock opens a calendar.
