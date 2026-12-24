@@ -73,6 +73,8 @@ typedef unsigned long uintptr_t;
 #define SYS_PROCESSES   58
 #define SYS_END_PROCESS 59
 #define SYS_DISK        60
+#define SYS_TIME        61
+#define SYS_BEEP        62
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -262,6 +264,18 @@ static inline int ao_mkdir(const char* name) {
 }
 
 /* Deletes an empty folder. */
+typedef struct {
+    uint8_t second, minute, hour, day, month;   /* month 1..12 */
+    uint16_t year;
+    uint8_t weekday;                            /* as the clock chip has it: often wrong */
+} ao_time_t;
+
+/* The date and time of the computer's clock. */
+static inline int ao_time(ao_time_t* out) { return syscall(SYS_TIME, (uintptr_t)out, 0, 0); }
+
+/* A tone of 20..20000 Hz from the PC speaker, for at most 100 hundredths of a second. Returns when it is over. */
+static inline int ao_beep(int hz, int hundredths) { return syscall(SYS_BEEP, (uint64_t)hz, (uint64_t)hundredths, 0); }
+
 /* The disk's size and what is free, in KB. A live system has its files in memory: both are 0 then. */
 static inline int ao_disk(uint32_t* total_kb, uint32_t* free_kb) {
     return syscall(SYS_DISK, (uintptr_t)total_kb, (uintptr_t)free_kb, 0);

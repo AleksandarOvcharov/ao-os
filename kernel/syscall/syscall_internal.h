@@ -34,6 +34,10 @@ int sys_unlink(uint64_t name_addr);
 int sys_disk(uint64_t total_addr, uint64_t free_addr);
 int sys_rename(uint64_t path_addr, uint64_t name_addr);
 
+/* clock.c */
+int sys_time(uint64_t out);
+int sys_beep(int hz, int hundredths);
+
 /* gfx.c */
 int sys_getkey(void);
 int sys_gfx_info(uint64_t out);

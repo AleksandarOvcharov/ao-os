@@ -142,6 +142,12 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
         case SYS_RMDIR:
             return sys_rmdir(arg1);
 
+        case SYS_TIME:
+            return sys_time(arg1);
+
+        case SYS_BEEP:
+            return sys_beep((int)arg1, (int)arg2);
+
         case SYS_DISK:
             return sys_disk(arg1, arg2);
 

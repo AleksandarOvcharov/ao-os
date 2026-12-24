@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|edges|folders|keys|busy|files|browser|bar|bulgarian|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|edges|folders|keys|games|busy|files|browser|bar|bulgarian|leaving|memory|install]
 """
 import concurrent.futures, http.server, os, re, shutil, socket, struct, subprocess, sys, threading, time
 import qemu_files
@@ -99,7 +99,7 @@ def window(n):
     """The corner of the inside of the n-th window opened since the desktop started."""
     return 124 + 28 * ((n - 1) % 8), 40 + 28 * ((n - 1) % 8)
 
-def icon(n): return 56, 28 + 72 * n         # files, notepad, paint, snake, settings, browser, calculator, tasks
+def icon(n): return 56, 28 + 70 * n         # files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines
 
 def close_box(n, w): return window(n)[0] + w - 11, window(n)[1] - 11
 
@@ -109,7 +109,7 @@ def desktop(q):
     q.point(700, 600); q.shot("start")
     q.check("wallpaper, taskbar and the terminal's window", q.wall(900, 300) and q.bar() and q.windows() == 1)
     q.click(*icon(2)); q.shot("selected")
-    q.check("one click selects", q.at(37, 12 + 144 + 52) == BLUE and q.windows() == 1)
+    q.check("one click selects", q.at(37, 12 + 140 + 52) == BLUE and q.windows() == 1)
     q.click(*icon(2), 2); time.sleep(1); q.shot("paint")
     q.check("a double click starts paint in a window", q.windows() == 2 and q.at(window(2)[0] + 100, window(2)[1] + 100) == (0x10, 0x18, 0x20))
     x, y = window(2)
@@ -322,6 +322,40 @@ def keys(q):
     big = lambda: sum(q.at(a, b) == LIGHT for a in range(64, 440, 3) for b in range(460, 610, 3))
     q.check("Win+L leaves only the clock", big() > 500 and not dark(800, BAR + 4))
     q.key("a"); time.sleep(0.8); q.shot("awake"); q.check("a key ends it", big() < 50 and dark(800, BAR + 4) and q.windows() == 3)
+
+def games(q):
+    """The clock and minesweeper."""
+    LIT, CLOSED = (0x7E, 0xE7, 0x87), (0x7C, 0x9C, 0xE8)
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(8), 2); time.sleep(1); x, y = window(2)
+    face = lambda: [q.at(a, b) == LIT for a in range(x + 4, x + 436, 4) for b in range(y + 60, y + 160, 4)]
+    q.shot("clock"); one = face(); time.sleep(1.5); q.shot("clock_later"); q.check("the clock runs", sum(one) > 60 and one != face())
+    q.key("2"); time.sleep(0.3); q.shot("zero"); zero = face(); q.key("spc"); time.sleep(1.5); q.key("l"); q.key("spc"); time.sleep(0.3); q.shot("stopped"); one = face()
+    time.sleep(0.6); q.shot("still"); q.check("the stopwatch runs and stops", one != zero and one == face())
+    q.key("r"); time.sleep(0.3); q.shot("reset"); q.check("and starts again", face() == zero)
+    q.key("3"); [q.key("minus") for _ in range(4)]; time.sleep(0.3); q.shot("timer"); one = face(); q.key("spc"); time.sleep(1.5); q.shot("timer_runs"); q.check("the timer counts down", one != face())
+    q.type("q"); time.sleep(0.7)
+    q.type("clock.aob 2\n"); x, y = window(3); time.sleep(5); q.shot("over")
+    q.check("a timer from the terminal runs out", any(q.at(a, b) == (0xC0, 0x20, 0x20) for a in range(x + 150, x + 290) for b in range(y + 210, y + 236)))
+    sound = open(os.path.join(q.dir, "sound.wav"), "rb").read()[44:]
+    q.check("and beeps", len(set(sound)) > 1)
+    q.type("q"); time.sleep(0.7)
+    q.click(*icon(9), 2); time.sleep(1); x, y = window(4)
+    s = 48; place = lambda a, b: (x + 4 + a * s + s // 2, y + 40 + b * s + s // 2)
+    closed = lambda: sum(q.at(place(a, b)[0] - 16, place(a, b)[1] + 16) == CLOSED for a in range(9) for b in range(9))
+    q.shot("mines"); q.check("a new field is closed", closed() == 81)
+    q.click(*place(0, 0)); time.sleep(0.4); q.shot("opened"); left = closed(); q.check("the first click opens a safe area", 10 <= left <= 77)
+    spot = next((a, b) for a in range(9) for b in range(9) if q.at(place(a, b)[0] - 16, place(a, b)[1] + 16) == CLOSED)
+    q.point(*place(*spot)); q.button(2); q.button(0); time.sleep(0.3); q.click(*place(*spot)); time.sleep(0.3); q.shot("flag")
+    q.check("a flag protects its place", closed() == left)
+    for a in range(9):                          # sooner or later a mine
+        for b in range(9): q.click(*place(a, b))
+        q.shot("lost")
+        if any(q.at(place(a, b)[0] - 16, place(a, b)[1] + 16) == (0xE0, 0x40, 0x38) for a in range(9) for b in range(9)): break
+    else: a = -1
+    q.check("a mine ends the game", a >= 0)
+    q.key("3"); time.sleep(0.4); q.shot("hard")
 
 def busy(q):
     """A program that never waits (two bytes: jmp to itself) must leave the others their turn."""
@@ -539,7 +573,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, clipboard, tools, pictures, edges, folders, keys, busy, files, browser, bar, bulgarian, leaving, memory, install]
+PARTS = [desktop, settings, notepad, clipboard, tools, pictures, edges, folders, keys, games, busy, files, browser, bar, bulgarian, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
@@ -550,6 +584,7 @@ def run(part):
     with socket.socket() as s:                  # a free port: other tests may be running
         s.bind(("127.0.0.1", 0)); qemu_files.PORT = s.getsockname()[1]
     if part in (browser, bar, busy): qemu_files.NETWORK = ["-netdev", "user,id=n0", "-device", "ne2k_pci,netdev=n0"]
+    if part is games: qemu_files.NETWORK = ["-audiodev", "wav,id=s,path=" + os.path.join(here, "sound.wav"), "-machine", "pcspk-audiodev=s"]
     if part is bar:                             # firmware that names a battery: Name (_HID, EisaId ("PNP0C0A"))
         table = os.path.join(here, "battery.aml")
         open(table, "wb").write(b"\x08_HID\x0C\x41\xD0\x0C\x0A")

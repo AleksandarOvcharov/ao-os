@@ -267,6 +267,41 @@ def tasks():
     i.paint(both(glass, poly((6, 9), (30, 9), (16, 39), (6, 39))), 0xFFFFFF, .07)
     return i
 
+def clock():
+    i = Icon()
+    case = ellipse(24, 23.5, 20.5, 20.5)
+    i.shadow(case, 1, 2, 1.5, .5)
+    i.paint(case, mix((X + Y - 14) / 68, 0xF8FAFD, 0xA8B2C2, 0x5A6476))
+    i.bevel(case, .7, .4)
+    dial = ellipse(24, 23.5, 17, 17)
+    i.paint(dial, mix((X + Y - 20) / 56, 0xFFFFFF, 0xE2E8F2))
+    i.paint(cut(dial, soft(moved(dial, .8, 1.2), .8)), 0, .35)
+    for k in range(12):
+        a = k * math.pi / 6
+        far, near = 15, 12 if k % 3 == 0 else 13.4
+        i.paint(line([(24 + near * math.sin(a), 23.5 - near * math.cos(a)), (24 + far * math.sin(a), 23.5 - far * math.cos(a))], 1.7 if k % 3 == 0 else .9), 0x303848)
+    hands = ImageChops.lighter(line([(24, 23.5), (17.2, 17.8)], 2.5), line([(24, 23.5), (32.8, 15)], 1.8))
+    i.shadow(hands, .6, .9, .5, .4)
+    i.paint(hands, 0x20283A)
+    i.paint(line([(21.8, 19), (28.5, 35)], .8), 0xE83030)
+    i.paint(ellipse(24, 23.5, 1.9, 1.9), 0xE83030)
+    return i
+
+def mines():
+    i = Icon()
+    spikes = mask(lambda d: None)
+    for k in range(8):
+        a = k * math.pi / 4 + .2
+        spikes = ImageChops.lighter(spikes, line([(24, 25), (24 + 19 * math.sin(a), 25 - 19 * math.cos(a))], 3.6))
+    ball = ellipse(24, 25, 14, 14)
+    i.shadow(ImageChops.lighter(ball, spikes), 1, 2, 1.5, .5)
+    i.paint(spikes, mix((X + Y - 14) / 60, 0x8890A0, 0x30343E))
+    i.paint(ball, mix(np.hypot(X - 18.5, Y - 18.5) / 26, 0x8A93A8, 0x3E4454, 0x14161E))
+    i.paint(soft(ellipse(18.5, 19, 3.6, 2.6), .7), 0xFFFFFF, .75)
+    i.paint(ellipse(28.5, 29.5, 2.6, 2.6), 0x701010)
+    i.paint(ellipse(28.3, 29.3, 2, 2), 0xFF4838)
+    return i
+
 def terminal():
     i = Icon()
     body = rounded(3, 7, 45, 41, 4)
@@ -339,9 +374,9 @@ def mains():
 
 def main():
     out = ['/* The desktop\'s icons. Made by tools/icons.py: change the drawings there. */', '#include "icons.h"', ""]
-    apps, signs = (files, notepad, paint, snake, settings, browser, calculator, tasks), (search, net_on, net_off, sound_off, battery, mains)
+    apps, signs = (files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines), (search, net_on, net_off, sound_off, battery, mains)
     wanted = [(d, 48) for d in apps] + [(d, 24) for d in apps + (terminal, program)] + [(d, 20) for d in signs]
-    table, sheet, place = [], Image.new("RGBA", (8 * 202, 620), (26, 29, 40, 255)), [0, 0]
+    table, sheet, place = [], Image.new("RGBA", (10 * 202, 620), (26, 29, 40, 255)), [0, 0]
     for draw, size in wanted:
         name, tag = draw.__name__, "%s_%d" % (draw.__name__, size)
         small = draw().image.convert("RGBa").resize((size, size), Image.LANCZOS).convert("RGBA")
