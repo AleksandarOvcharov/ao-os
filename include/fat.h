@@ -28,6 +28,7 @@ int fat_delete(const char* name);
 int fat_list(void** entries, int* count);
 int fat_mkdir(const char* name);
 int fat_rmdir(const char* name);
+int fat_rename(const char* from, const char* to);     /* in the current directory; -1 if to is there */
 int fat_chdir(const char* name);
 const char* fat_getcwd(void);
 void fat_get_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb);

@@ -19,6 +19,17 @@ int fat_rmdir(const char* name) {
     free_chain(c); return remove_entry(current_cluster, i);
 }
 
+/* Of a file or a folder, in the current one. The new name is written before the old one goes. */
+int fat_rename(const char* from, const char* to) {
+    fat_dir_entry_t e;
+    int at, other;
+    if (!fat_available() || !from || !*from || find_entry(current_cluster, from, &e, &at) != 0 || e.name[0] == '.') return -1;
+    if (find_entry(current_cluster, to, 0, &other) == 0 && other != at) return -1;
+    e.nt_reserved = 0;                          /* it may say that the old name is in small letters */
+    if (add_entry(current_cluster, to, &e) != 0) return -1;
+    return remove_entry(current_cluster, at);
+}
+
 int fat_chdir(const char* name) {
     if (!name || !*name || strcmp(name, "/") == 0) { current_cluster = root_cluster; cwd[0]='/'; cwd[1]=0; return 0; }
     if (strcmp(name, "..") == 0) {
