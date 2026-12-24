@@ -10,10 +10,10 @@ enum { PRESSED = 2 };
 #define MARGIN 12
 #define DOUBLE_CLICK (TIMER_HZ / 2)
 
-static const char* const names[] = { "files", "notepad", "paint", "snake", "settings", "browser", "calculator", "tasks", "clock", "mines", "blocks" };
+static const char* const names[] = { "files", "notepad", "paint", "snake", "settings", "browser", "calculator", "tasks", "clock", "mines", "blocks", "todo" };
 #define COUNT (int)(sizeof names / sizeof names[0])
 
-static int per_column;
+static int per_column, screen_width;
 static int selected;                    /* -1: none */
 static uint32_t clicked_at;             /* when it was clicked, 0: a next click is a first one */
 
@@ -21,11 +21,13 @@ void desktop_init(int width, int height) {
     wallpaper_init(width, height);
     per_column = (height - TASKBAR_HEIGHT - MARGIN) / CELL_H;
     if (per_column < 1) per_column = 1;
+    screen_width = width;
     selected = -1;
     clicked_at = 0;
 }
 
-static int cell_x(int i) { return MARGIN + i / per_column * CELL_W; }
+/* The first column is on the left; the next are on the right, where windows do not open over them. */
+static int cell_x(int i) { int column = i / per_column; return column ? screen_width - MARGIN - column * CELL_W : MARGIN; }
 static int cell_y(int i) { return MARGIN + i % per_column * CELL_H; }
 
 void desktop_draw(canvas_t* c) {

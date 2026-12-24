@@ -3,13 +3,13 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|edges|folders|keys|games|busy|files|browser|bar|bulgarian|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|edges|folders|keys|games|lists|busy|files|browser|bar|bulgarian|leaving|memory|install]
 """
 import concurrent.futures, http.server, os, re, shutil, socket, struct, subprocess, sys, threading, time
 import qemu_files
 from qemu_files import Qemu, ROOT, SYMS
 
-qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '[': 'bracket_left', '!': 'shift-1', ',': 'comma', 'Z': 'shift-z', 'O': 'shift-o', 'N': 'shift-n', 'E': 'shift-e'})
+qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '[': 'bracket_left', '!': 'shift-1', ',': 'comma', 'Z': 'shift-z', 'O': 'shift-o', 'N': 'shift-n', 'E': 'shift-e', ':': 'shift-semicolon', ';': 'semicolon', '(': 'shift-9', ')': 'shift-0', '+': 'shift-equal'})
 HERE, OUT = ROOT, os.path.join(ROOT, "build", "qemu-aode")
 
 BLUE, GREY, WHITE = (0x2F, 0x6F, 0xE0), (0xF0, 0xF2, 0xF7), (255,) * 3
@@ -99,7 +99,7 @@ def window(n):
     """The corner of the inside of the n-th window opened since the desktop started."""
     return 124 + 28 * ((n - 1) % 8), 40 + 28 * ((n - 1) % 8)
 
-def icon(n): return 56, 28 + 65 * n         # files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines, blocks
+def icon(n): return (56, 28 + 65 * n) if n < 11 else (968, 28 + 65 * (n - 11))         # files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines, blocks | todo, planner, sheet, weather
 
 def close_box(n, w): return window(n)[0] + w - 11, window(n)[1] - 11
 
@@ -371,6 +371,15 @@ def games(q):
     for _ in range(14): q.key("spc")
     time.sleep(0.4); q.shot("blocks_over"); high = filled(); time.sleep(1); q.shot("blocks_end"); q.check("a full well ends the game", len(high) > 40 and high == filled())
 
+def lists(q):
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(11), 2); time.sleep(1); x, y = window(2); q.shot("todo")
+    q.check("to-do opens", q.windows() == 2)
+    q.type("buy milk\ncall mum\nfix it\n"); time.sleep(0.3); q.key("up"); q.key("spc"); q.click(x + 22, y + 46 + 9); time.sleep(0.4); q.shot("todo_done")
+    q.key("down"); q.key("down"); q.key("delete"); time.sleep(0.4); q.key("ctrl-q"); time.sleep(0.7)
+    q.say("cat todo.txt", "[x] buy milk"); text = q.screen(); q.check("ticked off, deleted and kept", "[x] call mum" in text and "fix it" not in text)
+
 def busy(q):
     """A program that never waits (two bytes: jmp to itself) must leave the others their turn."""
     loop = struct.pack("<IHHIIII32s16x", 0x424F41, 2, 0, 0, 4096, 4096, 0, b"loop") + b"\xEB\xFE".ljust(4096, b"\0")
@@ -598,7 +607,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, clipboard, tools, pictures, edges, folders, keys, games, busy, files, browser, bar, bulgarian, leaving, memory, install]
+PARTS = [desktop, settings, notepad, clipboard, tools, pictures, edges, folders, keys, games, lists, busy, files, browser, bar, bulgarian, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
