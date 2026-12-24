@@ -5,13 +5,12 @@ Needs what qemu_files.py needs. The parts run at the same time, each on its own 
 pictures they take go to build/qemu-aode/<part>/.
 Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|busy|files|browser|bar|bulgarian|leaving|memory|install]
 """
-import http.server, os, re, shutil, struct, subprocess, sys, threading, time
+import concurrent.futures, http.server, os, re, shutil, socket, struct, subprocess, sys, threading, time
 import qemu_files
 from qemu_files import Qemu, ROOT, SYMS
 
 qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '[': 'bracket_left', '!': 'shift-1', ',': 'comma', 'Z': 'shift-z', 'O': 'shift-o', 'N': 'shift-n', 'E': 'shift-e'})
 OUT = os.path.join(ROOT, "build", "qemu-aode")
-PORT = 5711                                    # and the next ones, one for each part
 
 BLUE, GREY, WHITE = (0x2F, 0x6F, 0xE0), (0xF0, 0xF2, 0xF7), (255,) * 3
 BAR = 768 - 40
@@ -489,7 +488,8 @@ def run(part):
     SYMS.update(qemu_files.kernel_symbols())
     shutil.copy(os.path.join(ROOT, "ao-os.iso"), here)          # it is written to; Qemu takes it from ROOT
     qemu_files.ROOT = here
-    qemu_files.PORT = PORT + PARTS.index(part)
+    with socket.socket() as s:                  # a free port: other tests may be running
+        s.bind(("127.0.0.1", 0)); qemu_files.PORT = s.getsockname()[1]
     if part in (browser, bar, busy): qemu_files.NETWORK = ["-netdev", "user,id=n0", "-device", "ne2k_pci,netdev=n0"]
     if part is bar:                             # firmware that names a battery: Name (_HID, EisaId ("PNP0C0A"))
         table = os.path.join(here, "battery.aml")
@@ -508,12 +508,13 @@ def run(part):
 def main():
     if len(sys.argv) > 1:
         return run({p.__name__: p for p in PARTS}[sys.argv[1]])
-    children = [(p.__name__, subprocess.Popen([sys.executable, os.path.abspath(__file__), p.__name__],
-                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)) for p in PARTS]
+    # Each QEMU needs a processor of its own: the parts work with the clock
+    def child(p): return subprocess.run([sys.executable, os.path.abspath(__file__), p.__name__], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     bad = 0
-    for name, child in children:
-        print("== " + name); print(child.communicate()[0].decode(errors="replace"), end="")
-        bad += child.returncode != 0
+    with concurrent.futures.ThreadPoolExecutor(len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()) as pool:
+        for p, done in zip(PARTS, pool.map(child, PARTS)):
+            print("== " + p.__name__); print(done.stdout.decode(errors="replace"), end="", flush=True)
+            bad += done.returncode != 0
     return 1 if bad else 0
 
 if __name__ == "__main__":
