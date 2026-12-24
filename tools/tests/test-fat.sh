@@ -23,7 +23,14 @@ if [ -z "${FSCK_FAT:-}" ]; then $CC -std=gnu99 -Wall -Wextra -Werror -O2 "$ROOT/
 
 $CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/include" -I"$ROOT/tools" \
     "$ROOT/tools/tests/fat_host_test.c" "$ROOT"/kernel/fs/fat/*.c \
-    "$ROOT/kernel/drivers/storage/block_cache.c" "$ROOT/kernel/lib/string.c" -o "$BIN"
+    "$ROOT/kernel/drivers/storage/block_cache.c" "$ROOT/kernel/drivers/storage/gpt.c" "$ROOT/kernel/lib/string.c" -o "$BIN"
+
+$CC -std=gnu99 -Wall -Wextra -Werror -O2 -I"$ROOT/include" "$ROOT/tools/tests/gpt_host_test.c" "$ROOT/kernel/drivers/storage/gpt.c" -o "$ROOT/build/gpt-host-test"
+"$ROOT/build/gpt-host-test" "$OUT/gpt.img"
+if command -v sgdisk >/dev/null 2>&1; then
+    sgdisk -v "$OUT/gpt.img" | grep -q "No problems found" || { echo "FAIL sgdisk finds problems in the GPT" >&2; exit 1; }
+    echo "PASS sgdisk accepts the GPT"
+fi
 
 make_image() {
     type=$1
