@@ -65,6 +65,14 @@ int vfs_delete(const char* path) {
     return vfs_close_path(&p, p.ops->delete ? p.ops->delete(p.name) : -1);
 }
 
+int vfs_rename(const char* path, const char* name) {
+    place_t p;
+    if (!name || !*name || strcmp(name, ".") == 0 || strcmp(name, "..") == 0) return -1;
+    for (const char* c = name; *c; c++) if (*c == '/') return -1;
+    if (vfs_open_path(path, &p) != 0) return -1;
+    return vfs_close_path(&p, p.ops->rename && *p.name ? p.ops->rename(p.name, name) : -1);
+}
+
 int vfs_list(fs_file_info_t** files, int* count) {
     const vfs_ops_t* ops = vfs_ops_of(vfs_here);
     if (!ops || !ops->list || ops->list(files, count) != 0) return -1;

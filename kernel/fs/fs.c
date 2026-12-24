@@ -145,6 +145,13 @@ int fs_rmdir(const char* name) {
     return r;
 }
 
+int fs_rename(const char* path, const char* name) {
+    fs_lock();
+    int r = fs_is_system(path) ? -1 : vfs_rename(path, name);
+    fs_unlock();
+    return r;
+}
+
 int fs_chdir(const char* name) {
     fs_lock();
     int r = vfs_chdir(name);
