@@ -232,6 +232,24 @@ def browser():
     i.paint(both(ball, soft(ellipse(16.5, 13.5, 6, 4), 2.2)), 0xFFFFFF, .5)
     return i
 
+def calculator():
+    i = Icon()
+    body = rounded(8, 3, 40, 45, 4)
+    i.shadow(body, 1, 2, 1.5, .5)
+    i.paint(body, mix((X * .4 + Y - 6) / 46, 0x7C8698, 0x4A5264, 0x2C3240))
+    i.bevel(body, .6, .4)
+    glass = rounded(12, 7.5, 36, 16.5, 1.5)
+    i.paint(glass, mix((Y - 7) / 10, 0xB8D4A8, 0xDCEEC8))
+    i.bevel(glass, .1, .5)
+    for a, b in (((25.5, 10), (25.5, 14)), ((32.5, 10), (32.5, 14)), ((29, 9.8), (29, 9.8)), ((29, 14.2), (29, 14.2))): i.paint(line([a, b], 1.4), 0x28381C)
+    for r in range(4):
+        for c in range(4):
+            x, y = 12 + c * 6.2, 20 + r * 6
+            key = rounded(x, y, x + 5.2, y + 4.8, 1.1)
+            i.shadow(key, .3, .6, .4, .5)
+            i.paint(key, mix((Y - y) / 5, *((0xFFC060, 0xE88818) if c == 3 else (0xFFFFFF, 0xC8D0DC))))
+    return i
+
 def terminal():
     i = Icon()
     body = rounded(3, 7, 45, 41, 4)
@@ -304,9 +322,9 @@ def mains():
 
 def main():
     out = ['/* The desktop\'s icons. Made by tools/icons.py: change the drawings there. */', '#include "icons.h"', ""]
-    apps, signs = (files, notepad, paint, snake, settings, browser), (search, net_on, net_off, sound_off, battery, mains)
+    apps, signs = (files, notepad, paint, snake, settings, browser, calculator), (search, net_on, net_off, sound_off, battery, mains)
     wanted = [(d, 48) for d in apps] + [(d, 24) for d in apps + (terminal, program)] + [(d, 20) for d in signs]
-    table, sheet, place = [], Image.new("RGBA", (6 * 240, 620), (26, 29, 40, 255)), [0, 0]
+    table, sheet, place = [], Image.new("RGBA", (8 * 202, 620), (26, 29, 40, 255)), [0, 0]
     for draw, size in wanted:
         name, tag = draw.__name__, "%s_%d" % (draw.__name__, size)
         small = draw().image.convert("RGBa").resize((size, size), Image.LANCZOS).convert("RGBA")

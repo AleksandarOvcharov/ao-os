@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|files|browser|bar|bulgarian|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|files|browser|bar|bulgarian|leaving|memory|install]
 """
 import http.server, os, re, shutil, subprocess, sys, threading, time
 import qemu_files
@@ -100,7 +100,7 @@ def window(n):
     """The corner of the inside of the n-th window opened since the desktop started."""
     return 124 + 28 * ((n - 1) % 8), 40 + 28 * ((n - 1) % 8)
 
-def icon(n): return 56, 28 + 72 * n         # files, notepad, paint, snake, settings, browser
+def icon(n): return 56, 28 + 72 * n         # files, notepad, paint, snake, settings, browser, calculator
 
 def close_box(n, w): return window(n)[0] + w - 11, window(n)[1] - 11
 
@@ -224,6 +224,17 @@ def clipboard(q):
     q.type("echo "); q.key("ctrl-v"); q.type("\n"); time.sleep(0.5)
     q.check("the browser copies its address", "about:home" in q.screen())
 
+def tools(q):
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(6), 2); time.sleep(1)
+    x, y = window(2)
+    q.type("12.5*4\n")
+    for i, k in enumerate("/8"): q.click(x + 6 + 63 * (3 if k == "/" else 1) + 20, y + 104 + 6 + 43 * 1 + 15)
+    q.click(x + 100, y + 104 + 6 + 43 * 5 + 15); time.sleep(0.3); q.key("ctrl-c"); q.type("1/0\n"); time.sleep(0.3); q.shot("calculator")
+    q.click(300, 480); q.type("echo "); q.key("ctrl-v"); q.type("\n"); time.sleep(0.5)
+    q.check("keys and buttons work out 12.5*4/8, and it can be copied", "\n6.25" in q.screen())
+
 def files(q):
     q.wait_boot()
     q.type("write note.txt first\n"); q.type("aode\n"); time.sleep(2)
@@ -254,6 +265,7 @@ def files(q):
     for _ in range(3): q.key("pgdn")
     q.key("ret"); time.sleep(0.5); q.shot("text_program"); q.key("ret")      # wc, the last one
     q.check("a program for the terminal is not started", q.windows() == 2)
+    q.key("pgup"); q.key("pgup")                                    # the list is longer than the window
     row = (["docs"] + APPS).index("paint.aob")
     q.click(x + 60, y + 58 + 10 + row * 18, 2); time.sleep(1)
     q.check("a program with a window is", q.windows() == 3)
@@ -417,7 +429,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, clipboard, files, browser, bar, bulgarian, leaving, memory, install]
+PARTS = [desktop, settings, notepad, clipboard, tools, files, browser, bar, bulgarian, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)

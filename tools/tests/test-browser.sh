@@ -1,8 +1,10 @@
 #!/bin/sh
-# Host unit test for the browser's pages and addresses (apps/html.h).
+# Host unit tests for the browser's pages and addresses (apps/html.h) and the calculator (apps/calc.h).
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 if [ -n "${HOST_CC:-}" ]; then CC=$HOST_CC; elif command -v cc >/dev/null 2>&1; then CC=cc; else CC=gcc; fi
 mkdir -p "$ROOT/build"
 $CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/apps" -I"$ROOT/include" "$ROOT/tools/tests/browser_test.c" -o "$ROOT/build/browser-test"
 "$ROOT/build/browser-test"
+$CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/apps" "$ROOT/tools/tests/calc_test.c" -o "$ROOT/build/calc-test"
+"$ROOT/build/calc-test"
