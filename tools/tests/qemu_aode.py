@@ -525,6 +525,8 @@ def browser(q):
     q.type("aode\n"); time.sleep(2)
     q.click(*icon(5), 2); time.sleep(1.5); q.shot("home")
     q.check("the browser opens", q.windows() == 2)
+    q.key("tab"); q.key("tab"); q.key("tab"); q.key("tab"); q.key("tab"); q.shot("home_tab"); q.key("ret"); time.sleep(0.7); q.shot("keys")
+    q.key("backspace"); time.sleep(0.7); q.type("abc"); q.shot("home_typed"); q.key("esc")
     q.key("ctrl-l"); q.type("10.0.2.2"); q.key("shift-semicolon"); q.type("%d\n" % site.server_port)
     q.check("it asks the server for the page", wait("/")); q.shot("page")
     q.key("tab"); q.key("ret")

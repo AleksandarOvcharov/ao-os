@@ -5,6 +5,7 @@
 
 #define BODY_MAX (1024 * 1024)
 #include "http.h"
+#include "start.h"
 
 #define TOP      32                     /* the buttons and the address */
 #define FOOT     20
@@ -16,16 +17,14 @@
 #define C_TRACK  UI_COLOR(0xDDE1EA, 0x2A3042)                 /* behind the scroll bar */
 #define C_CODE   UI_COLOR(0x2B6E3F, 0x8CD8A0)
 
+/* In a small window; else start.h draws it. */
 static const char home_page[] =
-    "<title>Start</title><h1>AO OS Browser</h1>"
-    "<p>Type an address above, or words to search for."
-    "<form action='https://frogfind.com/'><input name=q> <input type=submit value=Search></form>"
-    "<ul><li><a href='https://example.com/'>example.com</a>"
-    "<li><a href='https://en.wikipedia.org/wiki/Operating_system'>Wikipedia: Operating system</a>"
-    "<li><a href='https://bg.wikipedia.org/'>Wikipedia in Bulgarian</a>"
-    "<li><a href='https://news.ycombinator.com/'>Hacker News</a>"
-    "<li><a href='https://github.com/AleksandarOvcharov/ao-os'>AO OS on GitHub</a></ul>"
-    "<h2>Keys</h2><pre>Tab, Enter     next link, open it\n"
+    "<title>Start</title><h1>AO OS</h1><form action='https://frogfind.com/'><input name=q> <input type=submit value=Search></form>"
+    "<p><a href='https://en.wikipedia.org/wiki/Main_Page'>Wikipedia</a> <a href='https://bg.wikipedia.org/'>Wikipedia in Bulgarian</a> "
+    "<a href='https://news.ycombinator.com/'>Hacker News</a> <a href='https://github.com/AleksandarOvcharov/ao-os'>AO OS on GitHub</a>";
+
+static const char keys_page[] =
+    "<title>Keys</title><h1>Keys</h1><pre>Tab, Enter     next link, open it\n"
     "Backspace      back\n"
     "Ctrl+L         address\n"
     "Ctrl+C, Ctrl+V copy the address of the link or page, open a copied one\n"
@@ -40,6 +39,7 @@ static int top, chosen = -1;            /* the first row seen; the span Tab stop
 static char url[URL_MAX];               /* of the page that is shown */
 static char address[URL_MAX];           /* what is in the address field */
 static int typing;
+static int spot = -1;                   /* the shortcut of the start page that Tab chose */
 static char status[128];
 
 static struct { char url[URL_MAX]; int top; } history[HISTORY];
@@ -52,6 +52,9 @@ static ui_button_t buttons[3];
 static int columns(void) { return (ui_w - 16 - UI_BAR) / 8; }
 static int rows_seen(void) { int n = (ui_h - TOP - FOOT - 4) / ROW; return n > 0 ? n : 1; }
 
+/* The start page is shown: what is typed is in its field. */
+static int at_start(void) { return h_same(url, "about:home") && start_fits(ui_w, ui_h - TOP - FOOT); }
+
 static void clamp(void) {
     if (top > page.rows - rows_seen()) top = page.rows - rows_seen();
     if (top < 0) top = 0;
@@ -60,6 +63,7 @@ static void clamp(void) {
 static void draw_address(void) {
     int x = buttons[2].x + buttons[2].w + 8, room = (ui_w - x - 14) / 8;
     char line[256];
+    if (at_start() && typing) { ui_box(x, 4, ui_w - x - 6, 24, 1); return; }
     int n = h_len(address), from = typing && n > room - 1 ? n - room + 1 : 0, k = 0;
     ui_box(x, 4, ui_w - x - 6, 24, 1);
     while (address[from] && k < 254) line[k++] = address[from++];
@@ -124,7 +128,8 @@ static void draw(void) {
     ao_fill_rect(0, 0, ui_w, TOP, UI_FACE);
     for (int i = 0; i < 3; i++) ui_draw_button(&buttons[i]);
     draw_address();
-    draw_page();
+    if (at_start()) draw_start(0, TOP, ui_w, ui_h - TOP - FOOT, typing ? address : "", spot);
+    else draw_page();
     draw_status();
 }
 
@@ -177,7 +182,7 @@ static void go(const char* to, int at) {
     draw_address();
 
     int code = 200;
-    if (h_starts(now, now + h_len(now), "about:")) { show_text(home_page); trouble = 0; }
+    if (h_starts(now, now + h_len(now), "about:")) { show_text(h_same(now, "about:keys") ? keys_page : home_page); trouble = 0; }
     else if (h_starts(now, now + h_len(now), "file:/")) {
         next[0] = '\0';
         h_add(next, sizeof next, now + 5);
@@ -225,6 +230,8 @@ static void go(const char* to, int at) {
     if (code >= 400) { ao_itoa(code, status); h_add(status, sizeof status, " from the server. "); }
     if (cut) h_add(status, sizeof status, "Only the first 1 MB is shown. ");
     h_add(status, sizeof status, page.title);
+    spot = -1;
+    if (h_same(url, "about:home")) { typing = 1; address[0] = '\0'; }
 }
 
 /* The page is left for another: remember it. */
@@ -334,7 +341,18 @@ static int link_at(int x, int y) {
 
 /* ── Keys and mouse ─────────────────────────────────────────────────────── */
 
+static void copy_address(void);
+
 static void type_address(int key) {
+    if (at_start()) {
+        if (key == '\t') { spot = spot + 1 < SHORTCUTS ? spot + 1 : -1; return; }
+        if (key == '\n' && spot >= 0) { visit(shortcuts[spot].url); return; }
+        if (key == '\b' && !address[0]) { back(); return; }
+        if (key == '\n' && !address[0]) return;
+        if (key == UI_CTRL('c') && !address[0]) { copy_address(); return; }
+        spot = -1;
+        if (key == 27) { address[0] = '\0'; return; }
+    }
     if (key == 27) { typing = 0; address[0] = '\0'; h_add(address, sizeof address, url); }
     else if (key == '\n') open_typed();
     else ui_field_key(address, URL_MAX, key);
@@ -374,11 +392,13 @@ static void mouse(const ui_event_t* e) {
     else if (ui_clicked(e, &buttons[1])) go(url, top);
     else if (ui_clicked(e, &buttons[2])) visit("about:home");
     else if (ui_hit(e, buttons[2].x + buttons[2].w + 8, 0, ui_w, TOP)) start_typing();
-    else if (ui_hit(e, ui_w - UI_BAR, TOP, UI_BAR, ui_h - TOP - FOOT)) {       /* that far into the page */
+    else if (at_start() && start_clicked(e) >= 0) visit(shortcuts[start_clicked(e)].url);
+    else if (!at_start() && ui_hit(e, ui_w - UI_BAR, TOP, UI_BAR, ui_h - TOP - FOOT)) {       /* that far into the page */
         int height = ui_h - TOP - FOOT;
         top = (int)((long)page.rows * (e->mouse.y - TOP) / height) - rows_seen() / 2;
         clamp();
     } else if (ui_hit(e, 0, TOP, ui_w, ui_h - TOP - FOOT)) {
+        if (at_start()) { typing = 1; return; }
         int link = link_at(e->mouse.x, e->mouse.y);
         typing = 0;
         if (link != -1) open_link(link);
