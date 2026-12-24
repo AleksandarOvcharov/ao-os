@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|busy|files|browser|bar|bulgarian|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|edges|busy|files|browser|bar|bulgarian|leaving|memory|install]
 """
 import concurrent.futures, http.server, os, re, shutil, socket, struct, subprocess, sys, threading, time
 import qemu_files
@@ -264,6 +264,24 @@ def pictures(q):
     q.check("Print Screen saves the screen", all(q.at(x + a, y + 68 + b) == tuple(screen[(b * 1024 + a) * 3:(b * 1024 + a) * 3 + 3]) for a in range(0, 900, 37) for b in range(0, 600, 31)))
     q.type("q"); time.sleep(0.7); q.click(700, 480); q.say("ls", "screen1.bmp (2359350 bytes)")
 
+def edges(q):
+    """Windows at the edges of the screen, and the calendar."""
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(1), 2); time.sleep(1); x, y = window(2)
+    q.drag(x + 100, y - 11, 0, 300); time.sleep(0.4); q.point(700, 650); q.shot("left")
+    q.check("a window let go at the left edge takes that half", q.at(500, 600) == WHITE and q.at(20, 600) == WHITE and q.wall(900, 600))
+    q.drag(200, 12, 1023, 300); time.sleep(0.4); q.point(300, 650); q.shot("right")
+    q.check("and the right one", q.at(530, 600) == WHITE and q.at(1010, 600) == WHITE and q.at(300, 600) != WHITE)
+    q.drag(800, 12, 600, 0); time.sleep(0.4); q.point(700, 650); q.shot("top")
+    q.check("at the top it takes everything", q.at(20, 600) == WHITE and q.at(1010, 600) == WHITE)
+    q.key("ctrl-q"); time.sleep(0.7)
+    q.click(980, BAR + 20); q.shot("calendar")
+    dark = lambda: max(q.at(1024 - 4 - 250, BAR - 10)) < 70
+    q.check("a click on the clock opens the calendar", dark()); now = q.pixels
+    q.click(1024 - 4 - 258 + 20, BAR - 4 - 216 + 18); q.shot("month_before"); q.check("it turns to another month", dark() and q.pixels != now)
+    q.click(300, 650); q.point(700, 500); q.shot("closed"); q.check("a click elsewhere closes it", not dark())
+
 def busy(q):
     """A program that never waits (two bytes: jmp to itself) must leave the others their turn."""
     loop = struct.pack("<IHHIIII32s16x", 0x424F41, 2, 0, 0, 4096, 4096, 0, b"loop") + b"\xEB\xFE".ljust(4096, b"\0")
@@ -480,7 +498,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, clipboard, tools, pictures, busy, files, browser, bar, bulgarian, leaving, memory, install]
+PARTS = [desktop, settings, notepad, clipboard, tools, pictures, edges, busy, files, browser, bar, bulgarian, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)

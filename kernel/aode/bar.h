@@ -31,6 +31,7 @@ int  menu_key(uint8_t key);                     /* the same */
 void tray_init(int screen_w, int bar_y);
 int  tray_x(void);                      /* it takes the bar from here to its right end */
 void tray_draw(canvas_t* c);
+int  tray_calendar(int x, int y);       /* a button went down there: 1 if the calendar took it */
 void tray_press(int x);                 /* tells about the sign there, or hides that again (x < 0) */
 void tray_tell(const char* first, const char* second);      /* shows this until the next click */
 void tray_language(void);               /* goes to the other keyboard language */

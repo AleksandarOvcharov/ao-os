@@ -150,6 +150,12 @@ static void test_maximize(void) {
     CHECK(win->maximized && !win->x && !win->y && win->w + 2 * BORDER == W && win->h + 2 * BORDER + TITLE_H + TASKBAR_HEIGHT == H);
     window_maximize(win);
     CHECK(!win->maximized && win->x == x && win->y == y && win->w == 200 && win->h == 100);
+    window_place(win, PLACE_RIGHT);
+    CHECK(win->maximized && win->x == W - W / 2 && !win->y && win->w + 2 * BORDER == W / 2);
+    window_place(win, PLACE_LEFT);
+    CHECK(!win->x && win->w + 2 * BORDER == W / 2);
+    window_maximize(win);
+    CHECK(!win->maximized && win->x == x && win->y == y && win->w == 200 && win->h == 100);
     no_memory = 1;
     window_maximize(win);
     CHECK(!win->maximized && win->x == x && win->w == 200);

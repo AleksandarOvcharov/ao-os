@@ -44,6 +44,8 @@ void window_shut(void);                         /* no window opens any more */
 window_t* window_open(const char* title, int w, int h, uint64_t pid, int resizable);
 void window_remove(window_t* win);
 int  window_resize(window_t* win, int w, int h);
+enum { PLACE_ALL, PLACE_LEFT, PLACE_RIGHT };
+void window_place(window_t* win, int where);   /* the whole desktop or half of it; window_maximize() goes back */
 void window_maximize(window_t* win);            /* over the whole desktop, or back */
 window_t* window_of(uint64_t pid);              /* interrupts off while the result is used, unless in AODE */
 window_t* window_focused(void);                 /* the one in front, or 0 */

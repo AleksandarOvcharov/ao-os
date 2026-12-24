@@ -111,23 +111,30 @@ int window_resize(window_t* win, int w, int h) {
     return 0;
 }
 
-void window_maximize(window_t* win) {
+void window_place(window_t* win, int where) {
     if (!win->resizable) return;
-    int x = win->x, y = win->y, w = win->w, h = win->h;
+    int x = win->x, y = win->y, w = win->w, h = win->h, outer = where == PLACE_ALL ? screen_w : screen_w / 2;
     window_damage(win);
-    if (win->maximized) {
-        if (window_resize(win, win->old_w, win->old_h) != 0) return;
-        win->x = win->old_x;
-        win->y = win->old_y;
-    } else {
-        if (window_resize(win, screen_w - 2 * BORDER, screen_h - TASKBAR_HEIGHT - 2 * BORDER - TITLE_H) != 0) return;
-        win->x = win->y = 0;
+    if (window_resize(win, outer - 2 * BORDER, screen_h - TASKBAR_HEIGHT - 2 * BORDER - TITLE_H) != 0) return;
+    win->x = where == PLACE_RIGHT ? screen_w - outer : 0;
+    win->y = 0;
+    if (!win->maximized) {
         win->old_x = x;
         win->old_y = y;
         win->old_w = w;
         win->old_h = h;
     }
-    win->maximized = !win->maximized;
+    win->maximized = 1;
+    window_damage(win);
+}
+
+void window_maximize(window_t* win) {
+    if (!win->maximized) { window_place(win, PLACE_ALL); return; }
+    window_damage(win);
+    if (window_resize(win, win->old_w, win->old_h) != 0) return;
+    win->x = win->old_x;
+    win->y = win->old_y;
+    win->maximized = 0;
     window_damage(win);
 }
 

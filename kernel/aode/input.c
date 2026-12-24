@@ -8,6 +8,7 @@
 
 static window_t* held;          /* the window a button went down in: it gets everything until the release */
 static int action;              /* HIT_TITLE: moving it, HIT_RESIZE, HIT_INSIDE: its program's */
+static int moved;               /* the title was pulled, not only pressed */
 static int title_id;            /* the window whose title was clicked last, and when: for the double click */
 static uint32_t title_at;
 static int screen_w, screen_h;
@@ -35,11 +36,12 @@ static int still_there(const window_t* win) {
 static void dragged(const mouse_event_t* e) {
     if (action == HIT_TITLE) {
         if (held->maximized) {                                  /* pulled off: the old size, under the pointer */
-            int wide = held->w;
-            if (e->y - held->y - grab_y < 6) return;
+            int wide = held->w, dx = e->x - held->x - grab_x, dy = e->y - held->y - grab_y;
+            if (dx * dx + dy * dy < 36) return;                 /* only a click */
             window_maximize(held);
             grab_x = grab_x * held->w / wide;
         }
+        moved = 1;
         window_damage(held);
         held->x = e->x - grab_x;
         held->y = e->y - grab_y < 0 ? 0 : e->y - grab_y;        /* the title stays reachable */
@@ -56,7 +58,14 @@ static void mouse(const mouse_event_t* e) {
     if (held && !still_there(held)) held = 0;
     if (held) {
         if (e->type == MOVED || action == HIT_INSIDE) dragged(e);
-        if (e->type == RELEASED && !e->buttons) held = 0;
+        if (e->type == RELEASED && !e->buttons) {
+            if (action == HIT_TITLE && moved) {                 /* let go at an edge: it takes that half, or everything */
+                if (e->x <= 1) window_place(held, PLACE_LEFT);
+                else if (e->x >= screen_w - 2) window_place(held, PLACE_RIGHT);
+                else if (e->y <= 1) window_place(held, PLACE_ALL);
+            }
+            held = 0;
+        }
         return;
     }
     if (taskbar_mouse(e)) return;
@@ -76,6 +85,7 @@ static void mouse(const mouse_event_t* e) {
             if (twice) { window_maximize(win); return; }
         }
         held = win;
+        moved = 0;
         action = hit;
         grab_x = e->x - (hit == HIT_RESIZE ? win->w : win->x);
         grab_y = e->y - (hit == HIT_RESIZE ? win->h : win->y);
