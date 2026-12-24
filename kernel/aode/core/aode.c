@@ -17,7 +17,7 @@ static void desktop_main(void) {
     aode_config_load();
     desktop_init(w, h);
     taskbar_init(w, h);
-    input_reset();
+    input_reset(w, h);
     mouse_flush();
     mouse_get(&x, &y, &buttons);
     gfx_cursor_move(x, y);
@@ -28,6 +28,7 @@ static void desktop_main(void) {
         quit_sweep();
         process_reap_terminated();
         taskbar_tick();
+        rest_tick();
         compose_run();
         process_sleep_ticks(1);
     }
@@ -67,6 +68,8 @@ int aode_start(void) {
     terminal_repaint();
     return -1;
 }
+
+int aode_dark(void) { return aode_config.dark; }
 
 int aode_boot_wanted(void) {
     aode_config_load();

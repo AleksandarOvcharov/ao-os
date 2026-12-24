@@ -23,7 +23,7 @@ void termclip_reset(terminal_t* t) {
 int termclip_mouse(terminal_t* t, const mouse_event_t* e) {
     if (t->foreground) return 0;
     int start = e->type == 2 && e->button == 1;
-    if (start || (e->type == 1 && (e->buttons & 1))) terminal_select(t, (e->x + 4) / 8, e->y < 0 ? 0 : e->y / 16, start);
+    if (start || (e->type == 1 && (e->buttons & 1))) terminal_select(t, e->col, e->row, start);
     return 1;
 }
 

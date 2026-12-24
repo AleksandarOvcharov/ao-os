@@ -16,8 +16,10 @@ static void not_found(const char* path) {
 
 void aode_launch(const char* cmdline) {
     char name[FS_MAX_FILENAME];
-    size_t n = 0;
-    while (cmdline[n] && cmdline[n] != ' ' && n < sizeof name - 1) { name[n] = cmdline[n]; n++; }
+    const char *rest = cmdline, *word;
+    int n = next_word(&rest, &word);
+    if (n <= 0 || n >= (int)sizeof name) return;
+    memcpy(name, word, (size_t)n);
     name[n] = '\0';
     aob_header_t h;
     if (fs_read_at(name, 0, (char*)&h, sizeof h) != (int)sizeof h || h.magic != AOB_MAGIC) { not_found(name); return; }

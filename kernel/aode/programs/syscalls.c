@@ -18,6 +18,14 @@ static int has_window(void) {
 
 int aode_has_window(void) { return aode_active() && has_window(); }
 
+int aode_has_keys(void) {
+    uint64_t flags = arch_irq_save();
+    window_t* front = window_focused();
+    int yes = front && front->pid == me();
+    arch_irq_restore(flags);
+    return yes;
+}
+
 /* The caller's window. One that draws without asking for a window gets this one. */
 static int have_window(void) {
     if (has_window()) return 1;
