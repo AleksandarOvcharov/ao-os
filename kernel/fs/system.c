@@ -3,6 +3,7 @@
 #include "fs_internal.h"
 #include "apps.h"
 #include "cp1251.h"
+#include "pmm.h"
 #include "version.h"
 
 #define VERSION_FILE "/etc/version"     /* written last: with it, all the rest is there */
@@ -27,7 +28,7 @@ static int ready;
 static uint32_t version_text(char* out) {
     uint32_t sum = 2166136261u;
     for (int i = 0; i < app_count; i++)
-        for (uint32_t k = 0; k < apps[i].size; k++) sum = (sum ^ apps[i].data[k]) * 16777619u;
+        for (uint32_t k = 0; k < apps[i].packed; k++) sum = (sum ^ apps[i].data[k]) * 16777619u;
     strcpy(out, "AO OS " KERNEL_VERSION_STRING "\nprograms ");
     char* p = out + strlen(out);
     for (int shift = 28; shift >= 0; shift -= 4) *p++ = "0123456789abcdef"[sum >> shift & 15];
@@ -39,6 +40,25 @@ static const char* app_path(int i, char path[64]) {
     strcpy(path, FS_BIN);
     strncpy(path + strlen(path), apps[i].name, 48);
     return path;
+}
+
+/* 0, or -1: no memory, or it cannot be written. */
+static int write_app(int i, const char* path) {
+    const app_t* a = &apps[i];
+    uint64_t pages = (a->size + PAGE_SIZE - 1) / PAGE_SIZE;
+    char* file = (char*)(uintptr_t)pmm_alloc_pages(pages);
+    if (!file) return -1;
+    memset(file, 0, a->size);
+    for (uint32_t from = 0, to = 0; from < a->packed; ) {
+        const unsigned char* p = a->data + from;
+        uint32_t bytes = p[0] | (uint32_t)p[1] << 8, zeros = p[2] | (uint32_t)p[3] << 8;
+        memcpy(file + to, p + 4, bytes);
+        to += bytes + zeros;
+        from += 4 + bytes;
+    }
+    int r = vfs_create(path, file, a->size);
+    pmm_free_pages((uint64_t)(uintptr_t)file, pages);
+    return r;
 }
 
 int fs_system_ready(void) { return ready; }
@@ -54,7 +74,7 @@ void system_files_init(void) {
     for (int i = 0; i < FOLDERS; i++) first = vfs_mkdir(folders[i]) == 0;       /* fails if it is there; the last is the user's */
     ready = 1;
     for (int i = 0; i < app_count; i++)
-        if (vfs_create(app_path(i, path), (const char*)apps[i].data, apps[i].size) != 0) ready = 0;
+        if (write_app(i, app_path(i, path)) != 0) ready = 0;
     if (first) vfs_create(FS_HOME "/welcome.txt", welcome, sizeof welcome - 1);
     if (!ready || vfs_create(VERSION_FILE, want, len) != 0) {
         ready = 0;
