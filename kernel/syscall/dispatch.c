@@ -3,6 +3,7 @@
 #include "vga.h"
 #include "timer.h"
 #include "ksignal.h"
+#include "clipboard.h"
 
 int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) {
     switch (num) {
@@ -179,6 +180,12 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
 
         case SYS_WINDOW_SIZE:
             return sys_window_size();
+
+        case SYS_CLIP_SET:
+            return user_buf_ok(arg1, (uint32_t)arg2) ? clipboard_set((const char*)(uintptr_t)arg1, (uint32_t)arg2) : -1;
+
+        case SYS_CLIP_GET:
+            return user_out_ok(arg1, (uint32_t)arg2) ? clipboard_get((char*)(uintptr_t)arg1, (uint32_t)arg2) : -1;
 
         case SYS_GETPID:
             return (int)process_get_current()->pid;

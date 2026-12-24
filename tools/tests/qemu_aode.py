@@ -3,13 +3,13 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|browser|bar|bulgarian|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|files|browser|bar|bulgarian|leaving|memory|install]
 """
 import http.server, os, re, shutil, subprocess, sys, threading, time
 import qemu_files
 from qemu_files import Qemu, ROOT, SYMS
 
-qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '[': 'bracket_left', '!': 'shift-1', ',': 'comma', 'Z': 'shift-z'})
+qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '[': 'bracket_left', '!': 'shift-1', ',': 'comma', 'Z': 'shift-z', 'O': 'shift-o', 'N': 'shift-n', 'E': 'shift-e'})
 OUT = os.path.join(ROOT, "build", "qemu-aode")
 PORT = 5711                                    # and the next ones, one for each part
 
@@ -197,6 +197,33 @@ def notepad(q):
     q.click(20, BAR + 12); q.click(60, BAR - 12); q.key("n"); time.sleep(1.5); q.shot("exit")
     q.check("No lets it exit", q.at(900, 600) == (0, 0, 0))
 
+def clipboard(q):
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(1), 2); time.sleep(1)
+    x, y = window(2)
+    q.type("one two three")
+    for _ in range(5): q.key("shift-left")
+    time.sleep(0.3); q.shot("selected")
+    q.check("Shift and an arrow select", q.at(x + 4 + 8 * 8 + 3, y + 63) == BLUE and q.at(x + 4 + 7 * 8 + 3, y + 63) == WHITE)
+    q.key("ctrl-x"); q.key("home"); q.key("ctrl-v"); q.type(" "); q.key("end"); q.key("shift-home"); q.key("ctrl-c"); q.key("end"); q.type("\n"); q.key("ctrl-v")
+    q.key("home"); q.key("delete"); q.key("delete")                 # "three one two ", "ree one two "
+    q.drag(x + 5, y + 58 + 5, x + 4 + 5 * 8, y + 58 + 5); q.shot("dragged"); q.type("3"); time.sleep(0.2)
+    q.key("ctrl-s"); q.type("a.txt\n"); time.sleep(0.8)
+    q.click(300, 480); q.say("cat a.txt", "3 one two"); q.check("cut, paste, Home, End and Delete", "ree one two" in q.screen())
+    q.click(450, BAR + 12); q.key("ctrl-z"); q.key("ctrl-z"); q.key("ctrl-z"); q.key("ctrl-f"); q.type("ONE\n"); q.key("ctrl-g"); time.sleep(0.3); q.shot("found")
+    q.check("find goes to the next one, and from the end to the start", q.at(x + 4 + 6 * 8 + 3, y + 63) == BLUE)
+    q.type("1"); q.key("ctrl-s"); time.sleep(0.8); q.key("ctrl-a"); q.key("ctrl-c")
+    q.click(300, 480); q.say("cat a.txt", "three one two"); q.check("undo takes back three changes", "three 1 two" in q.screen())
+    q.type("echo "); q.key("ctrl-v"); q.type("\n"); time.sleep(0.8); q.shot("terminal")
+    q.check("Ctrl+V in the terminal types the first line", q.screen().count("three 1 two") == 3 and "Unknown" not in q.screen())
+    q.type("echo up\n"); q.type("clear\n"); q.key("shift-up"); q.key("shift-up"); q.key("ret"); time.sleep(0.5)
+    q.check("Shift changes nothing for the terminal's arrows", "\nup" in q.screen())
+    q.click(*icon(5), 2); time.sleep(1.5); q.key("ctrl-l"); q.key("ctrl-v"); time.sleep(0.3); q.shot("address")
+    q.key("esc"); q.key("ctrl-c"); q.key("ctrl-q"); time.sleep(0.7)
+    q.type("echo "); q.key("ctrl-v"); q.type("\n"); time.sleep(0.5)
+    q.check("the browser copies its address", "about:home" in q.screen())
+
 def files(q):
     q.wait_boot()
     q.type("write note.txt first\n"); q.type("aode\n"); time.sleep(2)
@@ -382,7 +409,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, files, browser, bar, bulgarian, leaving, memory, install]
+PARTS = [desktop, settings, notepad, clipboard, files, browser, bar, bulgarian, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)

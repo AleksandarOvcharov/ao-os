@@ -29,10 +29,15 @@ unsigned char translate_scancode(unsigned char scancode) {
         return 0;
     }
 
+    /* After 0xE0 a shift is not the key: keyboards put it around the arrows */
+    if (extended_key && ((scancode & 0x7F) == 0x2A || (scancode & 0x7F) == 0x36)) {
+        extended_key = 0;
+        return 0;
+    }
+
     if (scancode == 0x2A || scancode == 0x36) {
         int again = shift_pressed;              /* a held key repeats */
         shift_pressed = 1;
-        extended_key = 0;
         return alt_pressed && !again ? KEY_ALT_SHIFT : 0;
     }
     if (scancode == 0xAA || scancode == 0xB6) {
@@ -63,13 +68,17 @@ unsigned char translate_scancode(unsigned char scancode) {
 
     if (extended_key) {
         extended_key = 0;
+        unsigned char with_shift = shift_pressed ? KEY_SHIFT : 0;
         switch (scancode) {
-            case 0x48: return KEY_UP;
-            case 0x50: return KEY_DOWN;
-            case 0x4B: return KEY_LEFT;
-            case 0x4D: return KEY_RIGHT;
-            case 0x49: return KEY_PAGEUP;
-            case 0x51: return KEY_PAGEDOWN;
+            case 0x48: return KEY_UP + with_shift;
+            case 0x50: return KEY_DOWN + with_shift;
+            case 0x4B: return KEY_LEFT + with_shift;
+            case 0x4D: return KEY_RIGHT + with_shift;
+            case 0x49: return KEY_PAGEUP + with_shift;
+            case 0x51: return KEY_PAGEDOWN + with_shift;
+            case 0x47: return KEY_HOME + with_shift;
+            case 0x4F: return KEY_END + with_shift;
+            case 0x53: return KEY_DELETE;
             default: return 0;
         }
     }

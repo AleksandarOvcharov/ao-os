@@ -3,6 +3,7 @@
 #include "bar.h"
 #include "keyboard.h"
 #include "ksignal.h"
+#include "clipboard.h"
 #include "timer.h"
 
 static window_t* held;          /* the window a button went down in: it gets everything until the release */
@@ -81,6 +82,13 @@ static void mouse(const mouse_event_t* e) {
     if (hit == HIT_INSIDE) to_program(win, e);
 }
 
+/* Ctrl+V in the terminal types what was copied, up to the end of its first line: nothing runs by itself. */
+static void paste(void) {
+    char text[200];
+    int n = clipboard_get(text, sizeof text);
+    for (int i = 0; i < n && text[i] >= ' ' && text[i] < 127; i++) keyboard_give((unsigned char)text[i]);
+}
+
 static void key(uint8_t k) {
     window_t* win = window_focused();
     if (k == KEY_ALT_TAB) {
@@ -91,8 +99,10 @@ static void key(uint8_t k) {
         window_ask_close(win);
     } else if (win->pid) {
         window_push_key(win, layout_key(k));
+    } else if (k == 22) {
+        paste();
     } else if (k != 3 || !signal_interrupt_foreground()) {      /* Ctrl+C in the terminal */
-        keyboard_give(k);
+        keyboard_give(keyboard_plain(k));
     }
 }
 

@@ -171,6 +171,7 @@ int menu_key(uint8_t key) {
     if (!is_open) return 0;
     pinned = 1;
     size_t n = strlen(query);
+    key = keyboard_plain(key);
     if (key == 27) menu_close();
     else if (key == '\n' || key == '\r') choose(hot < 0 ? 0 : hot);
     else if (key == KEY_UP || key == KEY_DOWN) {

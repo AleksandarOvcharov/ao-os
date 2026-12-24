@@ -100,7 +100,7 @@ void keyboard_irq_handler(void) {
 }
 
 unsigned char keyboard_getchar(void) {
-    if (!redirected) return keyboard_take();
+    if (!redirected) return keyboard_plain(keyboard_take());
     if (tk_tail == tk_head) return 0;
     unsigned char ch = term_keys[tk_tail];
     tk_tail = (tk_tail + 1) % KB_BUFFER_SIZE;

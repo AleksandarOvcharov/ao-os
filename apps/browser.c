@@ -27,6 +27,7 @@ static const char home_page[] =
     "<h2>Keys</h2><pre>Tab, Enter     next link, open it\n"
     "Backspace      back\n"
     "Ctrl+L         address\n"
+    "Ctrl+C, Ctrl+V copy the address of the link or page, open a copied one\n"
     "Ctrl+R         load again\n"
     "Ctrl+S         save the page to the disk\n"
     "Esc            stop loading\n"
@@ -486,21 +487,29 @@ static int link_at(int x, int y) {
 /* ── Keys and mouse ─────────────────────────────────────────────────────── */
 
 static void type_address(int key) {
-    int n = h_len(address);
     if (key == 27) { typing = 0; address[0] = '\0'; h_add(address, sizeof address, url); }
     else if (key == '\n') open_typed();
-    else if (key == '\b') { if (n) address[n - 1] = '\0'; }
-    else if (key == UI_CTRL('u')) address[0] = '\0';
-    else if (letter_key(key) && n < URL_MAX - 1) { address[n] = (char)key; address[n + 1] = '\0'; }
+    else ui_field_key(address, URL_MAX, key);
 }
 
 static void start_typing(void) { typing = 1; address[0] = '\0'; }
+
+/* Of the link that Tab chose, or of the page. */
+static void copy_address(void) {
+    char to[URL_MAX];
+    int link = chosen >= 0 ? page.spans[chosen].link : -1;
+    if (link < 0 || url_join(url, page.strings + page.links[link], to) != 0) { to[0] = '\0'; h_add(to, sizeof to, url); }
+    ao_clip_set(to, (uint32_t)h_len(to));
+    say("The address is copied.");
+}
 
 static void key(int k) {
     int page_rows = rows_seen() - 1;
     if (k == UI_CTRL('l')) start_typing();
     else if (k == UI_CTRL('r')) go(url, top);
     else if (k == UI_CTRL('s')) save_page();
+    else if (k == UI_CTRL('c')) copy_address();
+    else if (k == UI_CTRL('v')) { start_typing(); type_address(k); }
     else if (k == '\b') back();
     else if (k == '\t') next_link();
     else if (k == '\n') { if (chosen >= 0) open_link(page.spans[chosen].link); }

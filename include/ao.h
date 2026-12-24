@@ -67,6 +67,8 @@ typedef unsigned long uintptr_t;
 #define SYS_WINDOW_SIZE 52
 #define SYS_RMDIR       53
 #define SYS_WRITE_FILE  54
+#define SYS_CLIP_SET    55
+#define SYS_CLIP_GET    56
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -113,6 +115,10 @@ typedef struct {
 #define AO_KEY_RIGHT    0x83
 #define AO_KEY_PAGEUP   0x84
 #define AO_KEY_PAGEDOWN 0x85
+#define AO_KEY_HOME     0x89
+#define AO_KEY_END      0x8A
+#define AO_KEY_DELETE   0x8B
+#define AO_KEY_SHIFT    0x10    /* added to the keys above except Delete while Shift is held, in a window */
 
 #define AO_MOUSE_LEFT   1
 #define AO_MOUSE_RIGHT  2
@@ -329,6 +335,19 @@ static inline void ao_term_size(int* cols, int* rows) {
 
 static inline void ao_put_cell(int row, int col, char c, uint8_t color) {
     syscall(SYS_PUT_CELL, (uint64_t)row, (uint64_t)col, (uint8_t)c | (uint32_t)color << 8);
+}
+
+/* The clipboard, for every program: text in the letters of letters.h. */
+#define AO_CLIP_MAX 65536
+
+/* 0, or -1: longer than AO_CLIP_MAX. */
+static inline int ao_clip_set(const char* text, uint32_t len) {
+    return syscall(SYS_CLIP_SET, (uintptr_t)text, len, 0);
+}
+
+/* Up to max bytes of it, without a '\0' at the end. How many. */
+static inline int ao_clip_get(char* out, uint32_t max) {
+    return syscall(SYS_CLIP_GET, (uintptr_t)out, max, 0);
 }
 
 /* A window of w*h pixels on the desktop (AODE); one per program. After this ao_screen,

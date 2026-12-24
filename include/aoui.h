@@ -44,6 +44,7 @@ static int ui_w, ui_h;          /* the window's inside */
 static int ui_windowed;         /* 0: the whole screen, without the desktop */
 static void (*ui_draw)(void);   /* the program's own drawing, for what a box covered */
 static volatile int ui_closing;
+static int ui_moves;            /* 1: the program wants to see moves and releases of the mouse too */
 
 static void ui_on_term(int sig) { (void)sig; ui_closing = 1; }
 
@@ -77,7 +78,7 @@ static inline void ui_wait(ui_event_t* e) {
         e->key = ao_getkey();
         if (e->key) { e->type = e->key == UI_CTRL('q') ? UI_CLOSE : UI_KEY; return; }
         if (ao_mouse_event(&e->mouse) == 1) {
-            if (e->mouse.type == AO_MOUSE_MOVED || e->mouse.type == AO_MOUSE_RELEASED) continue;
+            if (!ui_moves && (e->mouse.type == AO_MOUSE_MOVED || e->mouse.type == AO_MOUSE_RELEASED)) continue;
             e->type = UI_MOUSE;
             return;
         }
@@ -220,6 +221,21 @@ static inline int ui_list_event(ui_list_t* l, const ui_event_t* e) {
     return 0;
 }
 
+/* What a key does in a text field of at most max - 1 characters: typing, Backspace, Ctrl+U empties it,
+ * Ctrl+C copies all of it, Ctrl+V pastes one line at its end. */
+static inline void ui_field_key(char* field, int max, int key) {
+    int size = (int)ao_strlen(field);
+    if (key == '\b' && size) field[--size] = '\0';
+    if (key == UI_CTRL('u')) field[0] = '\0';
+    if (key == UI_CTRL('c')) ao_clip_set(field, (uint32_t)size);
+    if (key == UI_CTRL('v')) {
+        int n = ao_clip_get(field + size, (uint32_t)(max - 1 - size)), i = 0;
+        while (i < n && (unsigned char)field[size + i] >= ' ') i++;
+        field[size + i] = '\0';
+    }
+    if (letter_key(key) && size < max - 1) { field[size] = (char)key; field[size + 1] = '\0'; }
+}
+
 /* ── Boxes that wait for an answer ──────────────────────────────────────── */
 
 /* text (lines separated by '\n'), the buttons of labels ("Yes|No") and, if field is not 0,
@@ -280,11 +296,8 @@ static inline int ui_dialog(const char* text, const char* labels, char* field, i
             if (e.type == UI_KEY) {
                 if (e.key == '\n') answer = 0;
                 if (e.key == 27) answer = -1;
-                if (field) {
-                    int size = (int)ao_strlen(field);
-                    if (e.key == '\b' && size) field[size - 1] = '\0';
-                    if (letter_key(e.key) && size < max - 1) { field[size] = (char)e.key; field[size + 1] = '\0'; }
-                } else {
+                if (field) ui_field_key(field, max, e.key);
+                else {
                     for (int i = 0; i < n; i++) if ((e.key | 0x20) == (b[i].label[0] | 0x20)) answer = i;
                 }
             }
