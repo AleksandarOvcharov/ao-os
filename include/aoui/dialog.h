@@ -28,6 +28,14 @@ static inline void ui_field_key(char* s, int* at, int max, int key) {
     if (cp1251_is_text(key) && size < max - 1) ui_insert(s, (*at)++, (char)key);
 }
 
+/* The same for a field without a cursor of its own: typing goes to its end. Ctrl+U empties it, Ctrl+C copies all of it. */
+static inline void ui_line_key(char* s, int max, int key) {
+    int at = (int)ao_strlen(s);
+    if (key == UI_CTRL('u')) s[0] = '\0';
+    else if (key == UI_CTRL('c')) ao_clip_set(s, (uint32_t)at);
+    else ui_field_key(s, &at, max, key);
+}
+
 /* at -1: without the cursor */
 static inline void ui_draw_field(int x, int y, int w, const char* s, int at) {
     int room = (w - 8) / 8, from = at > room - 1 ? at - room + 1 : 0;

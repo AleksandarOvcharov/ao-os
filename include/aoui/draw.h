@@ -5,14 +5,10 @@
 
 /* ── Drawing ────────────────────────────────────────────────────────────── */
 
-/* A grey box with 3D edges. */
-static inline void ui_box(int x, int y, int w, int h, int pressed) {
-    uint32_t light = pressed ? UI_SHADOW : UI_LIGHT, dark = pressed ? UI_LIGHT : UI_SHADOW;
-    ao_fill_rect(x, y, w, h, UI_FACE);
-    ao_fill_rect(x, y, w, 1, light);
-    ao_fill_rect(x, y, 1, h, light);
-    ao_fill_rect(x, y + h - 1, w, 1, dark);
-    ao_fill_rect(x + w - 1, y, 1, h, dark);
+/* A flat box with an edge: something to press, or (field) to write or choose in. */
+static inline void ui_box(int x, int y, int w, int h, int field) {
+    ao_fill_rect(x, y, w, h, UI_SHADOW);
+    ao_fill_rect(x + 1, y + 1, w - 2, h - 2, field ? UI_PAPER : UI_FACE);
 }
 
 /* Exactly width characters: cut, or filled up with spaces. */
