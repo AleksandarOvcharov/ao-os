@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|edges|folders|busy|files|browser|bar|bulgarian|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|edges|folders|keys|busy|files|browser|bar|bulgarian|leaving|memory|install]
 """
 import concurrent.futures, http.server, os, re, shutil, socket, struct, subprocess, sys, threading, time
 import qemu_files
@@ -300,6 +300,29 @@ def folders(q):
     q.click(130, 420); q.type("clear\n"); q.say("ls", "other"); q.check("a folder is deleted with what is in it, and the copy stays", "docs" not in q.screen())
     q.say("cat other/docs/a.txt", "one")
 
+def keys(q):
+    """The Windows key, the menu of the right button, and the clock alone on the screen."""
+    LIGHT = (0xE6, 0xE9, 0xF0)
+    dark = lambda x, y: max(q.at(x, y)) < 70
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(1), 2); time.sleep(1); x, y = window(2); q.type("hi")
+    q.key("meta_l"); time.sleep(0.4); q.shot("start"); q.check("the Windows key opens the start menu", dark(200, BAR - 8))
+    q.type("calcul"); q.key("esc"); time.sleep(0.3); q.shot("start_closed"); q.check("Esc closes it", not dark(200, BAR - 8))
+    q.key("meta_l-d"); time.sleep(0.5); q.shot("desktop")
+    q.check("Win+D shows the desktop, and nothing is typed", q.wall(200, 300) and not dark(200, BAR - 8))
+    q.check("with AO OS on it", sum(q.at(a, b) == WHITE for a in range(600, 860, 2) for b in range(230, 500, 2)) > 500)
+    q.key("meta_l-d"); time.sleep(0.5); q.shot("back"); q.check("and again brings the windows back", q.at(x + 200, y + 200) == WHITE and q.windows() == 2)
+    q.key("meta_l-d"); time.sleep(0.5)
+    q.point(400, 300); q.button(2); q.button(0); time.sleep(0.3); q.point(450, 300 + 6 + 26 + 13); time.sleep(0.3); q.shot("popup")
+    q.check("the right button opens a menu", dark(410, 310) and q.at(590, 345) == (0x3A, 0x40, 0x56))
+    q.click(900, 650); q.shot("popup_closed"); q.check("a click elsewhere closes it", q.wall(410, 310))
+    q.point(400, 300); q.button(2); q.button(0); q.key("down"); q.key("down"); q.key("ret"); time.sleep(1.2); q.check("Files in it starts files", q.windows() == 3)
+    q.key("meta_l-l"); time.sleep(0.8); q.point(1000, 700); q.shot("rest")
+    big = lambda: sum(q.at(a, b) == LIGHT for a in range(64, 440, 3) for b in range(460, 610, 3))
+    q.check("Win+L leaves only the clock", big() > 500 and not dark(800, BAR + 4))
+    q.key("a"); time.sleep(0.8); q.shot("awake"); q.check("a key ends it", big() < 50 and dark(800, BAR + 4) and q.windows() == 3)
+
 def busy(q):
     """A program that never waits (two bytes: jmp to itself) must leave the others their turn."""
     loop = struct.pack("<IHHIIII32s16x", 0x424F41, 2, 0, 0, 4096, 4096, 0, b"loop") + b"\xEB\xFE".ljust(4096, b"\0")
@@ -516,7 +539,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, clipboard, tools, pictures, edges, folders, busy, files, browser, bar, bulgarian, leaving, memory, install]
+PARTS = [desktop, settings, notepad, clipboard, tools, pictures, edges, folders, keys, busy, files, browser, bar, bulgarian, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)

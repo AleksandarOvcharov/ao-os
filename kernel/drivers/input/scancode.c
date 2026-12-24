@@ -22,6 +22,7 @@ static int shift_pressed = 0;
 static int ctrl_pressed = 0;
 static int alt_pressed = 0;
 static int extended_key = 0;
+static int win_pressed = 0, win_used = 0;      /* used: another key went down meanwhile */
 
 unsigned char translate_scancode(unsigned char scancode) {
     if (scancode == 0xE0) {
@@ -58,9 +59,26 @@ unsigned char translate_scancode(unsigned char scancode) {
         return alt_pressed && !again && shift_pressed ? KEY_ALT_SHIFT : 0;
     }
 
+    if (extended_key && ((scancode & 0x7F) == 0x5B || (scancode & 0x7F) == 0x5C)) {
+        extended_key = 0;
+        if (scancode & 0x80) {
+            win_pressed = 0;
+            return win_used ? 0 : KEY_WIN;
+        }
+        if (!win_pressed) win_used = 0;         /* a held key repeats */
+        win_pressed = 1;
+        return 0;
+    }
+
     if (scancode & 0x80) {
         extended_key = 0;
         return 0;
+    }
+
+    if (win_pressed) {                          /* nothing is typed with it */
+        win_used = 1;
+        extended_key = 0;
+        return scancode == 0x20 ? KEY_WIN_D : scancode == 0x26 ? KEY_WIN_L : 0;
     }
 
     if (alt_pressed && scancode == 0x0F) return KEY_ALT_TAB;

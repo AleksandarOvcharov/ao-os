@@ -14,7 +14,7 @@ static uint32_t title_at;
 static int screen_w, screen_h;
 static int grab_x, grab_y;      /* moving: pointer minus corner; resizing: pointer minus size */
 
-void input_reset(int w, int h) { held = 0; title_id = 0; screen_w = w; screen_h = h; }
+void input_reset(int w, int h) { popup_close(); rest_end(); held = 0; title_id = 0; screen_w = w; screen_h = h; }
 
 static void to_program(window_t* win, const mouse_event_t* e) {
     mouse_event_t r = *e;
@@ -55,6 +55,15 @@ static void dragged(const mouse_event_t* e) {
 }
 
 static void mouse(const mouse_event_t* e) {
+    static int waking;                                          /* the button that ended the rest does nothing else */
+    if (rest_is_on()) {
+        if (e->type == PRESSED) { rest_end(); waking = 1; }
+        return;
+    }
+    if (waking) {
+        if (!e->buttons) waking = 0;
+        return;
+    }
     if (held && !still_there(held)) held = 0;
     if (held) {
         if (e->type == MOVED || action == HIT_INSIDE) dragged(e);
@@ -68,9 +77,13 @@ static void mouse(const mouse_event_t* e) {
         }
         return;
     }
-    if (taskbar_mouse(e)) return;
+    if (popup_mouse(e) || taskbar_mouse(e)) return;
     window_t* win = window_at(e->x, e->y);
-    if (!win) { desktop_mouse(e); return; }
+    if (!win) {
+        if (e->type == PRESSED && e->button == 2) popup_open(e->x, e->y, screen_w, screen_h);
+        else desktop_mouse(e);
+        return;
+    }
 
     int hit = frame_hit(win, e->x, e->y);
     if (e->type == PRESSED) {
@@ -121,8 +134,13 @@ void input_run(void) {
     mouse_event_t e;
     while (mouse_next_event(&e)) mouse(&e);
     for (uint8_t k; (k = keyboard_take()) != 0; ) {
-        if (k == KEY_ALT_SHIFT) tray_language();
+        if (rest_is_on()) rest_end();
+        else if (k == KEY_ALT_SHIFT) tray_language();
         else if (k == KEY_PRINT) screenshot(screen_w, screen_h);
+        else if (k == KEY_WIN) { popup_close(); tray_press(-1); menu_toggle(); }
+        else if (k == KEY_WIN_D) window_show_desktop();
+        else if (k == KEY_WIN_L) rest_start(screen_w, screen_h);
+        else if (popup_key(k)) {}
         else if (!taskbar_key(layout_key(k))) key(k);           /* the terminal stays English: its commands are */
     }
 }

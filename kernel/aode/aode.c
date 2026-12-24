@@ -97,6 +97,7 @@ static void desktop_main(void) {
         sweep();
         process_reap_terminated();
         taskbar_tick();
+        rest_tick();
         compose_run();
         process_sleep_ticks(1);
     }

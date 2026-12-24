@@ -52,6 +52,7 @@ window_t* window_focused(void);                 /* the one in front, or 0 */
 window_t* window_at(int x, int y);
 window_t* window_next(void);                    /* the one furthest back, for Alt+Tab */
 int  window_stack(window_t** out);              /* back to front */
+void window_show_desktop(void);                 /* minimizes all, or brings those back */
 void window_damage(const window_t* win);
 void window_damage_inside(const window_t* win, int x, int y, int w, int h);
 void window_push_event(window_t* win, const mouse_event_t* e);
@@ -71,6 +72,20 @@ void compose_run(void);         /* draws what was damaged since the last time */
 
 /* shot.c */
 void screenshot(int screen_w, int screen_h);     /* into a file; the bar says which */
+
+/* popup.c: the menu of the right button on the wallpaper */
+void popup_open(int x, int y, int screen_w, int screen_h);
+void popup_close(void);
+void popup_draw(canvas_t* c);
+int  popup_mouse(const mouse_event_t* e);       /* gets every event first; 1 if it was for the menu */
+int  popup_key(uint8_t key);                    /* the same */
+
+/* rest.c: only the time on the wallpaper, until a key or a button is pressed */
+void rest_start(int screen_w, int screen_h);
+void rest_end(void);
+int  rest_is_on(void);
+void rest_draw(canvas_t* c);
+void rest_tick(void);
 
 /* input.c */
 void input_reset(int screen_w, int screen_h);

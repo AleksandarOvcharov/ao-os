@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Makes the fonts from DejaVu Sans Mono: kernel/aode/termfont.c, the letters of the desktop, and
+"""Makes the fonts from DejaVu Sans Mono: kernel/aode/termfont.c and bigfont.c, the letters of the desktop, and
 kernel/drivers/display/letters_font.c, those the text screen needs besides the PC's own font.
 Run it by hand to change them; the build does not need it. Needs Pillow.
-Usage: python tools/termfont.py DejaVuSansMono.ttf DejaVuSansMono-Bold.ttf
+Usage: python tools/termfont.py DejaVuSansMono.ttf DejaVuSansMono-Bold.ttf DejaVuSans.ttf
 """
 import os, re, sys
 os.environ["FREETYPE_PROPERTIES"] = "truetype:interpreter-version=35"    # stems on whole pixels: sharp letters
@@ -51,6 +51,22 @@ def write(path, text):
 write("kernel/aode/termfont.c", "/* The letters of the desktop, made by tools/termfont.py from DejaVu Sans Mono.\n" + NOTICE +
       " * One letter per row, in the order of letters.h; two pixels in a byte, 0 (nothing) to 15. */\n"
       '#include "termfont.h"\n\n' + grey("termfont", 15, 9, 18) + "\n" + grey("textfont", 13, 8, 16))
+
+def large(name, file, size, w, h, letters):
+    font = ImageFont.truetype(file, size, layout_engine=ImageFont.Layout.BASIC)
+    top = (h - sum(font.getmetrics())) // 2
+    out = []
+    for char in letters:
+        cell = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(cell).text(((w - font.getlength(char)) // 2, top), char, font=font, fill=255)
+        p = [(v * 15 + 127) // 255 for v in cell.tobytes()]
+        out.append("    {" + ",".join(str(p[i] << 4 | p[i + 1]) for i in range(0, w * h, 2)) + "},")
+    return "const uint8_t %s[%d][%d * %d / 2] = {\n" % (name, len(letters), w, h) + "\n".join(out) + "\n};\n"
+
+write("kernel/aode/bigfont.c", "/* The letters of the clock that has the screen for itself, made by tools/termfont.py from DejaVu Sans and Sans Mono.\n" + NOTICE +
+      " * As in termfont.c: two pixels in a byte, 0 (nothing) to 15. */\n"
+      '#include "termfont.h"\n\n' + large("clockfont", sys.argv[3], 108, 70, 88, "0123456789:") + "\n" +
+      large("datefont", sys.argv[1], 27, 16, 32, "".join(map(chr, range(32, 127)))))
 
 rows = [",".join("0x%02X" % sum((cell[y * 8 + x] > 0) << (7 - x) for x in range(8)) for y in range(16))
         for cell in list(cells(sys.argv[2], 13, 8, 16, "1"))[128:]]

@@ -34,12 +34,12 @@ void canvas_blit(canvas_t* c, int x, int y, int w, int h, const uint32_t* pixels
     }
 }
 
-/* Text in one of the fonts of termfont.h, whose letters are w x h; from: the first one. */
-static void letters(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t bg, const uint8_t* from, int w, int h) {
+/* Text in one of the fonts of termfont.h, whose letters are w x h; from: its first one, which is the letter first. */
+static void letters(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t bg, const uint8_t* from, int first, int w, int h) {
     if (y >= c->y + c->h || y + h <= c->y) return;
     for (; *s && x < c->x + c->w; s++, x += w) {
         if (x + w <= c->x) continue;
-        const uint8_t* glyph = from + (unsigned char)*s * (w * h / 2);
+        const uint8_t* glyph = from + ((unsigned char)*s - first) * (w * h / 2);
         for (int i = 0; i < w * h; i++) {
             int px = x + i % w - c->x, py = y + i / w - c->y, two = glyph[i / 2];
             if (px < 0 || px >= c->w || py < 0 || py >= c->h) continue;
@@ -50,11 +50,19 @@ static void letters(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint3
 }
 
 void canvas_text(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t bg) {
-    letters(c, x, y, s, fg, bg, textfont[0], 8, 16);
+    letters(c, x, y, s, fg, bg, textfont[0], 0, 8, 16);
 }
 
 void canvas_letters(canvas_t* c, int x, int y, const char* s, uint32_t fg) {
-    letters(c, x, y, s, fg, NO_COLOR, termfont[0], TERM_CELL_W, TERM_CELL_H);
+    letters(c, x, y, s, fg, NO_COLOR, termfont[0], 0, TERM_CELL_W, TERM_CELL_H);
+}
+
+void canvas_clock(canvas_t* c, int x, int y, const char* s, uint32_t fg) {
+    letters(c, x, y, s, fg, NO_COLOR, clockfont[0], '0', CLOCK_W, CLOCK_H);
+}
+
+void canvas_date(canvas_t* c, int x, int y, const char* s, uint32_t fg) {
+    letters(c, x, y, s, fg, NO_COLOR, datefont[0], ' ', DATE_W, DATE_H);
 }
 
 void canvas_tint(canvas_t* c, int x, int y, int w, int h, uint32_t rgb, uint32_t alpha) {

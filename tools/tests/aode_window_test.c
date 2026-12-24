@@ -55,6 +55,10 @@ static void test_order(void) {
     window_t* b = program_opens(2);
     window_t* c = program_opens(3);
     CHECK(strcmp(order(), "123") == 0 && window_focused() == c && window_next() == a);
+    window_show_desktop();
+    CHECK(!window_focused() && a->minimized && b->minimized && c->minimized);
+    window_show_desktop();
+    CHECK(strcmp(order(), "123") == 0 && window_focused() == c && !a->minimized && !b->minimized);
     wm_activate(a->id);
     CHECK(strcmp(order(), "231") == 0 && window_focused() == a);
     wm_activate(a->id);

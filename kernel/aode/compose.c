@@ -43,6 +43,7 @@ static int covers(const window_t* w, const canvas_t* c) {
 }
 
 void compose_strip(canvas_t* c) {
+    if (rest_is_on()) { rest_draw(c); return; }
     window_t* stack[MAX_WINDOWS];
     int n = window_stack(stack);
     window_t* front = window_focused();
@@ -51,6 +52,7 @@ void compose_strip(canvas_t* c) {
     if (first < 0) { desktop_draw(c); first = 0; }
     for (int i = first; i < n; i++) if (!stack[i]->minimized) frame_draw(c, stack[i], stack[i] == front);
     taskbar_draw(c);
+    popup_draw(c);
 }
 
 static void draw(const rect_t* r) {

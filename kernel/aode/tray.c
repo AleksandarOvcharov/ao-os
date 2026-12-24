@@ -94,12 +94,14 @@ static int cal_y(void) { return bar_y - 4 - CAL_H; }
 
 static void damage_calendar(void) { aode_damage(cal_x(), cal_y(), CAL_W, CAL_H); }
 
+const char* const month_names[12] = { "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December" };
+
 static int leap(int y) { return y % 4 == 0 && (y % 100 != 0 || y % 400 == 0); }
 
 static int days_in(int m, int y) { return m == 2 ? 28 + leap(y) : 30 + ((m + m / 8) & 1); }
 
-/* 0: Monday */
-static int weekday(int d, int m, int y) {
+int date_weekday(int d, int m, int y) {
     if (m < 3) { m += 12; y--; }
     return (d + (13 * (m + 1)) / 5 + y + y / 4 - y / 100 + y / 400 + 5) % 7;
 }
@@ -119,11 +121,10 @@ int tray_calendar(int x, int y) {
 }
 
 static void draw_calendar(canvas_t* c) {
-    static const char* const names[] = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
-    int x = cal_x() + 10, y = cal_y(), first = weekday(1, month, year);
+    int x = cal_x() + 10, y = cal_y(), first = date_weekday(1, month, year);
     char title[20], n[3] = "";
     canvas_tint(c, cal_x(), y, CAL_W, CAL_H, C_BAR, 250);
-    strcpy(title, names[month - 1]);
+    strcpy(title, month_names[month - 1]);
     size_t len = strlen(title);
     title[len] = ' ';
     two_digits(title + len + 1, year / 100);

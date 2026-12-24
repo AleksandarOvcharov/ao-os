@@ -44,6 +44,8 @@ void canvas_fill(canvas_t* c, int x, int y, int w, int h, uint32_t rgb);
 void canvas_text(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t bg);   /* 8x16 */
 void canvas_blit(canvas_t* c, int x, int y, int w, int h, const uint32_t* pixels);
 void canvas_letters(canvas_t* c, int x, int y, const char* s, uint32_t fg);     /* the terminal's 9x18 letters */
+void canvas_clock(canvas_t* c, int x, int y, const char* s, uint32_t fg);       /* only digits and ":", 70x88 */
+void canvas_date(canvas_t* c, int x, int y, const char* s, uint32_t fg);        /* ASCII, 16x32 */
 void canvas_tint(canvas_t* c, int x, int y, int w, int h, uint32_t rgb, uint32_t alpha);        /* 0..255 of rgb over what is there */
 
 static inline uint32_t mix_color(uint32_t under, uint32_t over, uint32_t alpha) {     /* alpha 0..255 */

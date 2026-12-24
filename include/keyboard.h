@@ -16,6 +16,9 @@
 #define KEY_END      0x8A
 #define KEY_DELETE   0x8B
 #define KEY_PRINT    0x8C
+#define KEY_WIN      0x8D    /* the Windows key, pressed and let go alone */
+#define KEY_WIN_D    0x8E
+#define KEY_WIN_L    0x8F
 #define KEY_SHIFT    0x10    /* added to KEY_UP...KEY_END while Shift is held; only the desktop's programs see it */
 
 /* Without the desktop, or for its terminal, Shift changes nothing about an arrow. */
