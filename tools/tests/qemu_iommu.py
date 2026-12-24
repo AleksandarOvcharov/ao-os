@@ -19,8 +19,10 @@ def card(here):
 
 def steal(q):
     """Whether the card can send the first 256 bytes of the kernel."""
-    at = int(re.search(r"device\s+9, function 0:.*?I/O at 0x([0-9a-f]+)", q.cmd("info pci"), re.S).group(1), 16)
+    def address(): return re.search(r"device\s+9, function 0:.*?BAR0: I/O (?:at 0x([0-9a-f]+)|\(not)", q.cmd("info pci"), re.S).group(1)
     q.cmd("o /w 0xcf8 0x80004804"); q.cmd("o /h 0xcfc 7")
+    if not address(): q.cmd("o /w 0xcf8 0x80004810"); q.cmd("o /w 0xcfc 0xd000")      # newer UEFI firmware gives none to what it has no use for
+    at = int(address(), 16)
     q.cmd("o /b 0x%x 4" % (at + 0x37)); q.cmd("o /w 0x%x 0x100000" % (at + 0x20)); q.cmd("o /w 0x%x 256" % (at + 0x10)); time.sleep(1)
     with open(os.path.join(ROOT, "ao-os.iso"), "rb") as f:
         f.seek(7 * 512); kernel = f.read(256)
