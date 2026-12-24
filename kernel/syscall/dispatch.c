@@ -142,6 +142,9 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
         case SYS_RMDIR:
             return sys_rmdir(arg1);
 
+        case SYS_DISK:
+            return sys_disk(arg1, arg2);
+
         case SYS_RENAME:
             return sys_rename(arg1, arg2);
 

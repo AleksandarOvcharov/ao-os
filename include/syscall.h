@@ -63,6 +63,7 @@
 #define SYS_RENAME      57
 #define SYS_PROCESSES   58
 #define SYS_END_PROCESS 59
+#define SYS_DISK        60
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0

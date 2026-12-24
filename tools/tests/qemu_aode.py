@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|edges|busy|files|browser|bar|bulgarian|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|edges|folders|busy|files|browser|bar|bulgarian|leaving|memory|install]
 """
 import concurrent.futures, http.server, os, re, shutil, socket, struct, subprocess, sys, threading, time
 import qemu_files
@@ -282,6 +282,17 @@ def edges(q):
     q.click(1024 - 4 - 258 + 20, BAR - 4 - 216 + 18); q.shot("month_before"); q.check("it turns to another month", dark() and q.pixels != now)
     q.click(300, 650); q.point(700, 500); q.shot("closed"); q.check("a click elsewhere closes it", not dark())
 
+def folders(q):
+    q.wait_boot()
+    q.type("mkdir docs\nmkdir docs/deep\nwrite docs/a.txt one\nwrite docs/deep/b.txt two\nmkdir other\n"); q.type("aode\n"); time.sleep(2)
+    q.click(*icon(0), 2); time.sleep(1)
+    q.key("ctrl-c"); q.key("down"); q.key("ret"); time.sleep(0.4); q.key("ctrl-v"); time.sleep(1.2); q.shot("copied")
+    q.click(130, 420); q.say("cat other/docs/deep/b.txt", "two"); q.say("cat docs/a.txt", "one")
+    q.click(450, BAR + 12); q.key("backspace"); time.sleep(0.4); q.key("ctrl-c"); q.key("ret"); time.sleep(0.4); q.key("ctrl-v"); time.sleep(0.6); q.shot("itself"); q.key("ret")
+    q.key("backspace"); time.sleep(0.4); q.key("d"); time.sleep(0.4); q.shot("delete"); q.key("y"); time.sleep(1)
+    q.click(130, 420); q.type("clear\n"); q.say("ls", "other"); q.check("a folder is deleted with what is in it, and the copy stays", "docs" not in q.screen())
+    q.say("cat other/docs/a.txt", "one")
+
 def busy(q):
     """A program that never waits (two bytes: jmp to itself) must leave the others their turn."""
     loop = struct.pack("<IHHIIII32s16x", 0x424F41, 2, 0, 0, 4096, 4096, 0, b"loop") + b"\xEB\xFE".ljust(4096, b"\0")
@@ -498,7 +509,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, clipboard, tools, pictures, edges, busy, files, browser, bar, bulgarian, leaving, memory, install]
+PARTS = [desktop, settings, notepad, clipboard, tools, pictures, edges, folders, busy, files, browser, bar, bulgarian, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)

@@ -72,6 +72,7 @@ typedef unsigned long uintptr_t;
 #define SYS_RENAME      57
 #define SYS_PROCESSES   58
 #define SYS_END_PROCESS 59
+#define SYS_DISK        60
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -261,6 +262,11 @@ static inline int ao_mkdir(const char* name) {
 }
 
 /* Deletes an empty folder. */
+/* The disk's size and what is free, in KB. A live system has its files in memory: both are 0 then. */
+static inline int ao_disk(uint32_t* total_kb, uint32_t* free_kb) {
+    return syscall(SYS_DISK, (uintptr_t)total_kb, (uintptr_t)free_kb, 0);
+}
+
 /* Gives a file or folder a new name in the folder it is in; -1 if there is one with that name. */
 static inline int ao_rename(const char* path, const char* name) {
     return syscall(SYS_RENAME, (uintptr_t)path, (uintptr_t)name, 0);

@@ -270,3 +270,12 @@ int sys_rename(uint64_t path_addr, uint64_t name_addr) {
     leave();
     return r;
 }
+
+int sys_disk(uint64_t total_addr, uint64_t free_addr) {
+    uint32_t total, used, spare;
+    if (!user_out_ok(total_addr, sizeof total) || !user_out_ok(free_addr, sizeof spare)) return -1;
+    fs_get_disk_info(&total, &used, &spare);
+    *(uint32_t*)(uintptr_t)total_addr = total;
+    *(uint32_t*)(uintptr_t)free_addr = spare;
+    return 0;
+}
