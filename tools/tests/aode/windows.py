@@ -126,8 +126,8 @@ def notepad(q):
     q.key("delete"); q.key("delete"); q.key("end"); q.type("abc"); q.key("ctrl-a"); q.type("3")
     for _ in range(3): q.key("ctrl-z")
     q.key("ctrl-z"); q.key("ctrl-z")                                    # the last one has nothing to undo
-    q.key("ctrl-f"); q.type("ONE\n"); q.key("ctrl-g"); time.sleep(0.3); q.shot("found")
-    q.check("find goes to the next one, and from the end to the start", q.at(x + 4 + 6 * 8 + 3, y + 63) == BLUE and q.at(x + 4 + 5 * 8 + 3, y + 63) == WHITE)
+    q.key("ctrl-f"); q.type("ONE\n"); q.key("ctrl-g")
+    q.check("find goes to the next one, and from the end to the start", q.soon("found", lambda: q.at(x + 4 + 6 * 8 + 3, y + 63) == BLUE and q.at(x + 4 + 5 * 8 + 3, y + 63) == WHITE))
     q.type("1"); q.key("ctrl-s"); time.sleep(0.8); q.key("ctrl-q"); time.sleep(0.7)
     q.say("cat undo.txt", "\nthree 1 two")
 
@@ -236,7 +236,7 @@ def clipboard(q):
 
     q.say("cat a.txt", "\none-two")
     q.drag(*cell(1, 13, 0), *cell(1, 7, 1)); q.key("ctrl-c"); q.type("clear\n")
-    q.key("ctrl-v"); time.sleep(1)
+    q.key("ctrl-v"); q.wait_for("> cat a.txt", 10); time.sleep(0.5)
     q.check("a pasted command waits for Enter", q.screen().rstrip().endswith("> cat a.txt"))
     q.type("\n"); time.sleep(0.5)
     q.check("which runs it", "\none-two" in q.screen())
@@ -250,7 +250,7 @@ def clipboard(q):
     for _ in range(40):                                         # a busy computer takes longer to close it
         if q.windows() == 1: break
         time.sleep(0.25)
-    time.sleep(1); q.type("edit c.txt\n"); time.sleep(0.5); q.key("ctrl-v"); time.sleep(4); q.key("esc"); time.sleep(1)
+    time.sleep(1); q.type("edit c.txt\n"); time.sleep(0.5); q.key("ctrl-v"); time.sleep(1); q.settle("pasted"); q.key("esc"); time.sleep(1)
     q.say("wc c.txt", "704")                                    # 64 lines: more than the keys that can wait
 
     q.say("echo b.txt", "\nb.txt")

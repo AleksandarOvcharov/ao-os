@@ -47,6 +47,14 @@ class Desktop(Qemu):
             self.shot(name)
             if good() or time.time() > end: return good()
             time.sleep(0.1)
+    def settle(self, name, seconds=20):
+        """Until everything that was typed is drawn: a picture that stays the same."""
+        end, before = time.time() + seconds, None
+        while time.time() < end:
+            self.shot(name)
+            if self.pixels == before: return
+            before = self.pixels
+            time.sleep(0.5)
     def at(self, x, y):
         o = (y * self.w + x) * 3
         return tuple(self.pixels[o:o + 3])
