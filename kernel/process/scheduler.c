@@ -85,8 +85,11 @@ static uint64_t switch_from(uint64_t current_rsp, process_t* next) {
         current_process->state = PROC_READY;
     }
 
-    /* Find next ready process (round-robin) */
-    int start = (int)(current_process - processes);
+    /* Find next ready process (round-robin). An urgent one runs in between: after it the turn goes on
+     * from where it was, or the process behind it would win every time. */
+    static int turn;
+    if (!current_process->urgent) turn = (int)(current_process - processes);
+    int start = turn;
     for (int i = 1; i <= MAX_PROCESSES && !next; i++) {
         int idx = (start + i) % MAX_PROCESSES;
         if (processes[idx].state == PROC_READY) {

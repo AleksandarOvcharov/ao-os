@@ -3,9 +3,9 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|files|browser|bar|bulgarian|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|busy|files|browser|bar|bulgarian|leaving|memory|install]
 """
-import http.server, os, re, shutil, subprocess, sys, threading, time
+import http.server, os, re, shutil, struct, subprocess, sys, threading, time
 import qemu_files
 from qemu_files import Qemu, ROOT, SYMS
 
@@ -244,6 +244,28 @@ def tools(q):
     q.check("and Ctrl+Q closes it", q.windows() == 1)
     q.say("echo alive", "\nalive")
 
+def busy(q):
+    """A program that never waits (two bytes: jmp to itself) must leave the others their turn."""
+    loop = struct.pack("<IHHIIII32s16x", 0x424F41, 2, 0, 0, 4096, 4096, 0, b"loop") + b"\xEB\xFE".ljust(4096, b"\0")
+    class Site(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            self.send_response(200); self.send_header("Content-Length", str(len(loop))); self.end_headers(); self.wfile.write(loop)
+    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.type("wget http")
+    for c in "://10.0.2.2:%d/ loop.aob\n" % site.server_port: q.key("shift-semicolon") if c == ":" else q.type(c)
+    time.sleep(2); q.say("ls", "loop.aob"); q.type("loop.aob\n"); time.sleep(0.5)
+    q.click(*icon(6), 2); time.sleep(1.5); q.click(*icon(7), 2); time.sleep(4); q.shot("busy")
+    q.check("programs start and draw while another one is busy", q.windows() == 3)
+    x, y = window(3)
+    q.check("tasks shows that the processor is busy", q.at(x + 96 + 150, y + 18) == BLUE)
+    q.key("pgup"); q.key("down"); q.key("down"); q.key("delete"); time.sleep(0.7); q.shot("end"); q.key("ret"); time.sleep(3); q.shot("ended")
+    q.check("and ends the program", q.at(x + 96 + 150, y + 18) == WHITE)
+    q.key("ctrl-q"); time.sleep(0.7); q.click(700, 480); q.say("echo free", "\nfree")
+
 def files(q):
     q.wait_boot()
     q.type("write note.txt first\n"); q.type("aode\n"); time.sleep(2)
@@ -438,7 +460,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, clipboard, tools, files, browser, bar, bulgarian, leaving, memory, install]
+PARTS = [desktop, settings, notepad, clipboard, tools, busy, files, browser, bar, bulgarian, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
@@ -447,7 +469,7 @@ def run(part):
     shutil.copy(os.path.join(ROOT, "ao-os.iso"), here)          # it is written to; Qemu takes it from ROOT
     qemu_files.ROOT = here
     qemu_files.PORT = PORT + PARTS.index(part)
-    if part in (browser, bar): qemu_files.NETWORK = ["-netdev", "user,id=n0", "-device", "ne2k_pci,netdev=n0"]
+    if part in (browser, bar, busy): qemu_files.NETWORK = ["-netdev", "user,id=n0", "-device", "ne2k_pci,netdev=n0"]
     if part is bar:                             # firmware that names a battery: Name (_HID, EisaId ("PNP0C0A"))
         table = os.path.join(here, "battery.aml")
         open(table, "wb").write(b"\x08_HID\x0C\x41\xD0\x0C\x0A")
