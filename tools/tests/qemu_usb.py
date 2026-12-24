@@ -4,7 +4,7 @@
 Needs what qemu_files.py needs, without the cross compiler.
 Usage: python tools/tests/qemu_usb.py [part]        all parts at once without one
 """
-import os, shutil, struct, subprocess, sys, time
+import os, shutil, struct, subprocess, sys, time, uuid, zlib
 
 import qemu_aode, qemu_files
 from aode.screen import BAR, Desktop, close_box, icon
@@ -29,6 +29,34 @@ def make_stick(path, files, partition=False):
     struct.pack_into("<B3sB3sII", table, 446, 0, b"\0\0\0", 0x01, b"\0\0\0", 63, len(volume) // 512)
     table[510:512] = b"\x55\xaa"
     open(path, "wb").write(table + volume)
+
+EFI, DATA = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b", "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"
+
+def write_gpt(path, sectors, parts):
+    """A disk of this size with a GPT. parts: (type, first sector, sectors, what it begins with)"""
+    entries = b"".join(struct.pack("<16s16sQQQ72s", uuid.UUID(kind).bytes_le, uuid.uuid4().bytes_le, first, first + n - 1, 0, "p".encode("utf-16le")) for kind, first, n, _ in parts).ljust(16384, b"\0")
+    def header(here, other, table):
+        h = struct.pack("<8sIIIIQQQQ16sQIII", b"EFI PART", 0x10000, 92, 0, 0, here, other, 34, sectors - 34, uuid.uuid5(uuid.NAMESPACE_DNS, "x").bytes_le, table, 128, 128, zlib.crc32(entries))
+        return h[:16] + struct.pack("<I", zlib.crc32(h)) + h[20:]
+    with open(path, "wb") as f:
+        f.truncate(sectors * 512)
+        for at, data in [(0, bytes(446) + struct.pack("<B3sB3sII", 0, b"\0\2\0", 0xEE, b"\xff" * 3, 1, sectors - 1) + bytes(48) + b"\x55\xaa"), (1, header(1, sectors - 1, 2)), (2, entries),
+                         (sectors - 33, entries), (sectors - 1, header(sectors - 1, 1, sectors - 33))] + [(first, data) for _, first, _, data in parts]:
+            f.seek(at * 512); f.write(data)
+
+def read_gpt(path):
+    """[(type, first sector, sectors)], after a look at both copies."""
+    found = []
+    with open(path, "rb") as f:
+        sectors = f.seek(0, 2) // 512
+        for here, other in ((1, sectors - 1), (sectors - 1, 1)):
+            f.seek(here * 512); h = f.read(92)
+            magic, _, size, crc, _, a, b, first, last, _, table, count, each, table_crc = struct.unpack("<8sIIIIQQQQ16sQIII", h)
+            f.seek(table * 512); entries = f.read(count * each)
+            if (magic, size, a, b, each) != (b"EFI PART", 92, here, other, 128) or crc != zlib.crc32(h[:16] + bytes(4) + h[20:]) or table_crc != zlib.crc32(entries): return []
+            parts = [struct.unpack_from("<16s16sQQ", entries, i) for i in range(0, len(entries), 128)]
+            found.append([(str(uuid.UUID(bytes_le=t)), p, q - p + 1) for t, _, p, q in parts if any(t)])
+    return found[0] if found[0] == found[1] else []
 
 def volume_of(path, partition=False):
     data = open(path, "rb").read()[63 * 512 if partition else 0:]
@@ -112,7 +140,9 @@ def sticks(here):
 
 def hub(here):
     a = os.path.join(here, "a.img")
-    make_stick(a, {"HELLO   TXT": b"behind two hubs\n"})
+    make_stick(a, {"HELLO   TXT": b"in the firmware's partition\n"}); efi = open(a, "rb").read()      # with a GPT, as Windows and macOS make them
+    make_stick(a, {"HELLO   TXT": b"behind two hubs\n"}); data = open(a, "rb").read()
+    write_gpt(a, 16384, [(EFI, 2048, 4096, efi), (DATA, 6144, 4096, data)])
     q = start(here, ["-device", "nec-usb-xhci,id=first", "-device", "usb-mouse,bus=first.0"] + XHCI +
               ["-device", "usb-hub,id=h1,bus=x.0,port=1", "-device", "usb-hub,id=h2,bus=x.0,port=1.2", "-device", "usb-kbd,bus=x.0,port=1.1",
                "-drive", "if=none,id=a,format=raw,file=" + a, "-device", "usb-storage,id=da,drive=a,bus=x.0,port=1.2.3"])

@@ -3,10 +3,10 @@
 
 Needs what qemu_aode.py needs, ao-os-usb.img (make usb), and edk2 for x86-64: it comes with QEMU, or as OVMF.
 The eMMC and the NVMe drive of the last parts are files of 4 GB in build/qemu-uefi, which the next run uses again.
-Usage: python tools/tests/qemu_uefi.py [stick|no_pit|emmc|nvme|bad_drives]
+Usage: python tools/tests/qemu_uefi.py [stick|no_pit|emmc|nvme|beside|bad_drives]
 """
 import os, shutil, subprocess, sys, time
-import qemu_aode, qemu_files
+import qemu_aode, qemu_files, qemu_usb
 from aode.screen import Desktop
 from qemu_files import EXE, ROOT, SYMS
 
@@ -75,6 +75,9 @@ def no_pit(here):
     finally: q.close()
     return q.failed
 
+def whole(disk, start):
+    return subprocess.run([FSCK, "-n", "-o", str(start), disk], stdout=subprocess.DEVNULL).returncode == 0
+
 def install(here, kind, found, device, uefi):
     """The disk holds somebody's data: it is left alone until the installer is told to use it."""
     chip, size, theirs = os.path.join(here, "disk.img"), 4 << 30, b"their data " * 6000
@@ -112,7 +115,9 @@ def install(here, kind, found, device, uefi):
         q3.say("cat kept.txt", "it-is-here")
         if "intel-iommu" in str(uefi): q3.type("write b.txt through\n"); q3.say("cat b.txt", "through"); q3.say("sysinfo", "IOMMU:  on, 0 stopped")
     finally: q3.close()
-    q2.check("its volume is whole", subprocess.run([FSCK, "-n", chip], stdout=subprocess.DEVNULL).returncode == 0)
+    parts = qemu_usb.read_gpt(chip)
+    q2.check("it is in a partition of the firmware's kind", parts == [(qemu_usb.EFI, 2048, size // 512 - 4096)])
+    q2.check("its volume is whole", whole(chip, 2048))
     return q.failed + q2.failed + q3.failed
 
 def emmc(here):
@@ -125,6 +130,48 @@ def nvme(here):
     """The last time with an IOMMU before the drive."""
     drive = ["-drive", "if=none,id=m,format=raw,file=" + os.path.join(here, "disk.img"), "-device", "nvme,serial=1,drive=m"]
     return install(here, "NVMe", "NVMe drive found", drive, ["-device", "intel-iommu,aw-bits=48"] + drive)
+
+def beside(here):
+    """Into the free space between two partitions of somebody else, and then once more over itself."""
+    disk, sectors, theirs = os.path.join(here, "disk.img"), 1 << 20, os.urandom(1 << 20)
+    others = [(qemu_usb.DATA, 2048, 204800, theirs), (qemu_usb.DATA, 819200, 204800, theirs[::-1])]
+    qemu_usb.write_gpt(disk, sectors, others)
+    def untouched():
+        with open(disk, "rb") as f:
+            boot = f.read(512); f.seek(2048 * 512); a = f.read(204800 * 512); f.seek(819200 * 512); b = f.read(204800 * 512)
+        return boot[:446] == bytes(446) and a == theirs.ljust(len(a), b"\0") and b == theirs[::-1].ljust(len(b), b"\0")
+    drive = ["-drive", "if=none,id=m,format=raw,file=" + disk, "-device", "nvme,serial=1,drive=m"]
+    failed = 0
+    for again in (False, True):
+        q = Laptop(here, drive if again else usb_stick(here) + drive)
+        try:
+            q.check("UEFI starts AO OS", q.wait_shell())
+            if again: q.say("mounts", "/ FAT32"); q.type("write old.txt x\n")
+            q.type("clear\n"); q.type("install\n")
+            if not again:
+                q.check("the free space is offered", q.wait_for("3. Free space on this computer's internal storage (NVMe, 299 MB)", 5))
+                q.type("3")
+            q.check("it says what it will do", q.wait_for("erase all data of AO OS" if again else "changes the partition table", 5)); time.sleep(0.5)
+            if not again:
+                q.type("y"); time.sleep(1); q.type("2")
+                q.check("too large for FAT16: refused with nothing written", q.wait_for("choose FAT32", 5) and qemu_usb.read_gpt(disk) == [p[:3] for p in others])
+                q.type("clear\n"); q.type("install\n"); time.sleep(1); q.type("3")
+            for answer in "y3n": time.sleep(1); q.type(answer)
+            done = q.wait_for("Installation complete", 60)
+            q.check("it installs", done)
+            if not done: print(q.screen()); return q.failed
+        finally: q.close()
+        q.check("the others are as they were", untouched())
+        q.check("and the table has all three", sorted(qemu_usb.read_gpt(disk), key=lambda p: p[1]) == [others[0][:3], (qemu_usb.EFI, 206848, 612352), others[1][:3]])
+        failed += q.failed
+    q = Laptop(here, drive)
+    try:
+        q.check("UEFI starts what was installed", q.wait_shell())
+        q.type("clear\n"); q.type("ls\n"); time.sleep(1); q.check("it is new", "welcome.txt" in q.screen() and "old.txt" not in q.screen())
+        q.type("write kept.txt it-is-here\n"); time.sleep(1)
+    finally: q.close()
+    q.check("its volume is whole, and nobody else's was touched", whole(disk, 206848) and untouched())
+    return failed + q.failed
 
 def bad_drives(here):
     """One with sectors of 4096 bytes, and one that lets a write wait for a minute."""
@@ -150,7 +197,7 @@ def bad_drives(here):
     finally: q.close()
     return q.failed
 
-PARTS = [stick, no_pit, emmc, nvme, bad_drives]
+PARTS = [stick, no_pit, emmc, nvme, beside, bad_drives]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
