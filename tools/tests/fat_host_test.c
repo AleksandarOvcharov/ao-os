@@ -213,6 +213,16 @@ static void long_names(void) {
     fat_get_disk_info(&total, &used1, &spare);
     CHECK(used1 >= used0);                           /* the directory may have grown */
     CHECK(fat_chdir("..") == 0); CHECK(fat_rmdir("Long directory name") == 0); CHECK(listed("Long directory name") == 0);
+    /* New names: short to long and back, another spelling, folders; the content stays. */
+    CHECK(fat_create("a.txt", "same", 4) == 0 && fat_create("b.txt", "other", 5) == 0 && fat_mkdir("dir") == 0);
+    CHECK(fat_rename("a.txt", "b.txt") != 0 && fat_rename("a.txt", "dir") != 0 && fat_rename("none", "c") != 0 && fat_rename("a.txt", "x:y") != 0);
+    CHECK(fat_rename("a.txt", "A much longer name.text") == 0 && listed("a.txt") == 0 && listed("A much longer name.text") == 1);
+    CHECK(fat_rename("A much longer name.text", "a MUCH longer name.text") == 0 && listed("a MUCH longer name.text") == 1);
+    CHECK(fat_rename("a MUCH longer name.text", "a.txt") == 0 && listed("a MUCH longer name.text") == 0);
+    CHECK(fat_rename("a.txt", "A.TXT") == 0 && fat_read("a.txt", out, &got, sizeof(out)) == 0 && got == 4 && memcmp(out, "same", 4) == 0);
+    CHECK(fat_chdir("dir") == 0 && fat_create("in", "in", 2) == 0 && fat_rename(".", "x") != 0 && fat_rename("..", "x") != 0 && fat_chdir("..") == 0);
+    CHECK(fat_rename("dir", "The folder") == 0 && fat_chdir("dir") != 0 && fat_chdir("The folder") == 0 && fat_delete("in") == 0 && fat_chdir("..") == 0);
+    CHECK(fat_rmdir("The folder") == 0 && fat_delete("a.txt") == 0 && fat_delete("b.txt") == 0);
     /* A failed overwrite leaves the old content alone. */
     CHECK(fat_create("keep.txt", "precious", 8) == 0);
     fail_data = 1; CHECK(fat_create("keep.txt", "!new", 4) != 0); fail_data = 0;

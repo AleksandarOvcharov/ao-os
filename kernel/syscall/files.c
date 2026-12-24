@@ -261,3 +261,12 @@ int sys_close(int fd) {
     fd_table[fd].used = 0;
     return 0;
 }
+
+int sys_rename(uint64_t path_addr, uint64_t name_addr) {
+    process_t* p = process_get_current();
+    if (!p || user_str_len(path_addr) < 0 || user_str_len(name_addr) < 0) return -1;
+    if (enter(p->cwd) != 0) return -1;
+    int r = fs_rename((const char*)(uintptr_t)path_addr, (const char*)(uintptr_t)name_addr);
+    leave();
+    return r;
+}

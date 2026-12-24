@@ -27,6 +27,7 @@ int fs_list(fs_file_info_t** files, int* count);
 const char* fs_get_type(void);
 int fs_mkdir(const char* name);
 int fs_rmdir(const char* name);
+int fs_rename(const char* path, const char* name);  /* a file or folder gets a new name where it is; -1 if that one is taken */
 int fs_chdir(const char* name);
 const char* fs_getcwd(void);
 void fs_cwd_into(char* out, uint32_t size);     /* a copy that stays yours */

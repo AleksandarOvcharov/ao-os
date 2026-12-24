@@ -31,6 +31,7 @@ int sys_chdir(uint64_t name_addr);
 int sys_getcwd(uint64_t addr, uint32_t len);
 int sys_rmdir(uint64_t name_addr);
 int sys_unlink(uint64_t name_addr);
+int sys_rename(uint64_t path_addr, uint64_t name_addr);
 
 /* gfx.c */
 int sys_getkey(void);

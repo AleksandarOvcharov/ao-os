@@ -69,6 +69,7 @@ typedef unsigned long uintptr_t;
 #define SYS_WRITE_FILE  54
 #define SYS_CLIP_SET    55
 #define SYS_CLIP_GET    56
+#define SYS_RENAME      57
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -258,6 +259,11 @@ static inline int ao_mkdir(const char* name) {
 }
 
 /* Deletes an empty folder. */
+/* Gives a file or folder a new name in the folder it is in; -1 if there is one with that name. */
+static inline int ao_rename(const char* path, const char* name) {
+    return syscall(SYS_RENAME, (uintptr_t)path, (uintptr_t)name, 0);
+}
+
 static inline int ao_rmdir(const char* name) {
     return syscall(SYS_RMDIR, (uintptr_t)name, 0, 0);
 }

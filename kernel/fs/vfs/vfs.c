@@ -261,6 +261,14 @@ int vfs_rmdir(const char* path) {
     return close_path(&p, p.ops->rmdir ? p.ops->rmdir(p.name) : -1);
 }
 
+int vfs_rename(const char* path, const char* name) {
+    place_t p;
+    if (!name || !*name || strcmp(name, ".") == 0 || strcmp(name, "..") == 0) return -1;
+    for (const char* c = name; *c; c++) if (*c == '/') return -1;
+    if (open_path(path, &p) != 0) return -1;
+    return close_path(&p, p.ops->rename ? p.ops->rename(p.name, name) : -1);
+}
+
 int vfs_chdir(const char* path) {
     place_t p;
     const char* sub;

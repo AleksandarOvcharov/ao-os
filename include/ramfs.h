@@ -32,6 +32,7 @@ int ramfs_delete(const char* name);
 int ramfs_list(fs_file_info_t** files, int* count);
 int ramfs_mkdir(const char* name);
 int ramfs_rmdir(const char* name);
+int ramfs_rename(const char* from, const char* to);
 int ramfs_chdir(const char* name);
 const char* ramfs_getcwd(void);
 

@@ -196,6 +196,18 @@ int ramfs_rmdir(const char* name) {
     return 0;
 }
 
+int ramfs_rename(const char* from, const char* to) {
+    uint64_t flags = lock();
+    int i = find(from), taken = find(to);
+    int ok = i >= 0 && valid_name(to) && (taken < 0 || taken == i);
+    if (ok) {
+        memset(files[i].name, 0, MAX_FILENAME);
+        strncpy(files[i].name, to, MAX_FILENAME - 1);
+    }
+    unlock(flags);
+    return ok ? 0 : -1;
+}
+
 int ramfs_chdir(const char* name) {
     if (!name || !*name || strcmp(name, "/") == 0) {
         cwd_index = RAMFS_ROOT;
