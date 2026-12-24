@@ -1,6 +1,6 @@
 /* fsck-ao - read-only FAT12/FAT16/FAT32 consistency checker (host tool).
  *
- *   fsck-ao [-v] IMAGE        exit 0 = clean, 1 = inconsistencies found, 2 = usage/IO
+ *   fsck-ao [-v] [-o FIRST_SECTOR] IMAGE        exit 0 = clean, 1 = inconsistencies found, 2 = usage/IO
  *
  * Checks, in the spirit of `fsck.fat -n`:
  *   - boot sector fields, signature, and that the cluster count matches the type
@@ -40,8 +40,10 @@ static void err(const char* fmt, ...) {
 static uint16_t rd16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static uint32_t rd32(const uint8_t* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
 
+static uint32_t volume_at;  /* of a partition: its first sector */
+
 static int read_sector(uint32_t lba, uint8_t* buf) {
-    if (host_seek(img, (int64_t)lba * SS, SEEK_SET) != 0 || fread(buf, 1, SS, img) != SS) return -1;
+    if (host_seek(img, ((int64_t)volume_at + lba) * SS, SEEK_SET) != 0 || fread(buf, 1, SS, img) != SS) return -1;
     return 0;
 }
 
@@ -152,13 +154,14 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-v")) verbose = 1;
         else if (!strcmp(argv[i], "-n") || !strcmp(argv[i], "-r")) { /* accepted for fsck.fat compatibility */ }
+        else if (!strcmp(argv[i], "-o") && i + 1 < argc) volume_at = (uint32_t)strtoul(argv[++i], 0, 10);
         else path = argv[i];
     }
-    if (!path) { fprintf(stderr, "usage: fsck-ao [-v] IMAGE\n"); return 2; }
+    if (!path) { fprintf(stderr, "usage: fsck-ao [-v] [-o FIRST_SECTOR] IMAGE\n"); return 2; }
     img = fopen(path, "rb");
     if (!img) { perror(path); return 2; }
     if (host_seek(img, 0, SEEK_END) != 0) { fprintf(stderr, "fsck-ao: cannot size image\n"); return 2; }
-    uint64_t file_sectors = (uint64_t)host_tell(img) / SS;
+    uint64_t file_sectors = (uint64_t)host_tell(img) / SS - volume_at;
 
     uint8_t boot[SS];
     if (read_sector(0, boot) != 0) { fprintf(stderr, "fsck-ao: cannot read boot sector\n"); return 2; }
