@@ -1,5 +1,6 @@
 /* notepad.aob [file]: a text editor. Ctrl+N: new, Ctrl+O: open, Ctrl+S: save, Ctrl+Q: quit.
- * The mouse or Shift with the arrows, Home and End selects; Ctrl+A: all, Ctrl+C: copy, Ctrl+X: cut, Ctrl+V: paste. */
+ * The mouse or Shift with the arrows, Home and End selects; Ctrl+A: all, Ctrl+C: copy, Ctrl+X: cut, Ctrl+V: paste.
+ * Ctrl+Z: undo, Ctrl+F: find, Ctrl+G: the next one. */
 #include "notepad.h"
 
 static int selecting;               /* the mouse button went down in the text */
@@ -12,10 +13,10 @@ static void open_file(void) {
 AO_NEEDS(AO_READ | AO_WRITE);
 
 void _start(void) {
-    static char labels[] = "New|Open|Save|Save as";
+    static char labels[] = "New|Open|Save|Save as|Find";
     if (ui_open("Notepad", 560, 400, draw) != 0) ao_exit(1);
     ui_drags = 1;
-    nbuttons = ui_row(buttons, 4, 6, 6, labels);
+    nbuttons = ui_row(buttons, 5, 6, 6, labels);
 
     char file[256] = "";                    /* a name with spaces comes in pieces */
     for (int i = 1, n = 0; i < ao_argc(); i++) {
@@ -41,6 +42,8 @@ void _start(void) {
         else if (ui_clicked(&e, &buttons[1]) || key == UI_CTRL('o')) open_file();
         else if (ui_clicked(&e, &buttons[2]) || key == UI_CTRL('s')) save(0);
         else if (ui_clicked(&e, &buttons[3])) save(1);
+        else if (ui_clicked(&e, &buttons[4]) || key == UI_CTRL('f')) find();
+        else if (key == UI_CTRL('g')) find_next();
         else if (key == UI_CTRL('c')) copy();
         else if (key == UI_CTRL('a')) { mark = 0; cursor = size; goal = cursor - line_start(cursor); }
         else if (key) edit_key(key);

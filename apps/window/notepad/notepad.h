@@ -25,7 +25,7 @@ void put_cursor(int line, int col);
 void follow(void);
 
 /* draw.c */
-extern ui_button_t buttons[4];
+extern ui_button_t buttons[5];
 extern int nbuttons;
 void draw(void);
 
@@ -39,5 +39,10 @@ int may_lose(void);
 /* edit.c */
 int copy(void);
 void edit_key(int key);
+void forget_changes(void);          /* there is nothing to undo in another file */
+
+/* find.c */
+void find(void);
+void find_next(void);
 
 #endif

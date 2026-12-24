@@ -20,6 +20,7 @@ static void show_name(void) {
 void empty(void) {
     size = cursor = mark = top = left = goal = dirty = utf8 = 0;
     text[0] = name[0] = '\0';
+    forget_changes();
     show_name();
 }
 

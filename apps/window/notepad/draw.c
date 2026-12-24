@@ -1,6 +1,6 @@
 #include "notepad.h"
 
-ui_button_t buttons[4];
+ui_button_t buttons[5];
 int nbuttons;
 
 void draw(void) {
