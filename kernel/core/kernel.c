@@ -22,6 +22,7 @@
 #include "aode.h"
 #include "usb.h"
 #include "mmc.h"
+#include "nvme.h"
 #include "iommu.h"
 #include "smp.h"
 
@@ -87,6 +88,7 @@ void kernel_main(void) {
 
     iommu_init();           /* before any driver that lets a device reach the memory */
     mmc_init();
+    nvme_init();
 
     klog_info("Looking for USB devices...");
     usb_init();
