@@ -34,6 +34,8 @@ jobs:
         run: make test-aode
       - name: The browser's addresses and pages
         run: make test-browser
+      - name: What the programs work out
+        run: make test-apps
       - name: Shell file commands
         run: make test-shell
       - name: Network parsers

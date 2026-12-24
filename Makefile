@@ -37,7 +37,7 @@ KERNEL_OBJS = $(C_SRCS:%.c=$(BUILD_DIR)/%.o) $(BUILD_DIR)/apps_data.o
 # apps/window/ open a window on the desktop, those in apps/terminal/ run in its terminal. A program is
 # NAME.c, or a folder NAME/ with a main.c; all .c files there and one folder below belong to it.
 APP_CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -O2 -nostdlib -mno-red-zone -mno-sse -fpie -pie -fvisibility=hidden \
-             -Ilib/include -Iinclude -e _start -Wl,--no-dynamic-linker -Wl,-z,max-page-size=4096
+             -Ilib/include -Iinclude -Iapps -e _start -Wl,--no-dynamic-linker -Wl,-z,max-page-size=4096
 # The C library of programs. Only what a program uses gets into it; main() instead of _start() is one such use.
 LIBAO = $(BUILD_DIR)/libao.a
 LIBAO_OBJS = $(patsubst %.c,$(BUILD_DIR)/%.o,$(wildcard lib/*/*.c))
@@ -48,6 +48,9 @@ app_srcs = $(wildcard apps/*/$1.c apps/*/$1/*.c apps/*/$1/*/*.c) $(SRCS_$1)
 # The browser has the kernel's HTTP parsers
 SRCS_browser = $(addprefix $(KERNEL_DIR)/net/http/,url.c headers.c body.c) $(KERNEL_DIR)/lib/string.c
 FLAGS_browser = -I$(KERNEL_DIR)/net/http -Iinclude
+# The weather gets its answers as the browser gets pages
+SRCS_weather = $(wildcard apps/window/browser/net/*.c) $(SRCS_browser)
+FLAGS_weather = $(FLAGS_browser) -Iapps/window/browser
 
 KERNEL_ELF  = $(BUILD_DIR)/ao-os.elf
 KERNEL_BIN  = $(BUILD_DIR)/ao-os.bin
@@ -58,7 +61,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory test-qemu-process host-tools
+.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-apps test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory test-qemu-process host-tools
 
 all: iso
 
@@ -147,7 +150,7 @@ usb: ao-os-usb.img
 run: iso
 	qemu-system-x86_64 -drive file=$(ISO_FILE),format=raw,index=0,media=disk \
 	                    -netdev user,id=n0 -device ne2k_pci,netdev=n0,mac=52:54:00:12:34:56 \
-	                    -serial stdio -m 32
+	                    -serial stdio -m 32 -rtc base=localtime
 
 # AO OS's own FAT formatter / checker (no dosfstools needed)
 $(BUILD_DIR)/mkfs-ao: $(wildcard tools/mkfs/*) tools/hostio.h | $(BUILD_DIR)
@@ -194,7 +197,7 @@ run-disk: iso floppy.img
 	qemu-system-x86_64 -drive file=$(ISO_FILE),format=raw,index=0,media=disk \
 	                    -drive file=floppy.img,format=raw,if=ide \
 	                    -netdev user,id=n0 -device ne2k_pci,netdev=n0,mac=52:54:00:12:34:56 \
-	                    -serial stdio -m 32
+	                    -serial stdio -m 32 -rtc base=localtime
 
 test-fat:
 	sh tools/tests/test-fat.sh
@@ -213,6 +216,10 @@ test-aode:
 # The browser's addresses and pages
 test-browser:
 	sh tools/tests/test-browser.sh
+
+# Tables, pictures, days, games: what the programs work out
+test-apps:
+	sh tools/tests/test-apps.sh
 
 # Host-side test of the shell's mv and tree on a FAT image
 test-shell:
