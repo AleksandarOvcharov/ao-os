@@ -79,6 +79,7 @@ unsigned char translate_scancode(unsigned char scancode) {
             case 0x47: return KEY_HOME + with_shift;
             case 0x4F: return KEY_END + with_shift;
             case 0x53: return KEY_DELETE;
+            case 0x37: return KEY_PRINT;
             default: return 0;
         }
     }

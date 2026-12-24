@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|busy|files|browser|bar|bulgarian|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|busy|files|browser|bar|bulgarian|leaving|memory|install]
 """
 import http.server, os, re, shutil, struct, subprocess, sys, threading, time
 import qemu_files
@@ -122,7 +122,7 @@ def desktop(q):
     q.check("its button on the bar minimizes it", q.windows() == 2 and q.wall(x + 640, y + 480))
     q.click(450, BAR + 12); q.point(900, 600); q.shot("restored")
     q.check("and brings it back", q.at(x + 100, y + 100) == WHITE)
-    q.click(*close_box(2, 640)); time.sleep(1)
+    q.click(*close_box(2, 640)); time.sleep(0.5); q.key("n"); time.sleep(1)
     q.check("its close button ends it", q.windows() == 1)
 
     q.click(20, BAR + 12); q.point(60, BAR - 100); q.shot("menu")
@@ -243,6 +243,27 @@ def tools(q):
     q.key("ctrl-q"); time.sleep(0.7)
     q.check("and Ctrl+Q closes it", q.windows() == 1)
     q.say("echo alive", "\nalive")
+
+def pictures(q):
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(2), 2); time.sleep(1)
+    x, y = window(2)
+    RED, GREEN, BACK = (0xFF, 0x55, 0x55), (0x55, 0xFF, 0x55), (0x10, 0x18, 0x20)
+    for a, b in (((100, 150), (300, 150)), ((300, 150), (300, 350)), ((300, 350), (100, 350)), ((100, 350), (100, 150))):
+        q.drag(x + a[0], y + a[1], x + b[0], y + b[1])
+    q.key("f"); q.click(x + 6 + 30 * 4 + 14, y + 50); q.click(x + 200, y + 250); q.point(x + 500, y + 440); q.shot("filled")
+    q.check("fill stays inside the lines", q.at(x + 200, y + 200) == GREEN and q.at(x + 105, y + 340) == GREEN and q.at(x + 100, y + 250) == WHITE and q.at(x + 50, y + 250) == BACK)
+    q.key("ctrl-z"); time.sleep(0.3); q.shot("undone"); q.check("undo", q.at(x + 200, y + 200) == BACK and q.at(x + 100, y + 250) == WHITE)
+    q.key("ctrl-z"); q.key("ctrl-s"); q.type("box\n"); time.sleep(1.5)
+    q.key("c"); time.sleep(0.3); q.shot("cleared"); q.check("clear", q.at(x + 200, y + 200) == BACK)
+    q.key("ctrl-o"); time.sleep(0.4); q.key("n"); time.sleep(0.4); q.type("box.bmp\n"); time.sleep(1.5); q.shot("opened")
+    q.check("a saved picture opens as it was", q.at(x + 200, y + 200) == GREEN and q.at(x + 100, y + 250) == WHITE and q.at(x + 50, y + 250) == BACK)
+    q.key("print"); time.sleep(4); q.shot("printed"); screen = q.pixels
+    q.key("ctrl-o"); q.type("/screen1.bmp\n"); time.sleep(3); q.click(x + 640 - 29, y - 11); time.sleep(1); q.point(1000, 700); q.shot("screen")
+    x, y = 4, 24
+    q.check("Print Screen saves the screen", all(q.at(x + a, y + 68 + b) == tuple(screen[(b * 1024 + a) * 3:(b * 1024 + a) * 3 + 3]) for a in range(0, 900, 37) for b in range(0, 600, 31)))
+    q.type("q"); time.sleep(0.7); q.click(700, 480); q.say("ls", "screen1.bmp (2359350 bytes)")
 
 def busy(q):
     """A program that never waits (two bytes: jmp to itself) must leave the others their turn."""
@@ -460,7 +481,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, clipboard, tools, busy, files, browser, bar, bulgarian, leaving, memory, install]
+PARTS = [desktop, settings, notepad, clipboard, tools, pictures, busy, files, browser, bar, bulgarian, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)

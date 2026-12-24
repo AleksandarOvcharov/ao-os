@@ -64,10 +64,14 @@ int  frame_hit(const window_t* win, int x, int y);
 
 /* compose.c */
 void compose_reset(int screen_w, int screen_h);
+void compose_strip(canvas_t* c);                 /* the picture as it is now, in this part of the screen */
 void compose_run(void);         /* draws what was damaged since the last time */
 
+/* shot.c */
+void screenshot(int screen_w, int screen_h);     /* into a file; the bar says which */
+
 /* input.c */
-void input_reset(void);
+void input_reset(int screen_w, int screen_h);
 void input_run(void);
 
 /* termwin.c */

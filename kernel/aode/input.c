@@ -10,9 +10,10 @@ static window_t* held;          /* the window a button went down in: it gets eve
 static int action;              /* HIT_TITLE: moving it, HIT_RESIZE, HIT_INSIDE: its program's */
 static int title_id;            /* the window whose title was clicked last, and when: for the double click */
 static uint32_t title_at;
+static int screen_w, screen_h;
 static int grab_x, grab_y;      /* moving: pointer minus corner; resizing: pointer minus size */
 
-void input_reset(void) { held = 0; title_id = 0; }
+void input_reset(int w, int h) { held = 0; title_id = 0; screen_w = w; screen_h = h; }
 
 static void to_program(window_t* win, const mouse_event_t* e) {
     mouse_event_t r = *e;
@@ -111,6 +112,7 @@ void input_run(void) {
     while (mouse_next_event(&e)) mouse(&e);
     for (uint8_t k; (k = keyboard_take()) != 0; ) {
         if (k == KEY_ALT_SHIFT) tray_language();
+        else if (k == KEY_PRINT) screenshot(screen_w, screen_h);
         else if (!taskbar_key(layout_key(k))) key(k);           /* the terminal stays English: its commands are */
     }
 }

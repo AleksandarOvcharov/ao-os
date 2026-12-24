@@ -15,6 +15,7 @@
 #define KEY_HOME     0x89
 #define KEY_END      0x8A
 #define KEY_DELETE   0x8B
+#define KEY_PRINT    0x8C
 #define KEY_SHIFT    0x10    /* added to KEY_UP...KEY_END while Shift is held; only the desktop's programs see it */
 
 /* Without the desktop, or for its terminal, Shift changes nothing about an arrow. */

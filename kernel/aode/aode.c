@@ -86,7 +86,7 @@ static void desktop_main(void) {
     aode_config_load();
     desktop_init(w, h);
     taskbar_init(w, h);
-    input_reset();
+    input_reset(w, h);
     mouse_flush();
     mouse_get(&x, &y, &buttons);
     gfx_cursor_move(x, y);

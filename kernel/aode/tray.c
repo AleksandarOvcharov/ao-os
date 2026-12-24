@@ -11,10 +11,10 @@
 #define CLOCK_W 100
 #define TIP_H   52
 
-enum { LANGUAGE, BATTERY, NETWORK, SOUND, SIGNS };
+enum { LANGUAGE, BATTERY, NETWORK, SOUND, SIGNS, NEWS };
 
 static int screen_w, bar_y, has_battery, online;
-static int tip;                         /* the sign that is told about, or -1 */
+static int tip;                         /* the sign that is told about, NEWS, or -1 */
 static char tip_text[2][40];
 static char clock_text[6], date_text[11];
 
@@ -69,6 +69,13 @@ static void write_tip(void) {
         address(tip_text[1], net_get_config()->ip);
     } else if (net_get_status()->driver == NET_DRIVER_NONE) tell("Network: not connected", "No supported network card.");
     else tell("Network: not connected", "The network does not answer.");
+}
+
+void tray_tell(const char* first, const char* second) {
+    damage_tip();
+    tip = NEWS;
+    tell(first, second);
+    damage_tip();
 }
 
 void tray_language(void) {

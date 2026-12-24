@@ -32,6 +32,7 @@ void tray_init(int screen_w, int bar_y);
 int  tray_x(void);                      /* it takes the bar from here to its right end */
 void tray_draw(canvas_t* c);
 void tray_press(int x);                 /* tells about the sign there, or hides that again (x < 0) */
+void tray_tell(const char* first, const char* second);      /* shows this until the next click */
 void tray_language(void);               /* goes to the other keyboard language */
 void tray_second(void);                 /* once a second: damages what changed */
 

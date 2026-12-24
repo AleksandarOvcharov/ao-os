@@ -42,17 +42,21 @@ static int covers(const window_t* w, const canvas_t* c) {
         && w->y + w->h + 2 * BORDER + TITLE_H >= c->y + c->h;
 }
 
-static void draw(const rect_t* r) {
+void compose_strip(canvas_t* c) {
     window_t* stack[MAX_WINDOWS];
     int n = window_stack(stack);
     window_t* front = window_focused();
+    int first = n - 1;                          /* nothing behind a window that covers it all is drawn */
+    while (first >= 0 && !covers(stack[first], c)) first--;
+    if (first < 0) { desktop_draw(c); first = 0; }
+    for (int i = first; i < n; i++) if (!stack[i]->minimized) frame_draw(c, stack[i], stack[i] == front);
+    taskbar_draw(c);
+}
+
+static void draw(const rect_t* r) {
     for (int y = r->y0; y < r->y1; y += STRIP_H) {
         canvas_t c = { strip, r->x0, y, r->x1 - r->x0, r->y1 - y < STRIP_H ? r->y1 - y : STRIP_H };
-        int first = n - 1;                      /* nothing behind a window that covers it all is drawn */
-        while (first >= 0 && !covers(stack[first], &c)) first--;
-        if (first < 0) { desktop_draw(&c); first = 0; }
-        for (int i = first; i < n; i++) if (!stack[i]->minimized) frame_draw(&c, stack[i], stack[i] == front);
-        taskbar_draw(&c);
+        compose_strip(&c);
         gfx_blit(c.x, c.y, c.w, c.h, strip);
     }
 }

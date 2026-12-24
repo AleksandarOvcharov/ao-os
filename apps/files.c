@@ -92,15 +92,19 @@ static void start(const char* cmd) {
     else if (!ui_windowed) ao_waitpid(pid, 0, 0);       /* it has the screen until it ends */
 }
 
-static int is_program(const char* name) {
-    size_t n = ao_strlen(name);
-    return n > 4 && (ao_strcmp(name + n - 4, ".aob") == 0 || ao_strcmp(name + n - 4, ".AOB") == 0);
+/* end: in small letters. */
+static int ends(const char* name, const char* end) {
+    size_t n = ao_strlen(name), k = ao_strlen(end);
+    if (n <= k) return 0;
+    for (size_t i = 0; i < k; i++) if ((name[n - k + i] | 32) != (end[i] | 32)) return 0;
+    return 1;
 }
 
 static void open_chosen(void) {
     const char* name = files[list.at].name;
     if (files[list.at].is_dir) { go(name); return; }
-    if (!is_program(name)) { start("/notepad.aob "); return; }
+    if (ends(name, ".bmp")) { start("/paint.aob "); return; }
+    if (!ends(name, ".aob")) { start("/notepad.aob "); return; }
 
     aob_header_t h;
     int fd = ao_open(name), n = ao_read(fd, (char*)&h, sizeof h);
