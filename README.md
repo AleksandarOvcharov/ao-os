@@ -159,7 +159,9 @@ Laptops since about 2016 have no BIOS. `make usb` builds `ao-os-usb.img`, which 
 3. Choose the stick in the firmware's boot menu.
 
 AO OS runs from the stick and leaves the laptop's own storage alone. `install` offers the internal eMMC or NVMe drive as another choice;
-that **erases Windows**, all of it.
+that **erases Windows**, all of it. On a computer started by UEFI it also offers the free space of such a drive, if its GPT has
+64 MB or more in one piece: AO OS gets a partition of its own and the others stay. Make the free space in the other system first,
+and have a copy of your files. Which system starts is then chosen in the firmware's boot menu.
 
 It was made for the Geo GeoBook 2e (Celeron N3450, 4 GB, 64 GB eMMC, 1366x768), but has only been tried in QEMU:
 
@@ -364,11 +366,11 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - Browser: 1 MB of a page at most; pages that are made by scripts stay empty. Forms and logging in work where a site does not need scripts for it; closing the browser logs out, and two browser windows do not share it. No files can be sent, a text area is one line, and going back empties what was typed.
 - IOMMU: Intel's only, not AMD's; without one, or if it was switched off in the firmware, devices reach all memory. The graphics processor's own IOMMU stays off.
 - UEFI: 64-bit firmware without Secure Boot, a screen with 32-bit color, and no boot menu (`install` in the shell does the same).
-  Whether a laptop starts from its eMMC or NVMe drive after `install` depends on its firmware: the disk has no partition table.
+- `install` makes a GPT on an eMMC or NVMe drive. The disk or stick AO OS was started from stays as it is, without a table if it had none.
 - NVMe: the first drive that works, with sectors of 512 bytes, up to 2 TB. A drive that does not answer for 10 seconds is off until the next start.
   One sector is written at a time, so installing on a large drive takes a while.
-- USB: only xHCI controllers (computers since about 2012). Sticks need FAT12/16/32, not exFAT, NTFS or GPT, and
-  512-byte sectors; only the first FAT partition is used. Pulling a stick out during a write can damage its files.
+- USB: only xHCI controllers (computers since about 2012). Sticks need FAT12/16/32, not exFAT or NTFS, and
+  512-byte sectors; only the first FAT partition is used, in an MBR or a GPT. Pulling a stick out during a write can damage its files.
   It is slower than the hardware allows, and a hub works at USB 2 speed
 - When the computer's own disk has AO OS too, one started from a stick uses, and installs to, the computer's disk
 - Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)
@@ -383,7 +385,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 
 - [ ] More complete UDP sockets and multi-listener dispatch
 - [ ] Better packet timeout tuning and interrupt diagnostics
-- [ ] exFAT and GPT on USB sticks
+- [ ] exFAT on USB sticks
 - [ ] FAT write optimizations
 - [ ] Certificate revocation checks
 

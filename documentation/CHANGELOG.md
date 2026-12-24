@@ -2,6 +2,14 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - GPT
+
+- `install` puts AO OS into a partition of a GPT on the eMMC or NVMe drive, so that firmware which wants a table finds it; it starts on a BIOS and on UEFI.
+- It can also use the free space of such a drive and leave the other partitions as they are (UEFI only).
+- Sticks and disks on USB with a GPT.
+- `install` says that a disk does not fit the chosen file system before it writes anything.
+- Tests: the GPT in `make test-fat`, a new part `beside` in `make test-qemu-uefi`.
+
 ## Unreleased - NVMe
 
 - NVMe drives. AO OS leaves one alone unless it was started from it; `install` offers it next to the disk AO OS runs from.
