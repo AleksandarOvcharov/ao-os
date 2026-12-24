@@ -5,13 +5,13 @@
 #define CELL 44
 
 static const uint32_t colors[] = {
-    0x008080, 0x000080, 0x004080, 0x3A6EA5, 0x008000, 0x556B2F,
+    0x2458E8, 0x000080, 0x5030D0, 0x3A6EA5, 0x008080, 0x008000,
     0x800000, 0x800080, 0x804000, 0x808080, 0xC0C0C0, 0x000000,
 };
 #define COLORS (int)(sizeof colors / sizeof colors[0])
 
-static uint32_t color = 0x008080;
-static int boot;
+static uint32_t color = 0x2458E8;
+static int boot, dark;
 
 static int hex(char c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -41,6 +41,7 @@ static void load(void) {
     text[n > 0 ? n : 0] = '\0';
     for (const char* p = text; *p; ) {
         if (starts(p, "boot=")) boot = p[5] == '1';
+        if (starts(p, "dark=")) dark = p[5] == '1';
         if (starts(p, "color=")) parse_color(p + 6, &color);
         while (*p && *p != '\n') p++;
         if (*p) p++;
@@ -53,10 +54,11 @@ static void hex_text(char* out) {
 }
 
 static void save(void) {
-    char text[] = "boot=0\ncolor=000000\n";
+    char text[] = "boot=0\ncolor=000000\ndark=0\n";
     if (boot) text[5] = '1';
     hex_text(text + 13);
     text[19] = '\n';
+    if (dark) text[25] = '1';
     if (ao_write_file(CONFIG, text, sizeof text - 1) != 0) ui_message("The settings could not be saved.", "OK");
 }
 
@@ -64,6 +66,13 @@ static ui_button_t other = { 16, 140, 0, "Other color..." };
 
 static int cell_x(int i) { return 16 + i % 6 * CELL; }
 static int cell_y(int i) { return 40 + i / 6 * CELL; }
+
+static void check(int y, int on, const char* text) {
+    ui_box(16, y, 16, 16, 1);
+    ao_fill_rect(17, y + 1, 14, 14, UI_PAPER);
+    if (on) ao_draw_text(20, y, "x", UI_TEXT, UI_PAPER);
+    ao_draw_text(40, y, text, UI_TEXT, UI_FACE);
+}
 
 static void draw(void) {
     char now[8];
@@ -78,16 +87,14 @@ static void draw(void) {
     hex_text(now);
     ao_draw_text(other.x + other.w + 12, other.y + 4, now, UI_TEXT, UI_FACE);
 
-    ui_box(16, 184, 16, 16, 1);
-    ao_fill_rect(17, 185, 14, 14, UI_PAPER);
-    if (boot) ao_draw_text(20, 184, "x", UI_TEXT, UI_PAPER);
-    ao_draw_text(40, 184, "Start the desktop at boot", UI_TEXT, UI_FACE);
+    check(184, boot, "Start the desktop at boot");
+    check(212, dark, "Dark windows");
 }
 
 AO_NEEDS(AO_READ | AO_WRITE);
 
 void _start(void) {
-    if (ui_open("Settings", 296, 216, draw) != 0) ao_exit(1);
+    if (ui_open("Settings", 296, 244, draw) != 0) ao_exit(1);
     other.w = ui_label_w(other.label);
     load();
     for (;;) {
@@ -106,6 +113,7 @@ void _start(void) {
             }
         }
         if (ui_hit(&e, 16, 180, 240, 24) || (e.type == UI_KEY && e.key == ' ')) { boot = !boot; save(); }
+        if (ui_hit(&e, 16, 208, 240, 24) || (e.type == UI_KEY && cp1251_latin(e.key) == 'd')) { dark = !dark; save(); }
     }
     ao_exit(0);
 }
