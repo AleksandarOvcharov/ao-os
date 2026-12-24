@@ -7,7 +7,7 @@
 page_t page;
 int top, nlines, chosen, cursor, field_at = -1;
 char field[URL_MAX], status[URL_MAX];
-ui_button_t buttons[2];
+ui_button_t buttons[3];
 static int lines[LINES + 1];            /* where each line starts in the text */
 
 control_t* control_of(int link) { return link && page.link_href[link] < 0 ? &page.controls[-1 - page.link_href[link]] : 0; }
@@ -118,9 +118,9 @@ static void draw_line(int n, int y) {
 }
 
 void draw(void) {
-    int from = buttons[1].x + buttons[1].w + 6, room = rows() * 16, bar = ui_w - UI_BAR, area = ui_h - TOP - BOTTOM;
+    int from = buttons[2].x + buttons[2].w + 6, room = rows() * 16, bar = ui_w - UI_BAR, area = ui_h - TOP - BOTTOM;
     ao_fill_rect(0, 0, ui_w, TOP, UI_FACE);
-    for (int i = 0; i < 2; i++) ui_draw_button(&buttons[i]);
+    for (int i = 0; i < 3; i++) ui_draw_button(&buttons[i]);
     ui_draw_field(from, 7, ui_w - from - 6, field, field_at);
     ao_fill_rect(0, TOP, bar, PAD, UI_PAPER);
     ao_fill_rect(0, TOP + PAD + room, bar, area - PAD - room, UI_PAPER);

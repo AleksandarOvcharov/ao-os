@@ -159,6 +159,60 @@ static void cookie_checks(void) {
     CHECK(gives("https://n499.com/", "", 0, "a=1") && gives("https://s.org/", "", 0, ""));
 }
 
+static const char answer[] = "<title>FrogFind!</title><form action=\"/\"><input type=\"text\" size=\"30\" name=\"q\" value=\"a &amp; b\"><a href=\"/options\">Options</a></form>"
+    "<hr><br><a href=\"/read?a=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FA_%26_B%2F&amp;k=x1\"><font size=\"4\"><b>A &amp; B</b></font></a><br>"
+    "<a href=\"/read?a=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FA_%26_B%2F&amp;k=x1\"><font>https://en.wikipedia.org/</font></a><br>Two <b>letters</b>.<br><br><br>"
+    "<a href=\"/read?a=http%3A%2F%2Fx.org%2F%22%3E%3Cb&amp;k=x1\"><b>X</b></a><br><a href=\"/read?a=http%3A%2F%2Fx.org&amp;k=x1\">x.org</a><br>&#1042;<br><br>\n<hr>\n"
+    "<center>Page 1 | <a href=\"/?q=a&p=2\">Next Page &gt;</a></center><br><a href=\"/more\"></a>";
+
+static char found[65536];
+
+static int holds(const char* s, const char* part) {
+    size_t n = strlen(part);
+    for (; *s; s++) if (strncmp(s, part, n) == 0) return 1;
+    return 0;
+}
+
+static const char* results(const char* in, int size, int max) {
+    char* copy = malloc((size_t)size + !size);              /* its own block: reading on is noticed */
+    memcpy(copy, in, (size_t)size);
+    int n = search_page(copy, size, found, max);
+    free(copy);
+    CHECK(n >= 0 && n < max);
+    found[n] = '\0';
+    return found;
+}
+
+static void search_checks(void) {
+    const char* p = results(answer, sizeof answer - 1, sizeof found);
+    CHECK(holds(p, "name=\"q\" value=\"a &amp; b\""));
+    CHECK(holds(p, "<code>en.wikipedia.org/wiki/A_&amp;_B</code><br><a href=\"https://en.wikipedia.org/wiki/A_&amp;_B/\">"));
+    CHECK(holds(p, "A &amp; B") && holds(p, "Two  letters .") && holds(p, "&#1042;"));
+    CHECK(holds(p, "<a href=\"http://x.org/%22%3E%3Cb\">"));        /* it cannot get out of its quotes */
+    CHECK(holds(p, "<a href=\"/read?a=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FA_%26_B%2F&amp;k=x1\">Only the text</a>"));
+    CHECK(holds(p, "<a href=\"/?q=a&p=2\">Next Page") && !holds(p, "options") && !holds(p, "/more"));
+    CHECK(!results("<h1>Something else</h1>", 23, sizeof found)[0]);
+    CHECK(!results("name=\"q\" value=\"x\">", 20, sizeof found)[0]);
+    for (int n = 0; n < (int)sizeof answer; n++) results(answer, n, sizeof found);
+    for (int max = 1; max < 2000; max += 7) results(answer, sizeof answer - 1, max);
+    unsigned r = 1;
+    static char wild[sizeof answer];
+    for (int k = 0; k < 20000; k++) {
+        memcpy(wild, answer, sizeof answer);
+        for (int i = 0; i < 6; i++) { r = r * 1103515245u + 12345u; wild[(r >> 8) % (sizeof answer - 1)] = "<>\"&%a/"[(r >> 4) % 7]; }
+        char* copy = malloc(sizeof answer - 1);
+        memcpy(copy, wild, sizeof answer - 1);
+        int n = search_page(copy, sizeof answer - 1, found, sizeof found);
+        free(copy);
+        if (n < 0 || n >= (int)sizeof found) { CHECK(0); break; }
+    }
+    char to[URL_MAX], big[URL_MAX + 1];
+    CHECK(are_words("two words") && are_words("cat") && are_words("what is 1.5") && !are_words("a.org") && !are_words("localhost") && !are_words("host:80/x") && !are_words("http://x/a b"));
+    CHECK(search_address("a&b \xD0\xB6+1", to) == 0 && strcmp(to, SEARCH_URL "a%26b+%D0%B6%2B1") == 0);
+    memset(big, '&', URL_MAX); big[URL_MAX] = '\0'; CHECK(search_address(big, to) == -1);
+    memset(big, 'a', URL_MAX); CHECK(search_address(big, to) == -1);
+}
+
 int main(void) {
     const char* b = "https://a.org/x/y.html?q=1";
     CHECK(join(b, "z.html", "https://a.org/x/z.html"));
@@ -211,6 +265,7 @@ int main(void) {
 
     form_checks();
     cookie_checks();
+    search_checks();
 
     /* Every beginning of a page, and pages with some bytes changed. */
     static const char all[] = "<!DOCTYPE html><title>T&eacute;</title><base href=\"/q\"><h2 id='b'>H</h2><!-- c --><ul><li><a href=\"x&#38;y\" id=b>l\xD0\xB6</a><ol><li>"

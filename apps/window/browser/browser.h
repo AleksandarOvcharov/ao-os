@@ -23,7 +23,7 @@ extern int cursor;                      /* in the chosen text field */
 extern char field[URL_MAX];             /* the address as it is typed */
 extern int field_at;                    /* the cursor in it; -1: the keys are for the page */
 extern char status[URL_MAX];
-extern ui_button_t buttons[2];
+extern ui_button_t buttons[3];
 control_t* control_of(int link);        /* 0: it is a real link */
 int is_text(const control_t* c);
 int rows(void);
@@ -37,9 +37,12 @@ void draw(void);
 void draw_status(void);
 
 /* navigate.c */
+#define HOME "about:home"
 extern char url[URL_MAX];               /* of the page that is shown */
 void show_message(const char* title, const char* text);
 void go(void);                          /* to what is typed as an address */
+const char* base(void);                 /* what addresses in the page start from */
+void home(void);
 void back(void);
 void reload(void);
 void activate(int link);                /* Enter or a click */

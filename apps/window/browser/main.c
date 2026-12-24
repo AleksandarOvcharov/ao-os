@@ -1,6 +1,6 @@
-/* browser.aob [address]: web pages as text with links, over http and https.
+/* browser.aob [address or words]: web pages as text with links, over http and https.
  * Click a link, or Tab and Enter. In a form: type, Enter sends it; the space bar ticks and chooses.
- * Backspace: back. Ctrl+L: the address. Ctrl+R: again. Esc: stop. */
+ * Backspace: back. Ctrl+L: the address, or words to look for. Ctrl+C: copy the address. Ctrl+R: again. Esc: stop. */
 #include "browser.h"
 
 static void page_key(int key) {
@@ -28,18 +28,26 @@ static void page_key(int key) {
     else if (key == AO_KEY_RIGHT) choose(1);
 }
 
+/* The chosen link's, or the page's. */
+static void copy_address(void) {
+    const char* what = url;
+    static char to[URL_MAX];
+    if (chosen && !control_of(chosen) && url_join(base(), page.hrefs + page.link_href[chosen], to) == 0) what = to;
+    ao_strcpy(status, ao_clip_set(what, (uint32_t)ao_strlen(what)) == 0 ? "The address is copied." : "There is not enough memory to copy it.");
+}
+
 AO_NEEDS(AO_NET);
 
 void _start(void) {
-    static char labels[] = "Back|Again";
+    static char labels[] = "Back|Again|Home";
     if (ui_open("Browser", 720, 520, draw) != 0) ao_exit(1);
-    ui_row(buttons, 2, 6, 6, labels);
-    show_message("Browser", "Type an address above and press Enter.\n\n"
-        "Tab         the next link or field, Enter opens or sends it\nBackspace   back\nCtrl+L      the address\nCtrl+R      load the page again\n\n"
-        "Pages are shown as text: without pictures and scripts.\n"
-        "Who has logged in stays so until the browser is closed.");
-    if (ao_argc() > 1 && ao_strlen(ao_argv(1)) < URL_MAX) { ao_strcpy(field, ao_argv(1)); go(); }
-    else field_at = 0;
+    ui_row(buttons, 3, 6, 6, labels);
+    for (int i = 1, n = 0; i < ao_argc() && n + (int)ao_strlen(ao_argv(i)) + 2 < URL_MAX; i++) {    /* words come one by one */
+        if (i > 1) field[n++] = ' ';
+        ao_strcpy(field + n, ao_argv(i));
+        n += (int)ao_strlen(ao_argv(i));
+    }
+    if (field[0]) go(); else home();
 
     for (;;) {
         draw();
@@ -47,8 +55,10 @@ void _start(void) {
         ui_wait(&e);
         if (e.type == UI_CLOSE) break;
         if (e.type == UI_RESIZE) layout(1);
-        int key = e.type == UI_KEY ? e.key : 0, from = buttons[1].x + buttons[1].w + 6;
+        int key = e.type == UI_KEY ? e.key : 0, from = buttons[2].x + buttons[2].w + 6;
         if (ui_clicked(&e, &buttons[0])) back();
+        else if (ui_clicked(&e, &buttons[2])) home();
+        else if (key == UI_CTRL('c') && !is_text(control_of(chosen))) copy_address();
         else if (ui_clicked(&e, &buttons[1]) || key == UI_CTRL('r')) reload();
         else if (key == UI_CTRL('l') || ui_hit(&e, from, 7, ui_w - from - 6, 22)) {
             if (field_at < 0) { field[0] = '\0'; field_at = 0; }        /* a new one; Esc gives the old one back */

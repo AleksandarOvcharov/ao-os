@@ -58,4 +58,12 @@ int control_press(page_t* p, control_t* c, int key);     /* ticks it or chooses 
 /* The form's names and values with '&' between them, sent with this button (0: Enter). The length, or -1: too much. */
 int form_data(const page_t* p, int form, const control_t* button, char* out, int max);
 
+
+/* search.c */
+#define SEARCH_URL "https://frogfind.com/?q="
+int are_words(const char* typed);                       /* rather than an address */
+int search_address(const char* words, char* out);       /* out has room for URL_MAX. 0, or -1: too long */
+/* Makes a page of our own of the service's: each result with a link to the place itself. Its size, or 0: it is not such a page. */
+int search_page(const char* in, int size, char* out, int max);
+
 #endif
