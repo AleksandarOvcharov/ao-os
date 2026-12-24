@@ -9,7 +9,7 @@
  * The FAT volume counts all of this as reserved sectors. */
 #define BOOT_STAGE2_SECTORS      6
 #define BOOT_KERNEL_LBA          7
-#define BOOT_KERNEL_MAX_SECTORS  1536     /* 768 KiB */
+#define BOOT_KERNEL_MAX_SECTORS  2000     /* 1000 KiB; the linker script stops it at 1 MiB */
 #define BOOT_RESERVED_SECTORS    2048     /* 1 MiB */
 
 #endif
