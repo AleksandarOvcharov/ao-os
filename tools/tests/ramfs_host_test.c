@@ -8,6 +8,8 @@ void free(void*);
 static int live, fail_alloc;
 void* kmalloc(__SIZE_TYPE__ n) { if (fail_alloc) return 0; live++; return malloc(n); }
 void kfree(void* p) { if (p) { live--; free(p); } }
+uint64_t pmm_alloc_pages(uint64_t n) { if (fail_alloc) return 0; live++; return (uint64_t)(uintptr_t)malloc(n * 4096); }
+void pmm_free_pages(uint64_t p, uint64_t n) { (void)n; live--; free((void*)(uintptr_t)p); }
 void klog_info(const char* m) { (void)m; }
 
 static int checks, failed;
