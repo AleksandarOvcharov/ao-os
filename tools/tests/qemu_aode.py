@@ -100,7 +100,7 @@ def window(n):
     """The corner of the inside of the n-th window opened since the desktop started."""
     return 124 + 28 * ((n - 1) % 8), 40 + 28 * ((n - 1) % 8)
 
-def icon(n): return 56, 28 + 72 * n         # files, notepad, paint, snake, settings, browser, calculator
+def icon(n): return 56, 28 + 72 * n         # files, notepad, paint, snake, settings, browser, calculator, tasks
 
 def close_box(n, w): return window(n)[0] + w - 11, window(n)[1] - 11
 
@@ -127,7 +127,7 @@ def desktop(q):
 
     q.click(20, BAR + 12); q.point(60, BAR - 100); q.shot("menu")
     q.check("the start menu opens", max(q.at(200, BAR - 8)) < 70)
-    q.click(60, BAR - 10 - 5 * 26 + 13); time.sleep(1); q.shot("snake")       # the last five: snake, sort, tail, wc, Exit
+    q.click(60, BAR - 10 - 6 * 26 + 13); time.sleep(1); q.shot("snake")       # the last six: snake, sort, tail, tasks, wc, Exit
     q.check("and starts snake", q.windows() == 2 and q.at(window(3)[0] + 300, window(3)[1] + 31) == (0x55,) * 3)
     q.key("up"); time.sleep(5); q.shot("snake_over")                # it runs into the wall above
     x, y = window(3)
@@ -234,6 +234,15 @@ def tools(q):
     q.click(x + 100, y + 104 + 6 + 43 * 5 + 15); time.sleep(0.3); q.key("ctrl-c"); q.type("1/0\n"); time.sleep(0.3); q.shot("calculator")
     q.click(300, 480); q.type("echo "); q.key("ctrl-v"); q.type("\n"); time.sleep(0.5)
     q.check("keys and buttons work out 12.5*4/8, and it can be copied", "\n6.25" in q.screen())
+    q.click(*icon(7), 2); time.sleep(3.5); q.shot("tasks")
+    x, y = window(3)
+    q.check("tasks opens", q.windows() == 3)
+    q.key("pgdn"); q.key("delete"); time.sleep(0.4); q.key("esc"); q.key("up"); time.sleep(0.2); q.shot("chosen"); q.key("delete"); time.sleep(0.4); q.shot("end"); q.key("ret"); time.sleep(1); q.shot("ended")
+    q.check("tasks ends the calculator, which has no say", q.windows() == 2)
+    q.key("pgup"); q.key("delete"); time.sleep(0.4); q.shot("system"); q.key("ret"); time.sleep(0.3)
+    q.key("ctrl-q"); time.sleep(0.7)
+    q.check("and Ctrl+Q closes it", q.windows() == 1)
+    q.say("echo alive", "\nalive")
 
 def files(q):
     q.wait_boot()

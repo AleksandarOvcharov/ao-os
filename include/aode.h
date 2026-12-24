@@ -17,6 +17,7 @@ void aode_process_gone(uint64_t pid);   /* a process ended; interrupts off */
 /* The calling program's window, for its system calls while the desktop runs. The
  * pointers are already checked. Drawing opens a window if it has none. */
 int  aode_has_window(void);
+int  aode_has_keys(void);           /* its window is the one in front */
 int  aode_window(const char* title, int w, int h);
 int  aode_window_size(int* w, int* h);
 int  aode_screen(int* w, int* h);

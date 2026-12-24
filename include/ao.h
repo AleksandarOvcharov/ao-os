@@ -70,6 +70,8 @@ typedef unsigned long uintptr_t;
 #define SYS_CLIP_SET    55
 #define SYS_CLIP_GET    56
 #define SYS_RENAME      57
+#define SYS_PROCESSES   58
+#define SYS_END_PROCESS 59
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -479,6 +481,30 @@ static inline int ao_spawn(const char* cmdline) {
 
 static inline int ao_getpid(void) { return syscall(SYS_GETPID, 0, 0, 0); }
 static inline int ao_getppid(void) { return syscall(SYS_GETPPID, 0, 0, 0); }
+
+/* A process, for ao_processes(). */
+typedef struct {
+    uint64_t cpu;               /* time on the processor, in the units of ao_usage_t.now */
+    uint32_t pid;
+    uint32_t memory_kb;         /* its own: code, stack and heap */
+    uint32_t system;            /* 1: a part of the kernel, which cannot be ended */
+    char name[32];
+} ao_process_t;
+
+typedef struct {
+    uint64_t now;
+    uint32_t memory_kb, free_kb;        /* the computer's */
+} ao_usage_t;
+
+/* What is running: how many of them are in out (at most max). usage may be 0. */
+static inline int ao_processes(ao_process_t* out, int max, ao_usage_t* usage) {
+    return syscall(SYS_PROCESSES, (uintptr_t)out, (uint64_t)max, (uintptr_t)usage);
+}
+
+/* Ends any program, not only a child, at once. Only for the program that has the keyboard. 0 or -1. */
+static inline int ao_end_process(int pid) {
+    return syscall(SYS_END_PROCESS, (uint64_t)pid, 0, 0);
+}
 
 /* Signals yourself or a child. */
 static inline int ao_kill(int pid, int sig) {

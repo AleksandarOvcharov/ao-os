@@ -250,6 +250,23 @@ def calculator():
             i.paint(key, mix((Y - y) / 5, *((0xFFC060, 0xE88818) if c == 3 else (0xFFFFFF, 0xC8D0DC))))
     return i
 
+def tasks():
+    i = Icon()
+    body = rounded(3, 6, 45, 42, 4)
+    i.shadow(body, .8, 1.8, 1.4, .5)
+    i.paint(body, mix((Y - 6) / 36, 0xF4F7FC, 0xB8C2D2))
+    i.bevel(body, .8, .35)
+    glass = rounded(6.5, 9.5, 41.5, 38.5, 2)
+    i.paint(glass, mix((Y - 9) / 30, 0x0C2A30, 0x0A1820))
+    for v in range(12, 42, 5): i.paint(both(glass, line([(v, 9), (v, 39)], .35)), 0x40A090, .35)
+    for v in range(14, 39, 5): i.paint(both(glass, line([(6, v), (42, v)], .35)), 0x40A090, .35)
+    wave = [(6.5, 31), (12, 29), (16, 31), (20, 16), (24, 34), (28, 22), (32, 27), (36, 19), (41.5, 23)]
+    i.paint(both(glass, poly(*wave, (41.5, 40), (6.5, 40))), 0x30D890, .28)
+    i.paint(both(glass, soft(line(wave, 2.6), .8)), 0x40F0A0, .6)
+    i.paint(both(glass, line(wave, 1.5)), 0x8CFFC8)
+    i.paint(both(glass, poly((6, 9), (30, 9), (16, 39), (6, 39))), 0xFFFFFF, .07)
+    return i
+
 def terminal():
     i = Icon()
     body = rounded(3, 7, 45, 41, 4)
@@ -322,7 +339,7 @@ def mains():
 
 def main():
     out = ['/* The desktop\'s icons. Made by tools/icons.py: change the drawings there. */', '#include "icons.h"', ""]
-    apps, signs = (files, notepad, paint, snake, settings, browser, calculator), (search, net_on, net_off, sound_off, battery, mains)
+    apps, signs = (files, notepad, paint, snake, settings, browser, calculator, tasks), (search, net_on, net_off, sound_off, battery, mains)
     wanted = [(d, 48) for d in apps] + [(d, 24) for d in apps + (terminal, program)] + [(d, 20) for d in signs]
     table, sheet, place = [], Image.new("RGBA", (8 * 202, 620), (26, 29, 40, 255)), [0, 0]
     for draw, size in wanted:

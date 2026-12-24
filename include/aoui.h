@@ -32,7 +32,7 @@
 
 #define UI_CTRL(c) ((c) - 'a' + 1)
 
-enum { UI_KEY = 1, UI_MOUSE, UI_RESIZE, UI_CLOSE };
+enum { UI_KEY = 1, UI_MOUSE, UI_RESIZE, UI_CLOSE, UI_TICK };
 
 typedef struct {
     int type;
@@ -44,6 +44,7 @@ static int ui_w, ui_h;          /* the window's inside */
 static int ui_windowed;         /* 0: the whole screen, without the desktop */
 static void (*ui_draw)(void);   /* the program's own drawing, for what a box covered */
 static volatile int ui_closing;
+static int ui_every, ui_last;   /* more than 0: a UI_TICK after so many hundredths of a second */
 static int ui_moves;            /* 1: the program wants to see moves and releases of the mouse too */
 
 static void ui_on_term(int sig) { (void)sig; ui_closing = 1; }
@@ -80,6 +81,11 @@ static inline void ui_wait(ui_event_t* e) {
         if (ao_mouse_event(&e->mouse) == 1) {
             if (!ui_moves && (e->mouse.type == AO_MOUSE_MOVED || e->mouse.type == AO_MOUSE_RELEASED)) continue;
             e->type = UI_MOUSE;
+            return;
+        }
+        if (ui_every && ao_uptime() - ui_last >= ui_every) {
+            ui_last = ao_uptime();
+            e->type = UI_TICK;
             return;
         }
         ao_sleep_ticks(1);

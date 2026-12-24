@@ -72,6 +72,8 @@ typedef struct {
     uint64_t parent_pid;        /* only the parent (or the shell) may wait */
     int detached;               /* 1 = background process, reap automatically */
     uint64_t wake_tick;
+    uint64_t cpu_time;          /* how long it ran, in the processor's own ticks */
+    int waiting;                /* 1: it only halts the CPU until something happens */
     int urgent;                 /* runs as soon as it wakes, not when its turn comes */
 
     /* -1 = normal terminal/keyboard; else an index into pipe.c's pipe
@@ -113,6 +115,7 @@ void process_detach(uint64_t pid);
  * the process's code/API/argv pages - see PROC_LOADING. */
 void process_activate(uint64_t pid);
 void process_sleep_ticks(uint64_t ticks);
+uint64_t process_clock(void);       /* the unit of cpu_time; what the caller used until now is in its cpu_time */
 void process_idle(void);    /* for loops that wait: others run, or the CPU halts until an interrupt */
 int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags);
 int process_write_user(process_t* p, uint64_t virt, const void* data, uint64_t size);

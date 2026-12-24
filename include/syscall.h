@@ -61,6 +61,8 @@
 #define SYS_CLIP_SET    55
 #define SYS_CLIP_GET    56
 #define SYS_RENAME      57
+#define SYS_PROCESSES   58
+#define SYS_END_PROCESS 59
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -89,6 +91,20 @@ typedef struct {
 #define AO_MOUSE_LEFT   1
 #define AO_MOUSE_RIGHT  2
 #define AO_MOUSE_MIDDLE 4
+
+/* A process, for SYS_PROCESSES. */
+typedef struct {
+    uint64_t cpu;               /* time on the processor, in the units of ao_usage_t.now */
+    uint32_t pid;
+    uint32_t memory_kb;         /* its own: code, stack and heap */
+    uint32_t system;            /* 1: a part of the kernel, which cannot be ended */
+    char name[32];
+} ao_process_t;
+
+typedef struct {
+    uint64_t now;
+    uint32_t memory_kb, free_kb;        /* the computer's */
+} ao_usage_t;
 
 void syscall_init(void);
 int  syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3);

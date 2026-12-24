@@ -118,6 +118,12 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
         case SYS_KILL:
             return sys_kill((int)arg1, (int)arg2);
 
+        case SYS_PROCESSES:
+            return sys_processes(arg1, (int)arg2, arg3);
+
+        case SYS_END_PROCESS:
+            return sys_end_process((int)arg1);
+
         case SYS_FWRITE:
             return sys_fwrite((int)arg1, arg2, (uint32_t)arg3);
 

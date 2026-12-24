@@ -1,6 +1,7 @@
 /* The timer-driven round-robin scheduler and sleeping. */
 #include "process_internal.h"
 #include "panic.h"
+#include "entropy.h"
 
 static int scheduling_enabled = 0;
 
@@ -28,19 +29,41 @@ static process_t* wake_sleepers(void) {
 /* Lets another ready process run now (int 0x81, irq.asm). Returns at once if there is none. */
 static void yield(void) { asm volatile("int $0x81" ::: "memory"); }
 
+static uint64_t measured;       /* until here the time is given to somebody */
+
+uint64_t process_clock(void) {
+    uint64_t flags = arch_irq_save();
+    uint32_t lo, hi;
+    asm volatile("rdtsc" : "=a"(lo), "=d"(hi));
+    uint64_t now = (uint64_t)hi << 32 | lo;
+    if (current_process && current_process->state == PROC_RUNNING && !current_process->waiting) current_process->cpu_time += now - measured;
+    measured = now;
+    arch_irq_restore(flags);
+    return now;
+}
+
+static void halt(void) {
+    process_clock();
+    current_process->waiting = 1;
+    asm volatile("sti; hlt");
+    process_clock();
+    current_process->waiting = 0;
+}
+
 void process_idle(void) {
     uint32_t before = timer_get_ticks();
     yield();
-    if (timer_get_ticks() == before) asm volatile("sti; hlt");
+    if (timer_get_ticks() == before) halt();
 }
 
 void process_sleep_ticks(uint64_t ticks) {
     if (!current_process || current_process->pid == 0 || ticks == 0) return;
+    process_clock();
     current_process->wake_tick = timer_get_ticks() + ticks;
     current_process->state = PROC_SLEEPING;
     while (current_process->state == PROC_SLEEPING) {
         yield();
-        if (current_process->state == PROC_SLEEPING) asm volatile("sti; hlt");
+        if (current_process->state == PROC_SLEEPING) halt();
         if (signal_interrupted()) {          /* wake early for the handler */
             current_process->state = PROC_RUNNING;
             break;
@@ -55,6 +78,7 @@ static uint64_t switch_from(uint64_t current_rsp, process_t* next) {
     if (current_rsp < (uint64_t)(uintptr_t)current_process->kernel_stack ||
         *(uint64_t*)(uintptr_t)current_process->kernel_stack != STACK_GUARD) panic("Kernel stack overflow");
 
+    process_clock();
     /* Save current process state */
     current_process->kernel_rsp = current_rsp;
     if (current_process->state == PROC_RUNNING) {

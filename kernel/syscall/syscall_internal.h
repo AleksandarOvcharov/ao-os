@@ -63,6 +63,8 @@ int sys_tlsconnect(uint64_t host_addr, uint32_t port);
 int sys_spawn(uint64_t cmd_addr);
 int sys_waitpid(int pid, uint64_t status_addr, int options);
 int sys_kill(int pid, int sig);
+int sys_processes(uint64_t out_addr, int max, uint64_t usage_addr);
+int sys_end_process(int pid);
 int sys_tlserror(uint64_t addr, uint32_t len);
 void sys_net_exit(void);
 
