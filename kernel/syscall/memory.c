@@ -1,6 +1,7 @@
 /* The program's heap and mappings. */
 #include "syscall_internal.h"
 #include "fs.h"
+#include "shared.h"
 #include "string.h"
 #include "vfs.h"
 
@@ -26,8 +27,22 @@ int64_t sys_mmap(uint64_t name_addr, uint64_t size) {
         if (!ok) return -1;
     }
     kmutex_lock(&p->memory);
-    int64_t at = (int64_t)process_map(p, size, file);
+    int64_t at = (int64_t)process_map(p, size, file, 0);
     kmutex_unlock(&p->memory);
+    return at;
+}
+
+/* size bytes that every program sees which gives the same name. Their address, or -1. */
+int64_t sys_shared(uint64_t name_addr, uint64_t size) {
+    process_t* p = process_get_current();
+    char name[32];
+    if (user_str_copy(name, name_addr, sizeof name) < 0) return -1;
+    int n = shared_open(name, size);
+    if (n < 0) return -1;
+    kmutex_lock(&p->memory);
+    int64_t at = (int64_t)process_map(p, size, "", n + 1);
+    kmutex_unlock(&p->memory);
+    if (at == -1) shared_drop(n);
     return at;
 }
 

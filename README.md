@@ -121,7 +121,7 @@ ao-os/
 │   ├── sync/            # The mutex of the kernel
 │   ├── smp/             # Several processors: starting them, the kernel's lock
 │   ├── syscall/         # System call dispatch and handlers
-│   ├── ipc/             # Pipes
+│   ├── ipc/             # Pipes, shared memory
 │   ├── fs/              # VFS, FAT12/16/32 (fat/), RAM fs, /proc and /dev, system files (system.c)
 │   ├── drivers/         # display, input, storage, usb, pci, iommu, serial, time, net
 │   ├── net/             # core, link, ip, transport (udp, tcp/), dhcp, dns,
@@ -134,7 +134,7 @@ ao-os/
 │   ├── installer/       # OS installer
 │   └── lib/             # String and memory functions
 ├── apps/                # Programs that every installation gets
-│   ├── terminal/        #   find, fm, grep, head, more, sort, tail, wc
+│   ├── terminal/        #   find, fm, grep, head, more, service, sort, tail, wc
 │   └── window/          #   files, paint, settings, snake, and
 │       ├── notepad/     #   the text editor
 │       └── browser/     #   the browser: page/ (HTML to text), net/ (addresses, cookies, HTTP)
@@ -209,7 +209,7 @@ Programs are C files built into `.aob` files (`make host-tools` once, then):
 make -C examples
 ```
 
-Programs that every installation gets are in `apps/` (`browser.aob`, `files.aob`, `notepad.aob`, `settings.aob`, `fm.aob`, `more.aob`, `grep.aob`, `sort.aob`, `head.aob`, `tail.aob`, `wc.aob`, `find.aob`, `snake.aob`, `paint.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file in `apps/terminal/` or `apps/window/`, or a folder with a `main.c` if it has several; `documentation/AODE_APPS.md` shows how to give it a window.
+Programs that every installation gets are in `apps/` (`browser.aob`, `files.aob`, `notepad.aob`, `settings.aob`, `fm.aob`, `more.aob`, `grep.aob`, `sort.aob`, `head.aob`, `tail.aob`, `wc.aob`, `find.aob`, `service.aob`, `snake.aob`, `paint.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file in `apps/terminal/` or `apps/window/`, or a folder with a `main.c` if it has several; `documentation/AODE_APPS.md` shows how to give it a window.
 
 The network examples in `examples/` (copy their `.aob` files to a disk AO OS can read):
 
@@ -226,13 +226,27 @@ To reach the server from the host in QEMU, forward a port by adding
 At most 8 TCP connections, 4 listening ports, 8 UDP sockets and 4 TLS
 connections exist at once, shared with the kernel.
 
+## Services
+
+A service is a program that runs in the background from the start. Make `/etc/services.cfg`, with a name and a command on each
+line, and restart:
+
+```
+# what runs from the start
+web /user/httpd.aob
+```
+
+`service` shows what they do; `service stop web`, `service start web` and `service restart web` control one. A service that fails
+starts again after a second, and stays off after five failures in a row, each within ten seconds. What it prints is in
+`/tmp/web.log` until the next restart; it gets no keys. At most 16. A change to the file counts from the next restart.
+
 ## Folders
 
 | Folder | What is in it |
 |--------|---------------|
 | `/user` | your files; a shell starts here, and `cd` alone comes back |
 | `/bin` | programs. Type a name without `.aob` to run one from any folder; copy your own here too |
-| `/etc` | settings (`aode.cfg`) and the version of the system files |
+| `/etc` | settings (`aode.cfg`, `services.cfg`) and the version of the system files |
 | `/dev` | devices: `null`, `zero`, `random` |
 | `/proc` | what is running (`processes`), and the network (`net`) |
 | `/tmp` | in memory: empty after every restart |
@@ -354,7 +368,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - When the computer's own disk has AO OS too, one started from a stick uses, and installs to, the computer's disk
 - Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)
 - Programs are flat images without dynamic linking or shared libraries; there is no ELF support, by design. What a program may do is what it says itself (`AO_NEEDS`): that protects from its mistakes, not from its author
-- Inter-process communication is limited to pipes, without names. In the shell one `|` per line, from a program or a printing command (`cat`, `ls`, ...) into a program
+- Inter-process communication: pipes, without names, and shared memory (`ao_shared`), up to 16 pieces of 4 MB, which any program with `AO_START` can open. In the shell one `|` per line, from a program or a printing command (`cat`, `ls`, ...) into a program
 - Memory: the first 2 GB are used. There is no swapping, and memory that programs were promised can run out when they touch it. A mapped file is a copy: changes are not saved
 - Signals: SIGINT (Ctrl+C), SIGKILL, SIGTERM, SIGUSR1/2 and SIGCHLD. Handlers run
   one at a time; `ao_sleep_ticks`, `ao_waitpid` and `ao_accept` return early for
@@ -366,7 +380,6 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - [ ] Better packet timeout tuning and interrupt diagnostics
 - [ ] exFAT and GPT on USB sticks
 - [ ] FAT write optimizations
-- [ ] Shared memory
 - [ ] Certificate revocation checks
 
 ## Documentation

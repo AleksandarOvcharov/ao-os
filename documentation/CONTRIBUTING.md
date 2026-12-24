@@ -76,7 +76,7 @@ make run
 | `test-qemu-aode` | the desktop, its programs, the command line, several terminals, Cyrillic and the installer, by mouse and keyboard |
 | `test-qemu-smp` | 1, 2, 4 and 8 processors: speed, many processes at once, killing one that runs elsewhere |
 | `test-qemu-memory` | program files, also damaged ones, and what a program may do; memory at the first touch, mappings, what ends a program, running out, and the kernel's own protection |
-| `test-qemu-process` | threads, locks, pipes, what children have as input and output, the C library, how programs with threads end; with 1 and 4 processors |
+| `test-qemu-process` | threads, locks, pipes, what children have as input and output, the C library, shared memory, services, how programs with threads end; with 1 and 4 processors |
 | `test-qemu-usb` | USB keyboard, mouse, sticks and hubs, pulling them out, and starting from a stick |
 
 GitHub runs all of them for every push to `main` and `aode-*` that changes more than documents, each QEMU group on a computer of its own, the first seven with the compiler's memory checkers.

@@ -28,11 +28,18 @@ int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags) {
     return result;
 }
 
-int process_unmap_user_page(process_t* p, uint64_t virt) {
-    if (!p || !p->is_user || !p->cr3) return -1;
+uint64_t process_forget_page(process_t* p, uint64_t virt) {
     uint64_t irq = arch_irq_save();
     uint64_t phys = vmm_unmap_page_in(p->cr3, virt);
     if (phys && p->threads > 1) tlb_flush_others(p->cr3);       /* before anyone else may get the page */
+    arch_irq_restore(irq);
+    return phys;
+}
+
+int process_unmap_user_page(process_t* p, uint64_t virt) {
+    if (!p || !p->is_user || !p->cr3) return -1;
+    uint64_t irq = arch_irq_save();
+    uint64_t phys = process_forget_page(p, virt);
     if (phys) pmm_free_page(phys);
     arch_irq_restore(irq);
     return phys ? 0 : -1;

@@ -7,12 +7,14 @@ import os, re, shutil, subprocess, sys, time
 import qemu_files
 from qemu_files import ROOT, SYMS, Qemu
 
+SERVICES = b"# a comment\r\ngood /process.aob serve\r\nbad /process.aob closed\nonce /process.aob say\nnone /nothing.aob\nbroken\n"
+
 def run(n):
     SYMS.update(qemu_files.kernel_symbols())
     qemu_files.PORT = 5820 + n
     qemu_files.OUT = os.path.join(ROOT, "build", "qemu-process", str(n))
     img = os.path.join(qemu_files.OUT, "user.img")
-    qemu_files.make_disk(img, {"PROCESS AOB": qemu_files.program("process"), "FAMILY  AOB": qemu_files.program("family")})
+    qemu_files.make_disk(img, {"PROCESS AOB": qemu_files.program("process"), "FAMILY  AOB": qemu_files.program("family"), "SERVICE CFG": SERVICES})
     start = shutil.copy(os.path.join(ROOT, "ao-os.iso"), qemu_files.OUT)       # QEMU lets nobody else open it
     q = Qemu(["-drive", "file=%s,format=raw,index=0,media=disk" % start, "-drive", "file=%s,format=raw,if=ide,index=1" % img, "-smp", str(n), "-m", "64"])
     failed = 0
@@ -39,6 +41,24 @@ def run(n):
         check("all memory came back (%d pages free, %d before)" % (free_pages(), before), free_pages() == before)
         text = command("family.aob", "family done")      # last: it leaves an orphan asleep
         check("family.aob", "family done" in text and "FAIL" not in text)
+        text = command("service", "does not run", 10)
+        check("service without its manager", "does not run" in text)
+        q.type("cp service.cfg /etc/services.cfg\n"); time.sleep(1); q.type("reboot\n"); time.sleep(4); q.wait_boot()
+        q.type("cd /\n"); time.sleep(6)
+        def states(): return {l.split()[0]: l.split()[1:4] for l in command("service", "none ", 10).split("\n") if len(l.split()) > 4}
+        now = states()
+        check("services start with the system", now["good"][0] == "running" and now["good"][2] == "0")
+        check("one that fails is tried again, and then no more", now["bad"][0] == "failed" and now["bad"][2] == "4")
+        check("one that is done stays so, and one is not there", now["once"][0] == "done" and now["none"][0] == "failed" and "broken" not in now)
+        check("what it prints is kept", "serving" in command("cat /tmp/good.log", "serving", 5))
+        command("kill " + now["good"][1], "killed", 5); time.sleep(2)
+        check("one that was killed comes back", states()["good"] != now["good"] and states()["good"][::2] == ["running", "1"])
+        check("it can be stopped", "stopping" in command("service stop good", "good:", 10))
+        time.sleep(1); check("and stays off", states()["good"][0] == "off")
+        check("and be started", "running" in command("service start good", "good:", 10))
+        pid = states()["good"][1]
+        command("service restart good", "good:", 10); time.sleep(1); check("and again", states()["good"][0] == "running" and states()["good"][1] != pid)
+        check("a wrong name is refused", "no service x" in command("service stop x", "service x", 10))
         q.type("clear\n"); q.type("echo still-here\n")
         check("the shell answers", q.wait_for("\nstill-here", 5))
     finally: q.close()

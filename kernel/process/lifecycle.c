@@ -27,6 +27,7 @@ void process_die(process_t* p, int exit_code) {
     /* Close its handles now, not only once someone reaps it: a process on
      * the other end of a pipe may be blocked waiting for exactly this. */
     handle_close_all(p);
+    process_drop_shared(p);
 }
 
 void process_exit(int exit_code) {

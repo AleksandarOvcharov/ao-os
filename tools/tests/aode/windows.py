@@ -211,8 +211,11 @@ def clipboard(q):
     q.click(*icon(1), 2); time.sleep(1)
     q.type("0123456789\n")
     for _ in range(6): q.key("ctrl-a"); q.key("ctrl-c"); q.key("right"); q.key("ctrl-v")
-    q.key("ctrl-a"); q.key("ctrl-c"); q.key("ctrl-q"); q.key("n"); time.sleep(1)
-    q.type("edit c.txt\n"); time.sleep(0.5); q.key("ctrl-v"); time.sleep(4); q.key("esc"); time.sleep(1)
+    q.key("ctrl-a"); q.key("ctrl-c"); q.key("ctrl-q"); q.key("n")
+    for _ in range(40):                                         # a busy computer takes longer to close it
+        if q.windows() == 1: break
+        time.sleep(0.25)
+    time.sleep(1); q.type("edit c.txt\n"); time.sleep(0.5); q.key("ctrl-v"); time.sleep(4); q.key("esc"); time.sleep(1)
     q.say("wc c.txt", "704")                                    # 64 lines: more than the keys that can wait
 
     q.say("echo b.txt", "\nb.txt")

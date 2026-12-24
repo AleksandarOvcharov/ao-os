@@ -7,6 +7,7 @@
 #include "crypto.h"
 #include "entropy.h"
 #include "fs.h"
+#include "shared.h"
 
 #define STACK_MAX  0x100000ull          /* 1 MiB */
 #define THREAD_STACK_MAX 0x40000ull     /* 256 KiB */
@@ -79,6 +80,7 @@ int process_fault(uint64_t addr, int there) {
     int result;
     if (vmm_user_range_ok(p->cr3, page, 1)) result = 0;         /* another thread touched it at the same time */
     else if (!a) result = FAULT_FORBIDDEN;
+    else if (a->shared) result = vmm_map_page_in(p->cr3, page, shared_page(a->shared - 1, page - a->start), a->flags | PTE_USER) == 0 ? 0 : FAULT_NO_MEMORY;
     else if (a->file[0]) result = fault_file(p, page, a);
     else result = process_map_user_page(p, page, a->flags) == 0 ? 0 : FAULT_NO_MEMORY;
     arch_irq_restore(flags);
@@ -131,6 +133,7 @@ static int area_new(process_t* p, int from, int to, uint64_t size) {
             taken |= p->areas[i].end && start <= page_up(p->areas[i].end) && p->areas[i].start <= start + page_up(size);
     } while (taken);
     p->areas[n].file[0] = '\0';
+    p->areas[n].shared = 0;
     p->areas[n].start = start;
     p->areas[n].end = start + size;
     return n;
@@ -139,14 +142,21 @@ static int area_new(process_t* p, int from, int to, uint64_t size) {
 static void area_free(process_t* p, area_t* a) {
     uint64_t start = a->start, end = a->end;
     a->start = end;                     /* empty: no thread gets a page there again. The place stays taken */
-    for (uint64_t va = start; va < end; va += PAGE_SIZE) process_unmap_user_page(p, va);
+    for (uint64_t va = start; va < end; va += PAGE_SIZE) {
+        if (a->shared) process_forget_page(p, va);
+        else process_unmap_user_page(p, va);
+    }
+    if (a->shared) shared_drop(a->shared - 1);
     a->end = 0;
 }
 
-uint64_t process_map(process_t* p, uint64_t size, const char* file) {
+uint64_t process_map(process_t* p, uint64_t size, const char* file, int shared) {
     uint64_t flags = arch_irq_save();   /* nobody touches it before it has its file */
     int n = area_new(p, AREA_MAPS, AREA_STACKS, size);
-    if (n >= 0) strcpy(p->areas[n].file, file);
+    if (n >= 0) {
+        strcpy(p->areas[n].file, file);
+        p->areas[n].shared = shared;
+    }
     arch_irq_restore(flags);
     return n < 0 ? AREA_NONE : p->areas[n].start;
 }
@@ -158,6 +168,10 @@ int process_unmap(process_t* p, uint64_t start) {
         return 0;
     }
     return -1;
+}
+
+void process_drop_shared(process_t* p) {
+    for (int i = AREA_MAPS; i < AREA_STACKS; i++) if (p->areas[i].end && p->areas[i].shared) area_free(p, &p->areas[i]);
 }
 
 int process_stack_new(process_t* p) { return area_new(p, AREA_STACKS, AREAS, THREAD_STACK_MAX); }

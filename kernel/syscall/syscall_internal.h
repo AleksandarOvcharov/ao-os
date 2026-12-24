@@ -55,6 +55,7 @@ int sys_mouse_event(uint64_t out);
 /* memory.c */
 int64_t sys_sbrk(int64_t delta);
 int64_t sys_mmap(uint64_t name_addr, uint64_t size);
+int64_t sys_shared(uint64_t name_addr, uint64_t size);
 int sys_munmap(uint64_t addr);
 
 /* process.c */

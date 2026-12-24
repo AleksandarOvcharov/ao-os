@@ -18,6 +18,7 @@
 #include "pci.h"
 #include "net.h"
 #include "crypto.h"
+#include "aob.h"
 #include "aode.h"
 #include "usb.h"
 #include "mmc.h"
@@ -122,6 +123,7 @@ void kernel_main(void) {
     usb_start();
 
     shell_init();
+    if (fs_read_at("/etc/services.cfg", 0, 0, 0) == 0) aob_spawn(FS_BIN "service", "service run", 1, 0);
     if (aode_boot_wanted() && !stay_in_shell()) aode_start();
     shell_run();
 

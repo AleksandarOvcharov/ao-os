@@ -70,6 +70,7 @@
 #define SYS_THREAD_JOIN 65
 #define SYS_WAIT_WORD   66
 #define SYS_WAKE_WORD   67
+#define SYS_SHARED      68
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0

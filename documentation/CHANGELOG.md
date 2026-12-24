@@ -2,6 +2,12 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Services and shared memory
+
+- `service`: programs that run in the background from the start of the system. `/etc/services.cfg` has a line for each, a name and its command; `service` shows them, `service start|stop|restart NAME` controls them. One that fails starts again after a second, but not after five failures in a row. What a service prints is in `/tmp/NAME.log`.
+- `ao_shared(name, size)`: memory that several programs see, also ones that did not start each other. Locks and `ao_wait` work in it. It needs the right `AO_START`.
+- Tests: in `make test-qemu-process`.
+
 ## Unreleased - Threads, pipes and a C library
 
 - Threads: `ao_thread_start`, `ao_thread_join`, up to eight besides the first one, at the same time on several processors; `ao_lock`/`ao_unlock`, conditions, and `ao_wait`/`ao_wake` to sleep on a number in memory. A program ends with all of its threads.

@@ -45,6 +45,7 @@ static int can(void) {
     ao_sockclose(fd);
     net += ao_resolve("10.0.2.2", &ip) == 0;
     int start = status_of("crash.aob ud") == 134;
+    if ((ao_shared("aob", 1) != (void*)-1) != start) return 99;
     if ((read && read != 4) || (write && write != 6) || (net && net != 3)) return 99;       /* only some ways are closed */
     return (read ? AO_READ : 0) | (write ? AO_WRITE : 0) | (start ? AO_START : 0) | (net ? AO_NET : 0);
 }

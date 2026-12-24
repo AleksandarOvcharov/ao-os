@@ -31,6 +31,7 @@ void process_init_stacks(void);
 void process_ready(process_t* p);    /* it may run: at once, if a processor has nothing to do */
 /* Turns the program p into a zombie: orphans its children, tells its parent. Call with interrupts off;
  * it runs no further once switched. One that has run ends by thread_end_program() (thread.h), which comes here. */
+uint64_t process_forget_page(process_t* p, uint64_t virt);      /* the page it was, or 0; it is not given back */
 void process_die(process_t* p, int exit_code);
 int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags);
 

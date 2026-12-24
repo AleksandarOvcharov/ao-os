@@ -168,6 +168,9 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         case SYS_MMAP:
             return sys_mmap(arg1, arg2);
 
+        case SYS_SHARED:
+            return sys_shared(arg1, arg2);
+
         case SYS_MUNMAP:
             return sys_munmap(arg1);
 

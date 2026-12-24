@@ -107,6 +107,15 @@ static int child(const char* what) {
         dprintf(2, "copied");
         return 7;
     }
+    if (!strcmp(what, "serve")) { puts("serving"); for (;;) ao_sleep_ticks(100); }
+    if (!strcmp(what, "share")) {       /* the other side of test_shared() */
+        volatile uint32_t* with = ao_shared("test", 8);
+        if (with == (void*)-1 || with[0] != 1) return 1;
+        with[1] = 0xA0;
+        with[0] = 2;
+        ao_wake(&with[0], 1);
+        return ao_wait(&with[0], 2, 300) == 0 && with[0] == 3 ? 8 : 2;
+    }
     if (!strcmp(what, "say")) { ao_print("said"); return 0; }
     if (!strcmp(what, "parent")) return status_of("process.aob say");      /* its child has its output */
     if (!strcmp(what, "closed")) return ao_read(0, line, 1) == -1 && ao_write("x", 1) == -1 ? 9 : 1;
@@ -241,6 +250,30 @@ static void test_pipes(void) {
     check("pipes-end", opened == 6 && ao_pipe(p[0]) == 0 && ao_close(p[0][0]) == 0 && ao_close(p[0][1]) == 0);
 }
 
+static void test_shared(void) {
+    int status;
+    volatile uint32_t* mine = ao_shared("test", 10000);
+    int empty = 1;
+    for (int i = 0; i < 2500; i++) empty &= mine[i] == 0;
+    mine[0] = 1;
+    int pid = ao_spawn("process.aob share");
+    for (int i = 0; i < 5 && mine[0] == 1; i++) ao_wait(&mine[0], 1, 100);
+    int seen = mine[0] == 2 && mine[1] == 0xA0;
+    ao_sleep_ticks(5);                  /* it sleeps now, or looks before it does */
+    mine[0] = 3;
+    ao_wake(&mine[0], 1);
+    check("shared", empty && seen && ao_waitpid(pid, &status, 0) == pid && status == 8);
+    uint32_t* again = ao_shared("test", 4);
+    check("shared-twice", again != mine && again[0] == 3 && ao_munmap((void*)mine) == 0 && again[1] == 0xA0);
+    check("shared-bigger", ao_shared("test", 20000) == (void*)-1);
+    ao_munmap(again);
+    again = ao_shared("test", 20000);
+    check("shared-gone", again[0] == 0 && ao_munmap(again) == 0);
+    check("shared-bad", ao_shared("", 8) == (void*)-1 && ao_shared("x", 0) == (void*)-1 && ao_shared("x", (size_t)-1) == (void*)-1
+          && ao_shared("x", 5 << 20) == (void*)-1 && ao_shared((char*)0x1000, 8) == (void*)-1
+          && ao_shared("a name that has thirty-two chars", 8) == (void*)-1);
+}
+
 static void test_library(int argc, char** argv) {
     char s[80];
     check("main", argc == 1 && !strcmp(argv[0], "process.aob") && !argv[1]);
@@ -268,6 +301,7 @@ int main(int argc, char** argv) {
     if (argc > 1) return child(argv[1]);
     test_library(argc, argv);
     test_pipes();
+    test_shared();
     test_threads();
     printf("process done, failures: %d\n", failures);
     return failures;

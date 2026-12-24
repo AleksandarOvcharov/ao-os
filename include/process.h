@@ -33,6 +33,7 @@ typedef struct {
     uint64_t start, end;        /* end 0: not there */
     uint64_t flags;
     char file[256];             /* what a mapping shows, from the root; empty: zeros */
+    int shared;                 /* memory of several programs (shared.h), its number + 1 */
 } area_t;
 
 typedef enum {
@@ -152,7 +153,8 @@ int process_fault_in_kernel(uint64_t addr);
 int process_touch(uint64_t addr, uint64_t size);    /* the same for a whole range, before the kernel uses it. 0 or -1 */
 #define AREA_NONE (~0ull)
 uint64_t process_heap_move(process_t* p, int64_t delta);    /* where its end was, or AREA_NONE */
-uint64_t process_map(process_t* p, uint64_t size, const char* file);    /* where it is, or AREA_NONE */
+uint64_t process_map(process_t* p, uint64_t size, const char* file, int shared);    /* where it is, or AREA_NONE */
+void process_drop_shared(process_t* p);     /* when it ends */
 int process_unmap(process_t* p, uint64_t start);
 int process_stack_new(process_t* p);        /* for a thread: the number of its area, or -1 */
 void process_stack_free(process_t* p, int area);

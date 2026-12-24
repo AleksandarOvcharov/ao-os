@@ -55,7 +55,7 @@ AO_NEEDS(AO_READ | AO_NET);     /* or AO_NEEDS(0); */
 |-------|-------|-----------------------|
 | `AO_READ` | 1 | opening files, looking into folders, changing the folder, `ao_mmap` of a file |
 | `AO_WRITE` | 2 | making, changing and deleting files and folders |
-| `AO_START` | 4 | starting programs |
+| `AO_START` | 4 | starting programs, and memory shared with others |
 | `AO_NET` | 8 | the network |
 
 The screen, the keyboard, the mouse, the clipboard, the clock and memory are for everyone. A program that is

@@ -5,6 +5,8 @@
 ### Core System
 - Child processes and signals: `ao_spawn`/`ao_waitpid`/`ao_kill`, user handlers, Ctrl+C
 - Threads, locks and conditions; pipes, and children with a pipe or a file as input, output or errors (`ao_spawn_with`)
+- Memory shared by name between programs (`ao_shared`)
+- Services: started with the system, again when they fail (`service`, `/etc/services.cfg`)
 - A C library for programs with `main`, `printf`, `malloc` and strings (`lib/`)
 - **Custom 2-Stage Bootloader**: Replaces GRUB, full control over boot sequence
   - Stage 1 (MBR): Loads stage 2 from disk
