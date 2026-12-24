@@ -27,7 +27,7 @@ uint64_t arch_irq_save(void) { return (uint64_t)irqs_off++; }
 void arch_irq_restore(uint64_t flags) { irqs_off = (int)flags; }
 process_t* process_get(uint64_t pid) { program.pid = pid; return &program; }
 void signal_post(process_t* p, int sig) { (void)p; last_signal = sig; }
-const uint8_t* gfx_font(void) { static uint8_t font[4096]; return font; }
+aode_config_t aode_config;
 void aode_damage(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
 
 void termwin_ask_close(window_t* win) { (void)win; }
@@ -58,6 +58,10 @@ static void test_order(void) {
     window_t* b = program_opens(2);
     window_t* c = program_opens(3);
     CHECK(strcmp(order(), "123") == 0 && window_focused() == c && window_next() == a);
+    window_show_desktop();
+    CHECK(!window_focused() && a->minimized && b->minimized && c->minimized);
+    window_show_desktop();
+    CHECK(strcmp(order(), "123") == 0 && window_focused() == c && !a->minimized && !b->minimized);
     wm_activate(a->id);
     CHECK(strcmp(order(), "231") == 0 && window_focused() == a);
     wm_activate(a->id);
@@ -85,6 +89,33 @@ static void test_order(void) {
     wm_activate(c->id);
     window_remove(a);
     CHECK(strcmp(order(), "3") == 0 && window_focused() == c);
+    close_all();
+}
+
+static void test_maximize(void) {
+    window_reset(W, H);
+    window_t* win = window_open("", 200, 100, 1, 1);
+    window_t* fixed = window_open("", 200, 100, 2, 0);
+    int x = win->x, y = win->y;
+    CHECK(frame_hit(win, x + BORDER + 200 - 11, y + 12) == HIT_CLOSE && frame_hit(win, x + BORDER + 200 - 29, y + 12) == HIT_MAXIMIZE
+        && frame_hit(win, x + BORDER + 200 - 47, y + 12) == HIT_MINIMIZE && frame_hit(win, x + BORDER + 200 - 65, y + 12) == HIT_TITLE);
+    CHECK(frame_hit(fixed, fixed->x + BORDER + 200 - 29, fixed->y + 12) == HIT_MINIMIZE);
+    window_maximize(win);
+    CHECK(win->maximized && !win->x && !win->y && win->w + 2 * BORDER == W && win->h + 2 * BORDER + TITLE_H + TASKBAR_HEIGHT == H);
+    window_maximize(win);
+    CHECK(!win->maximized && win->x == x && win->y == y && win->w == 200 && win->h == 100);
+    window_place(win, PLACE_RIGHT);
+    CHECK(win->maximized && win->x == W - W / 2 && !win->y && win->w + 2 * BORDER == W / 2);
+    window_place(win, PLACE_LEFT);
+    CHECK(!win->x && win->w + 2 * BORDER == W / 2);
+    window_maximize(win);
+    CHECK(!win->maximized && win->x == x && win->y == y && win->w == 200 && win->h == 100);
+    no_memory = 1;
+    window_maximize(win);
+    CHECK(!win->maximized && win->x == x && win->w == 200);
+    no_memory = 0;
+    window_maximize(fixed);
+    CHECK(!fixed->maximized && fixed->w == 200);
     close_all();
 }
 
@@ -224,6 +255,7 @@ static void test_closing(void) {
 int main(void) {
     test_order();
     test_limits();
+    test_maximize();
     test_sizes();
     test_moves();
     test_queues();

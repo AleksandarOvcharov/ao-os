@@ -60,6 +60,7 @@ int wm_list(wm_info_t* out, int max) {
         if (!win) break;
         last = out[n].id = win->id;
         memcpy(out[n].title, win->title, sizeof out[n].title);
+        strcpy(out[n].icon, win->term ? "terminal" : win->icon);
         out[n].minimized = win->minimized;
         out[n].focused = win == front;
         n++;
@@ -98,4 +99,17 @@ void wm_minimize(int id) {
         if (window_focused()) window_damage(window_focused());
     }
     arch_irq_restore(flags);
+}
+
+void window_show_desktop(void) {
+    static int ids[MAX_WINDOWS], n;             /* what it minimized the last time, back to front */
+    window_t* all[MAX_WINDOWS];
+    int seen = 0, have = window_stack(all), now[MAX_WINDOWS];
+    for (int i = 0; i < have; i++) if (!all[i]->minimized) now[seen++] = all[i]->id;
+    if (!seen) {
+        for (int i = 0; i < n; i++) wm_activate(ids[i]);
+        n = 0;
+        return;
+    }
+    for (n = 0; n < seen; n++) { ids[n] = now[n]; wm_minimize(now[n]); }
 }

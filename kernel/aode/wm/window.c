@@ -1,10 +1,11 @@
 /* Opening, resizing and removing windows, and their surfaces */
 #include "wm.h"
+#include "process.h"
 #include "entropy.h"
 #include "pmm.h"
 #include "string.h"
 
-#define KEEP (2 * BUTTON_W + 44)        /* this much of a title stays on the screen: the buttons and 40 pixels to drag */
+#define KEEP (3 * BUTTON_W + 44)        /* this much of a title stays on the screen: the buttons and 40 pixels to drag */
 
 static window_t windows[MAX_WINDOWS];
 static int next_id, screen_w, screen_h;
@@ -52,6 +53,8 @@ window_t* window_open(const char* title, int w, int h, uint64_t pid, int resizab
         win->id = next_id++;
         strncpy(win->title, title, sizeof win->title - 1);
         win->pid = pid;
+        process_t* program = process_get(pid);
+        if (program) strncpy(win->icon, program->name, sizeof win->icon - 1);
         win->w = w;
         win->h = h;
         win->pixels = pixels;
@@ -108,6 +111,31 @@ int window_resize(window_t* win, int w, int h) {
     free_surface(old, old_w, old_h);
     window_move(win, win->x, win->y);           /* a narrower one may have ended off the screen */
     return 0;
+}
+
+void window_place(window_t* win, int where) {
+    if (!win->resizable) return;
+    int x = win->x, y = win->y, w = win->w, h = win->h, outer = where == PLACE_ALL ? screen_w : screen_w / 2;
+    window_damage(win);
+    if (window_resize(win, outer - 2 * BORDER, screen_h - TASKBAR_HEIGHT - 2 * BORDER - TITLE_H) != 0) return;
+    win->x = where == PLACE_RIGHT ? screen_w - outer : 0;
+    win->y = 0;
+    if (!win->maximized) {
+        win->old_x = x;
+        win->old_y = y;
+        win->old_w = w;
+        win->old_h = h;
+    }
+    win->maximized = 1;
+    window_damage(win);
+}
+
+void window_maximize(window_t* win) {
+    if (!win->maximized) { window_place(win, PLACE_ALL); return; }
+    window_damage(win);
+    if (window_resize(win, win->old_w, win->old_h) != 0) return;
+    win->maximized = 0;
+    window_move(win, win->old_x, win->old_y);
 }
 
 void window_damage(const window_t* win) {
