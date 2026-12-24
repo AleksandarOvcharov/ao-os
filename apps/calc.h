@@ -16,6 +16,12 @@ typedef struct {
     int depth;
 } calc_state_t;
 
+/* A program's stack is small: so many brackets in each other, and no more. */
+#define CALC_DEPTH 20
+
+/* Reads what begins with a letter or '$', if a program has such things (sheet.h). */
+static calc_t (*calc_name)(calc_state_t* s);
+
 static calc_t calc_sum(calc_state_t* s);
 
 static calc_t calc_fail(calc_state_t* s, const char* why) {
@@ -57,6 +63,7 @@ static calc_t calc_times(calc_state_t* s, calc_t a, calc_t b) {
 }
 
 static calc_t calc_number(calc_state_t* s) {
+    if (calc_name && (*s->at == '$' || ((*s->at | 32) >= 'a' && (*s->at | 32) <= 'z'))) return calc_name(s);
     calc_t v = 0;
     int digits = 0, places = 0, point = 0;
     for (;; s->at++) {
@@ -80,14 +87,14 @@ static calc_t calc_value(calc_state_t* s) {
     s->percent = 0;
     if (*s->at == '-' || *s->at == '+') {
         int minus = *s->at++ == '-';
-        if (++s->depth > 100) return calc_fail(s, "This is too deep");
+        if (++s->depth > CALC_DEPTH) return calc_fail(s, "This is too deep");
         v = calc_value(s);
         s->depth--;
         return minus ? -v : v;
     }
     if (*s->at == '(') {
         s->at++;
-        if (++s->depth > 100) return calc_fail(s, "This is too deep");
+        if (++s->depth > CALC_DEPTH) return calc_fail(s, "This is too deep");
         v = calc_sum(s);
         s->depth--;
         s->percent = 0;
@@ -131,13 +138,8 @@ static calc_t calc_sum(calc_state_t* s) {
     return v;
 }
 
-/* Works out text. 0 and the result in out (at most 26 characters, rounded to 8 places), or what is wrong with it. */
-static const char* calc(const char* text, char out[32]) {
-    calc_state_t s = { text, 0, 0, 0 };
-    calc_t v = calc_sum(&s);
-    if (!s.error && *s.at) calc_fail(&s, "This cannot be read");
-    if (s.error) return s.error;
-
+/* v as text: at most 26 characters, rounded to 8 places. */
+static void calc_text(calc_t v, char out[32]) {
     int n = 0, minus = v < 0;
     v = calc_ratio(minus ? -v : v, 100);                    /* now with 8 places */
     char digits[40];
@@ -156,7 +158,15 @@ static const char* calc(const char* text, char out[32]) {
         out[k++] = digits[i];
     }
     out[k] = '\0';
-    return 0;
+}
+
+/* Works out text. 0 and the result in out, or what is wrong with it. */
+static inline const char* calc(const char* text, char out[32]) {
+    calc_state_t s = { text, 0, 0, 0 };
+    calc_t v = calc_sum(&s);
+    if (!s.error && *s.at) calc_fail(&s, "This cannot be read");
+    if (!s.error) calc_text(v, out);
+    return s.error;
 }
 
 #endif

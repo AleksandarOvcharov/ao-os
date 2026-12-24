@@ -3,13 +3,13 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|edges|folders|keys|games|lists|busy|files|browser|bar|bulgarian|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|edges|folders|keys|games|lists|sheet|busy|files|browser|bar|bulgarian|leaving|memory|install]
 """
 import concurrent.futures, http.server, os, re, shutil, socket, struct, subprocess, sys, threading, time
 import qemu_files
 from qemu_files import Qemu, ROOT, SYMS
 
-qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '[': 'bracket_left', '!': 'shift-1', ',': 'comma', 'Z': 'shift-z', 'O': 'shift-o', 'N': 'shift-n', 'E': 'shift-e', ':': 'shift-semicolon', ';': 'semicolon', '(': 'shift-9', ')': 'shift-0', '+': 'shift-equal'})
+qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '[': 'bracket_left', '!': 'shift-1', ',': 'comma', 'Z': 'shift-z', 'O': 'shift-o', 'N': 'shift-n', 'E': 'shift-e', ':': 'shift-semicolon', ';': 'semicolon', '(': 'shift-9', ')': 'shift-0', '+': 'shift-equal', '\t': 'tab'})
 HERE, OUT = ROOT, os.path.join(ROOT, "build", "qemu-aode")
 
 BLUE, GREY, WHITE = (0x2F, 0x6F, 0xE0), (0xF0, 0xF2, 0xF7), (255,) * 3
@@ -386,6 +386,26 @@ def lists(q):
     q.say("cat planner.txt", "later"); lines = [l[11:] for l in q.screen().splitlines() if re.match(r"\d{4}-\d\d-\d\d ", l)]
     q.check("what was written is kept, in order", lines == ["09:00 dentist", "18:00 dinner", "later"])
 
+def sheet(q):
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(13), 2); time.sleep(1); x, y = window(2); q.shot("sheet")
+    q.check("sheet opens", q.windows() == 2)
+    q.type("bread\t2.40\nmilk\t3\n"); time.sleep(0.3); q.shot("typed")
+    q.key("home"); q.type("total\t=sum(b1:"); q.click(x + 28 + 88 + 40, y + 62 + 20 + 30); q.type(")*2\n"); time.sleep(0.4); q.shot("sum")
+    q.key("right"); q.type("=b3/0\n"); q.key("up"); time.sleep(0.4); q.shot("error"); q.key("delete")
+    q.key("up"); q.key("ctrl-c"); q.key("right"); q.key("ctrl-v"); time.sleep(0.3)
+    q.type("(" * 3); q.key("esc"); q.type("=" + "(" * 55 + "1\n"); time.sleep(0.5); q.shot("deep"); q.key("up"); q.key("delete")
+    q.check("a formula that is too deep is an error, no more", q.windows() == 2)
+    q.key("ctrl-s"); q.key("ret"); time.sleep(0.6); q.shot("saved"); q.key("ctrl-q"); time.sleep(0.7)
+    q.say("cat table.csv", "total"); q.shot("file"); text = q.screen()
+    q.check("the table is in the file", "\nbread,2.40\nmilk,3\n" in text and "total,=sum(b1:B2)*2" in text)
+    q.type("clear\n"); q.key("meta_l"); q.type("table\n"); time.sleep(1.5); q.shot("again")
+    q.check("the search opens it again", q.windows() == 2)
+    q.key("ctrl-q"); time.sleep(0.6)
+    q.type("sheet.aob snake.aob\n"); time.sleep(1.5); q.shot("no_table"); q.key("ret"); q.key("ctrl-q"); time.sleep(0.6)
+    q.check("what is no table is refused", q.windows() == 1)
+
 def busy(q):
     """A program that never waits (two bytes: jmp to itself) must leave the others their turn."""
     loop = struct.pack("<IHHIIII32s16x", 0x424F41, 2, 0, 0, 4096, 4096, 0, b"loop") + b"\xEB\xFE".ljust(4096, b"\0")
@@ -613,7 +633,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, clipboard, tools, pictures, edges, folders, keys, games, lists, busy, files, browser, bar, bulgarian, leaving, memory, install]
+PARTS = [desktop, settings, notepad, clipboard, tools, pictures, edges, folders, keys, games, lists, sheet, busy, files, browser, bar, bulgarian, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)

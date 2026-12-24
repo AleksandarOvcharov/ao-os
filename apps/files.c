@@ -115,6 +115,7 @@ static void open_chosen(void) {
     const char* name = files[list.at].name;
     if (files[list.at].is_dir) { go(name); return; }
     if (ends(name, ".bmp")) { start("/paint.aob "); return; }
+    if (ends(name, ".csv")) { start("/sheet.aob "); return; }
     if (!ends(name, ".aob")) { start("/notepad.aob "); return; }
 
     aob_header_t h;

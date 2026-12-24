@@ -339,6 +339,18 @@ def planner():
         i.paint(rounded(x, y, x + 5.4, y + 5, 1), 0x2F6FE0 if k == 6 else 0xA4AFC4)
     return i
 
+def sheet():
+    i = Icon()
+    page = rounded(5, 6, 43, 43, 3.5)
+    i.shadow(page, .8, 1.6, 1.4, .5)
+    i.paint(page, mix((Y - 6) / 37, 0xFFFFFF, 0xDCE3EE))
+    i.paint(both(page, ImageChops.lighter(rounded(5, 0, 43, 14, 0), rounded(0, 6, 14, 43, 0))), mix((X + Y - 11) / 70, 0x4CC070, 0x147038))
+    for k in (22, 30, 37): i.paint(both(page, line([(5, k), (43, k)], .9)), 0x8A96AC)
+    for k in (23.5, 33.5): i.paint(both(page, line([(k, 6), (k, 43)], .9)), 0x8A96AC)
+    i.paint(both(page, rounded(24, 22.5, 33, 29.5, 0)), 0x2F6FE0, .85)
+    i.bevel(page, .5, .3)
+    return i
+
 def terminal():
     i = Icon()
     body = rounded(3, 7, 45, 41, 4)
@@ -411,9 +423,9 @@ def mains():
 
 def main():
     out = ['/* The desktop\'s icons. Made by tools/icons.py: change the drawings there. */', '#include "icons.h"', ""]
-    apps, signs = (files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines, blocks, todo, planner), (search, net_on, net_off, sound_off, battery, mains)
+    apps, signs = (files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines, blocks, todo, planner, sheet), (search, net_on, net_off, sound_off, battery, mains)
     wanted = [(d, 48) for d in apps] + [(d, 24) for d in apps + (terminal, program)] + [(d, 20) for d in signs]
-    table, sheet, place = [], Image.new("RGBA", (13 * 202, 620), (26, 29, 40, 255)), [0, 0]
+    table, board, place = [], Image.new("RGBA", (14 * 202, 620), (26, 29, 40, 255)), [0, 0]
     for draw, size in wanted:
         name, tag = draw.__name__, "%s_%d" % (draw.__name__, size)
         small = draw().image.convert("RGBa").resize((size, size), Image.LANCZOS).convert("RGBA")
@@ -423,8 +435,8 @@ def main():
         cells = np.asarray(few)
         shown = Image.fromarray(colors[cells].astype("uint8"), "RGBA")
         wide = size * 4 + 10
-        if place[0] + wide > sheet.width: place = [0, place[1] + (200 if place[1] == 0 else 110)]
-        sheet.alpha_composite(shown.resize((size * 4, size * 4), Image.NEAREST), tuple(place))
+        if place[0] + wide > board.width: place = [0, place[1] + (200 if place[1] == 0 else 110)]
+        board.alpha_composite(shown.resize((size * 4, size * 4), Image.NEAREST), tuple(place))
         place[0] += wide
         out += ["static const uint32_t %s_colors[] = {          /* AARRGGBB */" % tag]
         values = ["0x%02X%02X%02X%02X" % (a, r, g, b) for r, g, b, a in colors]
@@ -434,7 +446,7 @@ def main():
     out += ["const icon_t icons[] = {"] + table + ["};", "const int icon_count = sizeof icons / sizeof icons[0];", ""]
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     open(os.path.join(root, "kernel", "aode", "icons_data.c"), "w", newline="\n").write("\n".join(out))
-    if len(sys.argv) > 1: sheet.convert("RGB").save(sys.argv[1])
+    if len(sys.argv) > 1: board.convert("RGB").save(sys.argv[1])
 
 if __name__ == "__main__":
     main()

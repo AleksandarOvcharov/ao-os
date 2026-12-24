@@ -117,7 +117,7 @@ static void short_name(char out[MAX_NAME + 1], int item) {
 /* The program that opens a file or folder. */
 static const char* opener(int i) {
     size_t n = strlen(files[i].path);
-    return files[i].folder ? "files" : n > 4 && begins(files[i].path + n - 4, ".bmp") ? "paint" : "notepad";
+    return files[i].folder ? "files" : n > 4 && begins(files[i].path + n - 4, ".bmp") ? "paint" : n > 4 && begins(files[i].path + n - 4, ".csv") ? "sheet" : "notepad";
 }
 
 static void damage(void) {              /* from the old or new top of the menu to the end of the search field */
