@@ -16,16 +16,16 @@
 #include "aode.h"
 #include "mouse.h"
 
-#define TASKBAR_HEIGHT 28
+#define TASKBAR_HEIGHT 40
+
+enum { MOVED = 1, PRESSED, RELEASED };      /* mouse_event_t.type */
 
 /* The look */
-#define C_FACE    0xC0C0C0      /* bars, buttons, window borders */
-#define C_LIGHT   0xFFFFFF      /* the lit edge of something raised */
-#define C_SHADOW  0x808080      /* its other edge */
+#define C_FACE    (aode_config.dark ? 0x232838 : 0xF0F2F7)     /* a window until its program draws; as UI_FACE */
 #define C_TEXT    0x000000
-#define C_TITLE   0x000080      /* the focused window, and what is selected */
+#define C_TITLE   0x2F6FE0      /* what is selected */
 #define C_TITLE_TEXT 0xFFFFFF
-#define C_DESKTOP 0x008080
+#define C_DESKTOP 0x2458E8      /* the wallpaper, if the settings name no color */
 
 /* ── draw/canvas.c ─────────────────────────────────────────────────────────────
  * A canvas is a piece of the screen in memory: pixels[0] is at (x, y). Draw
@@ -41,9 +41,16 @@ typedef struct {
 
 void canvas_fill(canvas_t* c, int x, int y, int w, int h, uint32_t rgb);
 void canvas_text(canvas_t* c, int x, int y, const char* s, uint32_t fg, uint32_t bg);   /* 8x16 */
-void canvas_label(canvas_t* c, int x, int y, const char* s, int max, uint32_t fg);      /* cut to max characters */
 void canvas_blit(canvas_t* c, int x, int y, int w, int h, const uint32_t* pixels);
-void canvas_box(canvas_t* c, int x, int y, int w, int h, int pressed);   /* a grey box with 3D edges */
+void canvas_letters(canvas_t* c, int x, int y, const char* s, uint32_t fg);     /* the terminal's 9x18 letters */
+void canvas_clock(canvas_t* c, int x, int y, const char* s, uint32_t fg);       /* only digits and ":", 70x88 */
+void canvas_date(canvas_t* c, int x, int y, const char* s, uint32_t fg);        /* ASCII, 16x32 */
+void canvas_tint(canvas_t* c, int x, int y, int w, int h, uint32_t rgb, uint32_t alpha);        /* 0..255 of rgb over what is there */
+
+static inline uint32_t mix_color(uint32_t under, uint32_t over, uint32_t alpha) {     /* alpha 0..255 */
+    uint32_t a = alpha + (alpha >> 7), b = 256 - a;             /* 0..256; red and blue together, then green */
+    return (((under & 0xFF00FF) * b + (over & 0xFF00FF) * a) >> 8 & 0xFF00FF) | (((under & 0x00FF00) * b + (over & 0x00FF00) * a) >> 8 & 0x00FF00);
+}
 
 /* ── core/ ─────────────────────────────────────────────────────────────── */
 void aode_damage(int x, int y, int w, int h);   /* draw this area again soon */
@@ -62,7 +69,7 @@ void quit_programs(void);                       /* no more windows; ends who ope
 
 typedef struct {
     int id;
-    char title[32];
+    char title[32], icon[32];
     int minimized, focused;
 } wm_info_t;
 
@@ -75,25 +82,30 @@ void desktop_init(int width, int height);       /* the screen; the bar covers it
 void desktop_draw(canvas_t* c);                 /* everything under the windows */
 void desktop_mouse(const mouse_event_t* e);     /* only events that hit no window and no bar */
 
-/* ── desktop/icons.c ────────────────────────────────────────────────────────────── */
-void icon_draw(canvas_t* c, int x, int y, const char* name);    /* 32x32, of the program called name (no ".aob") */
+/* ── desktop/wallpaper.c ────────────────────────────────────────────────── */
+void wallpaper_init(int width, int height);
+void wallpaper_draw(canvas_t* c);
+
+/* ── desktop/icons.c ────────────────────────────────────────────────────── */
+/* Of the program called name (no ".aob"), 48 or 24 pixels wide, or a sign of 20. 0 if there is none. */
+int icon_known(const char* name);               /* there is an icon with this name */
+int icon_draw(canvas_t* c, int x, int y, const char* name, int size);
 
 /* ── desktop/taskbar.c ──────────────────────────────────────────────────────────── */
 void taskbar_init(int width, int height);
 void taskbar_draw(canvas_t* c);                 /* over the windows: the bar and its open menu */
 int  taskbar_mouse(const mouse_event_t* e);     /* gets every event first; 1 if it was for the bar */
 void taskbar_tick(void);                        /* many times a second: damage what changed */
-void taskbar_say(const char* text);              /* over the window buttons, for three seconds */
+
+/* ── desktop/tray.c ─────────────────────────────────────────────────────── */
+void taskbar_say(const char* text);             /* at the right, above the bar, until the next click */
+void tray_tell(const char* first, const char* second);      /* the same with two lines */
+void tray_press(int x);                         /* tells about the sign there, or hides what is told (x < 0) */
 
 /* ── desktop/menu.c ─────────────────────────────────────────────────────── */
-void menu_init(int bar_y);
 int  menu_is_open(void);
-void menu_show(int open);
-void menu_draw(canvas_t* c);
-int  menu_has(int x, int y);                    /* 1 if it is open and this place is on it */
-void menu_point(int x, int y);                  /* the pointer is here */
-void menu_press(int x, int y);
-void menu_key(uint8_t key);                     /* while it is open: the arrows, Enter and Esc */
+void menu_show(int on);
+int  menu_key(uint8_t key);                     /* gets every key; 1 if it was for the open menu */
 
 /* ── programs/termwin.c ─────────────────────────────────────────────────── */
 void termwin_show(void);                        /* brings the first terminal to the front */
@@ -103,6 +115,7 @@ void termwin_new(void);                         /* opens another one */
 typedef struct {
     int boot;                   /* start the desktop at boot */
     uint32_t color;             /* wallpaper */
+    int dark;                   /* windows */
 } aode_config_t;
 
 extern aode_config_t aode_config;
