@@ -1,4 +1,4 @@
-/* The start menu and its search: the programs on the disk whose name has what was typed */
+/* The start menu and its search: the programs, files and folders on the disk whose name has what was typed */
 #include "bar.h"
 #include "fs.h"
 #include "keyboard.h"
@@ -18,8 +18,16 @@ static const char* const texts[] = { "Search the web", "Shut down", "Restart", "
 
 static char programs[MAX_PROGRAMS][MAX_NAME + 1];       /* "snake.aob", sorted */
 static int program_count;
+
+/* What else the disk has, as "/folder/name": folders first find what is in them, so they are here too */
+#define MAX_FILES_FOUND 250
+#define MAX_PATH  64
+#define MAX_SHOWN 8
+#define A_FILE    1000                  /* an item from here on is a number in files[] */
+static struct { char path[MAX_PATH]; int folder; } files[MAX_FILES_FOUND];
+static int file_count, files_read;      /* read: since the menu was opened */
 static int bar_y, is_open, hot;         /* hot: the chosen item, or -1 */
-static int items[MAX_PROGRAMS + 3], count;      /* numbers in programs[], or one of those above */
+static int items[MAX_PROGRAMS + MAX_SHOWN + 3], count;      /* numbers in programs[], or one of those above */
 static int pinned;                      /* opened by a click or used by a key: it stays when the pointer leaves */
 static int was_over;                    /* the pointer was over the start button */
 static char query[MAX_QUERY + 1];
@@ -55,9 +63,51 @@ static void read_programs(void) {
     fs_unlock();
 }
 
+static const char* last_name(const char* path) {
+    const char* name = path;
+    for (; *path; path++) if (*path == '/') name = path + 1;
+    return name;
+}
+
+static void read_folder(const char* folder) {
+    fs_file_info_t* list;
+    int n;
+    size_t len = strlen(folder);
+    if (fs_chdir(len ? folder : "/") != 0 || fs_list(&list, &n) != 0) return;
+    for (int i = 0; i < n && file_count < MAX_FILES_FOUND; i++) {
+        size_t own = strlen(list[i].name);
+        if (!list[i].used && !list[i].is_directory) continue;
+        if (list[i].name[0] == '.' || len + own + 2 > MAX_PATH) continue;
+        if (!list[i].is_directory && own > 4 && begins(list[i].name + own - 4, ".aob")) continue;
+        strcpy(files[file_count].path, folder);
+        strcat(files[file_count].path, "/");
+        strcat(files[file_count].path, list[i].name);
+        files[file_count++].folder = list[i].is_directory;
+    }
+}
+
+/* All files and folders; files[] is also the list of folders still to be looked into. */
+static void read_files(void) {
+    char back[FS_MAX_FILENAME];
+    if (!fs_try_lock()) return;
+    fs_cwd_into(back, sizeof back);
+    file_count = 0;
+    read_folder("");
+    for (int i = 0; i < file_count; i++) if (files[i].folder) read_folder(files[i].path);
+    fs_chdir(back);
+    fs_unlock();
+    files_read = 1;
+}
+
 static void short_name(char out[MAX_NAME + 1], int item) {
     strcpy(out, programs[item]);
     out[strlen(out) - 4] = '\0';                /* without ".aob" */
+}
+
+/* The program that opens a file or folder. */
+static const char* opener(int i) {
+    size_t n = strlen(files[i].path);
+    return files[i].folder ? "files" : n > 4 && begins(files[i].path + n - 4, ".bmp") ? "paint" : "notepad";
 }
 
 static void damage(void) {              /* from the old or new top of the menu to the end of the search field */
@@ -78,6 +128,14 @@ static void find(void) {
             short_name(name, i);
             if (has(name, typed) && begins(name, typed) == first) items[count++] = i;
         }
+    if (query[0] && !files_read) read_files();
+    for (int first = 1, shown = 0; query[0] && first >= 0; first--)
+        for (int i = 0; i < file_count && shown < MAX_SHOWN && (count + 4) * ITEM_H + 2 * EDGE + 4 <= bar_y; i++) {
+            const char* name = last_name(files[i].path);
+            if ((!has(name, query) && !has(name, typed)) || (begins(name, query) || begins(name, typed)) != first) continue;
+            items[count++] = A_FILE + i;
+            shown++;
+        }
     for (int item = TURN_OFF; item >= EXIT; item--) if (has(texts[-item - 1], typed)) items[count++] = item;
     if (!count) items[count++] = WEB;
     hot = query[0] ? 0 : -1;
@@ -97,6 +155,7 @@ void menu_close(void) {
 
 static void open(int stays) {
     read_programs();
+    files_read = 0;
     find();
     is_open = 1;
     pinned = stays;
@@ -121,12 +180,16 @@ void menu_draw(canvas_t* c) {
     canvas_tint(c, MENU_X, menu_y(), MENU_W, menu_h(), C_BAR, 244);
     for (int i = 0; i < count; i++) {
         int y = menu_y() + EDGE + i * ITEM_H;
-        char name[MAX_NAME + 1];
+        char name[MAX_PATH];
         if (i == hot) canvas_fill(c, MENU_X + EDGE, y, MENU_W - 2 * EDGE, ITEM_H, C_BAR_LIT);
         if (items[i] < 0) {
             if (i && items[i] != WEB && items[i - 1] >= 0) canvas_fill(c, MENU_X + EDGE, y, MENU_W - 2 * EDGE, 1, C_BAR_LIT);
             if (items[i] == WEB) icon_draw(c, MENU_X + 12, y + 1, "browser", 24);
             strcpy(name, texts[-items[i] - 1]);
+        } else if (items[i] >= A_FILE) {
+            icon_draw(c, MENU_X + 12, y + 1, opener(items[i] - A_FILE), 24);
+            strcpy(name, last_name(files[items[i] - A_FILE].path));
+            name[(MENU_W - 52) / 9] = '\0';
         } else {
             short_name(name, items[i]);
             if (!icon_draw(c, MENU_X + 12, y + 1, name, 24)) icon_draw(c, MENU_X + 12, y + 1, "terminal", 24);
@@ -136,13 +199,19 @@ void menu_draw(canvas_t* c) {
 }
 
 static void choose(int i) {
-    char line[MAX_QUERY + 40];
+    char line[MAX_PATH + 40];
     int item = items[i];
     if (item == EXIT) aode_quit();
     else if (item == RESTART || item == TURN_OFF) aode_power(item == TURN_OFF);
     else if (item == WEB) {
         strcpy(line, "/browser.aob ");
         strcat(line, query);
+        aode_launch(line);
+    } else if (item >= A_FILE) {
+        strcpy(line, "/");
+        strcat(line, opener(item - A_FILE));
+        strcat(line, ".aob ");
+        strcat(line, files[item - A_FILE].path);
         aode_launch(line);
     } else {
         line[0] = '/';

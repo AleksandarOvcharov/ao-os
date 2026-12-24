@@ -268,6 +268,7 @@ void _start(void) {
     if (ui_open("Files", 540, 380, draw) != 0) ao_exit(1);
     ao_signal(SIGCHLD, on_child);
     nbuttons = ui_row(buttons, 7, 6, 6, labels);
+    if (ao_argc() > 1) ao_chdir(ao_argv(1));
     load();
 
     for (;;) {

@@ -46,7 +46,15 @@ void rtc_read(rtc_time_t* t) { memset(t, 0, sizeof *t); t->hour = 9; t->minute =
 static fs_file_info_t disk[80] = { { "snake.aob", 1, 1, 0 }, { "fm.aob", 1, 1, 0 }, { "note.txt", 1, 1, 0 }, { "dir.aob", 0, 1, 1 },
     { ".aob", 1, 1, 0 }, { "a-name-that-is-much-too-long.aob", 1, 1, 0 }, { "paint.aob", 1, 1, 0 } };
 static int disk_files = 7;
-int fs_list(fs_file_info_t** files, int* count) { *files = disk; *count = disk_files; return 0; }
+static fs_file_info_t folder[] = { { "Picture.BMP", 1, 1, 0 }, { "deep.txt", 1, 1, 0 }, { "hidden.aob", 1, 1, 0 } };
+static int in_folder;
+int fs_chdir(const char* name) { in_folder = strcmp(name, "/dir.aob") == 0; return 0; }
+void fs_cwd_into(char* out, uint32_t size) { (void)size; strcpy(out, "/"); }
+int fs_list(fs_file_info_t** files, int* count) {
+    *files = in_folder ? folder : disk;
+    *count = in_folder ? 3 : disk_files;
+    return 0;
+}
 
 static int battery;
 static net_status_t net_status;
@@ -255,6 +263,20 @@ static void test_search(void) {
     CHECK(strcmp(launched, "/fm.aob") == 0);
     click(100, bar);
     CHECK(taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key('\n') && strcmp(launched, "/snake.aob") == 0);
+    click(100, bar);
+    type("note\n");
+    CHECK(strcmp(launched, "/notepad.aob /note.txt") == 0);
+    click(100, bar);
+    type("pict");                                       /* in a folder */
+    draw();
+    type("\n");
+    CHECK(strcmp(launched, "/paint.aob /dir.aob/Picture.BMP") == 0);
+    click(100, bar);
+    type("dir\n");
+    CHECK(strcmp(launched, "/files.aob /dir.aob") == 0 && !in_folder);
+    click(100, bar);
+    type("hidden\n");                                   /* a program is found only where it can be started */
+    CHECK(strcmp(launched, "/browser.aob hidden") == 0);
     click(100, bar);
     type("two words\n");
     CHECK(strcmp(launched, "/browser.aob two words") == 0);
