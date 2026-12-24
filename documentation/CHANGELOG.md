@@ -2,6 +2,13 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Dark windows, file search, power, blocks
+
+- The start menu restarts the computer and turns it off. As with `reboot`, a program that asks about unsaved text stops it.
+- Its search finds files and folders too, up to 250 on the whole disk, and opens them in notepad, paint or files. `files.aob folder` starts there.
+- Dark windows, switched in the settings (`dark=1` in `/aode.cfg`); programs that are open change at once. Programs ask with `ao_dark` (system call 63); `aoui.h` does it for them.
+- `blocks.aob`: pieces fall, full rows go away.
+
 ## Unreleased - Pictures, folders, calendar, Tab
 
 - `paint.aob` opens and saves `.bmp` pictures, fills areas, undoes the last change, and has six sizes of pen and more colors. `files.aob` opens pictures in it. `apps/bmp.h` has the format; `make test-browser` tests it.

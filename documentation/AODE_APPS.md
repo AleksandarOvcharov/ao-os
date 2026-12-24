@@ -12,6 +12,8 @@ and the programs made for it. The plan of the whole desktop is in `AODE.md`.
 - **Maximizing**: the middle button or a double click on the title, the same to go back. Pulling the title
   goes back too. Let go of a window at the left or right edge of the screen and it takes that half, at the top
   everything. Windows with one fixed size (the terminal, snake) do not do this.
+- **Start menu**: the programs, then Shut down, Restart and Exit to shell. What is typed also finds files and
+  folders by name, on the whole disk; Enter opens the first one.
 - **Windows key**: alone it opens the start menu; with D it shows the desktop, and again brings the windows back;
   with L only a large clock stays until a key or a button is pressed. That is not a lock: there is no password.
 - **Right button** on the wallpaper: a menu with the terminal, files, the color, a picture of the screen and the clock.
@@ -51,9 +53,10 @@ The signs at the right show only what the system knows, and a click tells it in 
 
     boot=1
     color=2458E8
+    dark=0
 
 `boot`: 1 starts the desktop at boot, 0 does not. `color`: the wallpaper, RRGGBB in
-hexadecimal: the first wave has it, the others go over to a second color made from it. Other lines are ignored; what is missing has its default (0, 2458E8). The
+hexadecimal: its blend is made from it and a second color that comes from it. `dark`: 1 for dark windows. Other lines are ignored; what is missing has its default (0, 2458E8, 0). The
 desktop reads the file every second, so a change is seen at once. The installer asks about
 `boot` and writes the file.
 
@@ -66,10 +69,11 @@ They also work without the desktop, on the whole screen. Ctrl+Q closes them.
 | `files.aob` | opens folders, programs with a window, and other files in notepad; makes folders, renames, copies, moves and deletes | Enter: open, Backspace: up, N: new folder, E: rename, Ctrl+C, Ctrl+X, Ctrl+V: copy, cut, paste, D or Delete: delete, R: refresh |
 | `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S, Shift and arrows or the mouse: select, Ctrl+A: all, Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Z: undo, Ctrl+F: find, Ctrl+G: next |
 | `paint.aob [picture.bmp]` | draws, fills areas, opens and saves pictures | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Z: undo or redo, F: fill or pen, + and -: size of the pen, C: clear, Q or Esc: quit |
+| `blocks.aob` | a game: pieces fall, full rows go away | arrows: move, turn and lower, Space: drop, P: pause, N: new |
 | `clock.aob [seconds]` | the time, a stopwatch, a timer that beeps | 1, 2, 3 or Tab: which one, Space: start and stop, L: lap, R: reset, + and -: minutes |
 | `mines.aob` | minesweeper; a click on a number with enough flags around it opens the rest | the right button or F: flag, arrows and Space, N: new, 1, 2, 3: size |
 | `browser.aob [address]` | shows web pages as text, with links and forms | Ctrl+L: address, Tab and Enter: next link and open it, Backspace: back, Ctrl+R: again, Ctrl+S: save, Esc: stop |
-| `settings.aob` | wallpaper color, start at boot; saved at once | Space: start at boot |
+| `settings.aob` | wallpaper color, start at boot, dark windows; saved at once | Space: start at boot, D: dark windows |
 | `calculator.aob` | works out what is typed or pressed, with `( )` and `%` (200+10% is 220) | Enter: result, Esc: clear, Ctrl+C, Ctrl+V |
 | `tasks.aob` | the running programs, their share of the processor and memory, once a second; ends one | Delete: end the program |
 
