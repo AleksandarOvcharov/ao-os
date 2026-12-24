@@ -30,6 +30,7 @@ static void put16(uint8_t* p, uint16_t v) { p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8
 static void put32(uint8_t* p, uint32_t v) { p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); p[2]=(uint8_t)(v>>16); p[3]=(uint8_t)(v>>24); }
 
 uint32_t disk_boot(void) { return DISK_NONE; }
+void disk_boot_volume(uint32_t* start, uint32_t* sectors) { *start = *sectors = 0; }
 int disk_is_available(uint32_t d) { return d < 2; }
 uint32_t disk_get_sector_count(void) { return (uint32_t)disk_sectors; }
 void disk_select(uint32_t d) { selected_drive = (int)d; }

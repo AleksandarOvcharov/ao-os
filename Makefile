@@ -136,7 +136,7 @@ $(BUILD_DIR)/bootx64.efi: $(BOOTLOADER_DIR)/uefi/loader.c $(BOOTLOADER_DIR)/uefi
 
 $(BUILD_DIR)/mkusb: tools/mkusb.c tools/hostio.h $(wildcard $(KERNEL_DIR)/fs/fat/*.c) | $(BUILD_DIR)
 	$(HOST_CC) -std=gnu99 -Wall -Wextra $(if $(findstring mingw,$(shell $(HOST_CC) -dumpmachine)),-mno-ms-bitfields) -Iinclude -Itools \
-	    $< $(KERNEL_DIR)/fs/fat/*.c $(DRIVERS_DIR)/storage/block_cache.c $(KERNEL_DIR)/lib/string.c -o $@
+	    $< $(KERNEL_DIR)/fs/fat/*.c $(DRIVERS_DIR)/storage/block_cache.c $(DRIVERS_DIR)/storage/gpt.c $(KERNEL_DIR)/lib/string.c -o $@
 
 ao-os-usb.img: $(DISK_IMG) $(STAGE1_BIN) $(BUILD_DIR)/bootx64.efi $(BUILD_DIR)/mkfs-ao $(BUILD_DIR)/mkusb
 	cp $(DISK_IMG) $@

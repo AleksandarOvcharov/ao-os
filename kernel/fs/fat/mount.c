@@ -1,5 +1,6 @@
 /* Finding and mounting a FAT volume. */
 #include "fat_internal.h"
+#include "gpt.h"
 
 /* The volume that starts at this sector of the disk. */
 static int mount_at(uint32_t disk, uint32_t start) {
@@ -38,15 +39,22 @@ int fat_mount(int volume, uint32_t disk) {
         int fat = p[4] == 0x01 || p[4] == 0x04 || p[4] == 0x06 || p[4] == 0x0B || p[4] == 0x0C || p[4] == 0x0E;
         if (fat && start && mount_at(disk, start) == 0) return 0;
     }
+    int n = gpt_open();
+    for (int efi = 0; efi < 2; efi++)            /* the firmware's own partition, which is often the first, only if there is no other */
+        for (int i = 0; i < n; i++) {
+            uint32_t start, sectors;
+            if (gpt_is_efi(i) == efi && gpt_partition(i, &start, &sectors) == 0 && mount_at(disk, start) == 0) return 0;
+        }
     return -1;
 }
 
 void fat_init(void) {
     fat_use(0);
     block_cache_invalidate();                /* the installer writes past it */
-    uint32_t candidates[] = { disk_boot(), 0, 1 };
+    uint32_t candidates[] = { disk_boot(), 0, 1 }, start, sectors;
+    disk_boot_volume(&start, &sectors);
     type = FAT_TYPE_NONE;
-    for (int i = 0; i < 3 && type == FAT_TYPE_NONE; i++) if (disk_is_available(candidates[i])) mount_at(candidates[i], 0);
+    for (int i = 0; i < 3 && type == FAT_TYPE_NONE; i++) if (disk_is_available(candidates[i])) mount_at(candidates[i], i ? 0 : start);
     if (type == FAT_TYPE_NONE) { disk_select(0); mounted_disk = DISK_NONE; return; }
     char message[40] = "";
     strcat(message, variant->name);

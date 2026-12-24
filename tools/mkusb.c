@@ -13,6 +13,7 @@ static FILE* image;
 static uint32_t sectors;
 
 uint32_t disk_boot(void) { return DISK_NONE; }
+void disk_boot_volume(uint32_t* start, uint32_t* sectors) { *start = *sectors = 0; }
 int disk_is_available(uint32_t d) { return d == 0; }
 uint32_t disk_get_sector_count(void) { return sectors; }
 void disk_select(uint32_t d) { (void)d; }
