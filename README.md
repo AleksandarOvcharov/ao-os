@@ -14,7 +14,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **VESA graphics**: 1024x768 framebuffer text (128x48 cells, 16 colors, BIOS font), 80x25 VGA text mode when the BIOS has no such mode; 1000-line scrollback (PageUp/PageDown)
 - **Interrupt-Driven Keyboard**: PS/2 keyboard via IRQ1 with ring buffer (no polling)
 - **System folders**: `/bin`, `/etc`, `/dev`, `/proc`, `/tmp`, `/usb` and `/user` (see *Folders* below); system files cannot be deleted by mistake
-- **UEFI and laptops**: `make usb` builds an image that starts on a BIOS and on UEFI; eMMC storage; a clock without the old PIT (see *Laptops*)
+- **UEFI and laptops**: `make usb` builds an image that starts on a BIOS and on UEFI; eMMC and NVMe storage; a clock without the old PIT (see *Laptops*)
 - **IOMMU** (Intel VT-d): a device reaches only the memory its driver gives it, and nothing without a driver; `sysinfo` shows whether it is on and what it has stopped
 - **USB**: keyboards, mice, hubs, and sticks and disks that show up at `/usb` when plugged in (`lsusb`); needs a USB 3 (xHCI) controller
 - **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names, Cyrillic included
@@ -158,7 +158,7 @@ Laptops since about 2016 have no BIOS. `make usb` builds `ao-os-usb.img`, which 
 2. Switch Secure Boot off in the firmware's settings: the loader is not signed.
 3. Choose the stick in the firmware's boot menu.
 
-AO OS runs from the stick and leaves the laptop's own storage alone. `install` offers the internal eMMC as a second choice;
+AO OS runs from the stick and leaves the laptop's own storage alone. `install` offers the internal eMMC or NVMe drive as another choice;
 that **erases Windows**, all of it.
 
 It was made for the Geo GeoBook 2e (Celeron N3450, 4 GB, 64 GB eMMC, 1366x768), but has only been tried in QEMU:
@@ -168,6 +168,7 @@ It was made for the Geo GeoBook 2e (Celeron N3450, 4 GB, 64 GB eMMC, 1366x768), 
 | UEFI start, the screen's own resolution | works in QEMU |
 | Clock without a PIT | works in QEMU |
 | eMMC | works in QEMU |
+| NVMe drive (other laptops) | works in QEMU |
 | USB keyboard, mouse, sticks | works in QEMU (xHCI) |
 | Built-in keyboard | only if the laptop presents it as PS/2 |
 | Touchpad (probably SYNA3602, on I2C) | no driver: use a USB mouse |
@@ -363,7 +364,9 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - Browser: 1 MB of a page at most; pages that are made by scripts stay empty. Forms and logging in work where a site does not need scripts for it; closing the browser logs out, and two browser windows do not share it. No files can be sent, a text area is one line, and going back empties what was typed.
 - IOMMU: Intel's only, not AMD's; without one, or if it was switched off in the firmware, devices reach all memory. The graphics processor's own IOMMU stays off.
 - UEFI: 64-bit firmware without Secure Boot, a screen with 32-bit color, and no boot menu (`install` in the shell does the same).
-  Whether a laptop starts from its eMMC after `install` depends on its firmware: the disk has no partition table.
+  Whether a laptop starts from its eMMC or NVMe drive after `install` depends on its firmware: the disk has no partition table.
+- NVMe: the first drive that works, with sectors of 512 bytes, up to 2 TB. A drive that does not answer for 10 seconds is off until the next start.
+  One sector is written at a time, so installing on a large drive takes a while.
 - USB: only xHCI controllers (computers since about 2012). Sticks need FAT12/16/32, not exFAT, NTFS or GPT, and
   512-byte sectors; only the first FAT partition is used. Pulling a stick out during a write can damage its files.
   It is slower than the hardware allows, and a hub works at USB 2 speed

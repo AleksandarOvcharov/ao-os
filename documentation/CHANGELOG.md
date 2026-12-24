@@ -2,6 +2,11 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - NVMe
+
+- NVMe drives. AO OS leaves one alone unless it was started from it; `install` offers it next to the disk AO OS runs from.
+- Tests: two new parts of `make test-qemu-uefi`, `nvme` and `bad_drives`.
+
 ## Unreleased - A new desktop and more programs
 
 By Georgi Dobrev, brought onto today's kernel:
