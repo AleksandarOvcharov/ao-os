@@ -351,6 +351,19 @@ def sheet():
     i.bevel(page, .5, .3)
     return i
 
+def weather():
+    i = Icon()
+    for k in range(12):
+        a = k * math.pi / 6
+        i.paint(line([(19 + 15 * math.cos(a), 18 + 15 * math.sin(a)), (19 + 18 * math.cos(a), 18 + 18 * math.sin(a))], 2.4), 0xFFC020)
+    ball = ellipse(19, 18, 11.5, 11.5)
+    i.paint(ball, mix((X + Y - 14) / 46, 0xFFF0A0, 0xFFC020, 0xF08C10))
+    cloud = ImageChops.lighter(ImageChops.lighter(ellipse(18, 35, 8.5, 8), ellipse(28, 30, 10.5, 10.5)), ImageChops.lighter(ellipse(38, 35, 7.5, 7.5), rounded(18, 33, 38, 43, 0)))
+    i.shadow(cloud, .6, 1.4, 1.2, .45)
+    i.paint(cloud, mix((Y - 20) / 23, 0xFFFFFF, 0xF4F7FC, 0xB4C4DC))
+    i.bevel(cloud, .5, .2)
+    return i
+
 def terminal():
     i = Icon()
     body = rounded(3, 7, 45, 41, 4)
@@ -423,9 +436,9 @@ def mains():
 
 def main():
     out = ['/* The desktop\'s icons. Made by tools/icons.py: change the drawings there. */', '#include "icons.h"', ""]
-    apps, signs = (files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines, blocks, todo, planner, sheet), (search, net_on, net_off, sound_off, battery, mains)
+    apps, signs = (files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines, blocks, todo, planner, sheet, weather), (search, net_on, net_off, sound_off, battery, mains)
     wanted = [(d, 48) for d in apps] + [(d, 24) for d in apps + (terminal, program)] + [(d, 20) for d in signs]
-    table, board, place = [], Image.new("RGBA", (14 * 202, 620), (26, 29, 40, 255)), [0, 0]
+    table, board, place = [], Image.new("RGBA", (15 * 202, 620), (26, 29, 40, 255)), [0, 0]
     for draw, size in wanted:
         name, tag = draw.__name__, "%s_%d" % (draw.__name__, size)
         small = draw().image.convert("RGBa").resize((size, size), Image.LANCZOS).convert("RGBA")

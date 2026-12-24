@@ -2,6 +2,7 @@
 # Host unit tests for the browser's pages and addresses (apps/html.h), the calculator (apps/calc.h), pictures (apps/bmp.h)
 # days and months (apps/dates.h),
 # the table (apps/sheet.h),
+# the weather (apps/weather.h),
 # minesweeper (apps/minefield.h) and blocks (apps/well.h).
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -21,3 +22,5 @@ $CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/apps" -I"$ROOT/include" "$ROOT/too
 "$ROOT/build/dates-test"
 $CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/apps" -I"$ROOT/include" "$ROOT/tools/tests/sheet_test.c" -o "$ROOT/build/sheet-test"
 "$ROOT/build/sheet-test"
+$CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/apps" -I"$ROOT/include" "$ROOT/tools/tests/weather_test.c" -o "$ROOT/build/weather-test"
+"$ROOT/build/weather-test"

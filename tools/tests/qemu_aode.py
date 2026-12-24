@@ -3,7 +3,7 @@
 
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
-Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|edges|folders|keys|games|lists|sheet|busy|files|browser|bar|bulgarian|leaving|memory|install]
+Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|clipboard|tools|pictures|edges|folders|keys|games|lists|sheet|weather|busy|files|browser|bar|bulgarian|leaving|memory|install]
 """
 import concurrent.futures, http.server, os, re, shutil, socket, struct, subprocess, sys, threading, time
 import qemu_files
@@ -406,6 +406,34 @@ def sheet(q):
     q.type("sheet.aob snake.aob\n"); time.sleep(1.5); q.shot("no_table"); q.key("ret"); q.key("ctrl-q"); time.sleep(0.6)
     q.check("what is no table is refused", q.windows() == 1)
 
+def weather(q):
+    asked = []
+    class Service(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            asked.append(self.path)
+            days = lambda *v: ",".join(v)
+            text = '{"generationtime_ms":0.1}' if "Nowhere" in self.path or "nowhere" in self.path else \
+                '{"results":[{"name":"Oslo","latitude":59.9,"longitude":-10.7,"country":"Norway"}]}' if "search" in self.path else \
+                ('{"current":{"temperature_2m":-3.5,"relative_humidity_2m":82,"weather_code":73,"wind_speed_10m":13.7},"daily":{"time":["2026-12-24","2026-12-25","2026-12-26","2026-12-27","2026-12-28","2026-12-29"],'
+                 '"weather_code":[0,2,3,61,45,95],"temperature_2m_max":[-1,2,3,4,5,6],"temperature_2m_min":[-9,-8,-7,0,1,2],"precipitation_probability_max":[0,5,20,90,null,100]}}')
+            self.send_response(200); self.send_header("Content-Length", str(len(text))); self.end_headers(); self.wfile.write(text.encode())
+    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Service)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    q.wait_boot()
+    q.type("aode\n"); time.sleep(2)
+    q.click(*icon(14), 2); time.sleep(1); x, y = window(2); q.shot("empty")
+    q.check("weather opens and asks nobody by itself", q.windows() == 2 and not asked)
+    q.key("ctrl-q"); time.sleep(0.7)
+    q.type("weather.aob new york http://10.0.2.2:%d\n" % site.server_port); time.sleep(3); q.shot("weather"); x, y = window(3)
+    q.check("it asks for the city and then its weather", len(asked) == 2 and "name=new+york" in asked[0] and "latitude=59.9&longitude=-10.7&" in asked[1])
+    q.check("and shows it", q.at(x + 10 + 26 + 20, y + 46 + 8 + 128 + 30 + 28) == (0xFF, 0xDC, 0x60))
+    q.type("nowhere\n"); time.sleep(2); q.shot("nowhere")
+    q.check("an unknown city changes nothing", len(asked) == 3 and q.at(x + 10 + 26 + 20, y + 46 + 8 + 128 + 30 + 28) == (0xFF, 0xDC, 0x60))
+    q.key("ctrl-q"); time.sleep(0.7)
+    q.say("cat weather.txt", "new york")
+    site.shutdown()
+
 def busy(q):
     """A program that never waits (two bytes: jmp to itself) must leave the others their turn."""
     loop = struct.pack("<IHHIIII32s16x", 0x424F41, 2, 0, 0, 4096, 4096, 0, b"loop") + b"\xEB\xFE".ljust(4096, b"\0")
@@ -456,7 +484,8 @@ def files(q):
     q.check("Delete deletes", "note.txt" not in q.screen())
     q.click(450, BAR + 12)
     for _ in range(3): q.key("pgdn")
-    q.key("ret"); time.sleep(0.5); q.shot("text_program"); q.key("ret")      # wc, the last one
+    for _ in range(len(APPS) - 1 - APPS.index("wc.aob")): q.key("up")
+    q.key("ret"); time.sleep(0.5); q.shot("text_program"); q.key("ret")
     q.check("a program for the terminal is not started", q.windows() == 2)
     q.key("pgup"); q.key("pgup")                                    # the list is longer than the window
     row = (["docs"] + APPS).index("paint.aob")
@@ -633,7 +662,7 @@ def install(q):
     q.say("cat /aode.cfg", "boot=1")
 
 APPS = sorted(f[:-2] + ".aob" for f in os.listdir(os.path.join(ROOT, "apps")) if f.endswith(".c"))
-PARTS = [desktop, settings, notepad, clipboard, tools, pictures, edges, folders, keys, games, lists, sheet, busy, files, browser, bar, bulgarian, leaving, memory, install]
+PARTS = [desktop, settings, notepad, clipboard, tools, pictures, edges, folders, keys, games, lists, sheet, weather, busy, files, browser, bar, bulgarian, leaving, memory, install]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
@@ -643,7 +672,7 @@ def run(part):
     qemu_files.ROOT = here
     with socket.socket() as s:                  # a free port: other tests may be running
         s.bind(("127.0.0.1", 0)); qemu_files.PORT = s.getsockname()[1]
-    if part in (browser, bar, busy): qemu_files.NETWORK = ["-netdev", "user,id=n0", "-device", "ne2k_pci,netdev=n0"]
+    if part in (browser, bar, busy, weather): qemu_files.NETWORK = ["-netdev", "user,id=n0", "-device", "ne2k_pci,netdev=n0"]
     if part is games: qemu_files.NETWORK = ["-audiodev", "wav,id=s,path=" + os.path.join(here, "sound.wav"), "-machine", "pcspk-audiodev=s"]
     if part is bar:                             # firmware that names a battery: Name (_HID, EisaId ("PNP0C0A"))
         table = os.path.join(here, "battery.aml")

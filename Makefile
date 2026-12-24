@@ -37,7 +37,7 @@ KERNEL_OBJS = $(C_SRCS:%.c=$(BUILD_DIR)/%.o) $(BUILD_DIR)/apps_data.o
 APP_CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -O2 -nostdlib -mno-red-zone -mno-sse -fno-pie -no-pie \
              -Iinclude -e _start -Wl,-Ttext-segment=0x200000 -Wl,-z,max-page-size=4096
 # These open a window on the desktop; the others run in its terminal
-WINDOW_APPS = blocks browser calculator clock files mines notepad paint planner settings sheet snake tasks todo
+WINDOW_APPS = blocks browser calculator clock files mines notepad paint planner settings sheet snake tasks todo weather
 APP_AOBS = $(patsubst apps/%.c,$(BUILD_DIR)/apps/%.aob,$(sort $(wildcard apps/*.c)))
 
 KERNEL_ELF  = $(BUILD_DIR)/ao-os.elf
