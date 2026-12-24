@@ -18,7 +18,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **IOMMU** (Intel VT-d): a device reaches only the memory its driver gives it, and nothing without a driver; `sysinfo` shows whether it is on and what it has stopped
 - **USB**: keyboards, mice, hubs, and sticks and disks that show up at `/usb` when plugged in (`lsusb`); needs a USB 3 (xHCI) controller
 - **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names, Cyrillic included
-- **AODE, an optional desktop**: windows, icons, a taskbar, a start menu and a clipboard, with a file manager, a text editor and settings (`aode` starts it)
+- **AODE, an optional desktop**: windows, icons, a taskbar, a start menu with a search and a clipboard, with a file manager, a text editor, a drawing program, tables, a planner, the weather, games and more (`aode` starts it)
 - **A web browser**: pages as text with links, forms and cookies, over HTTPS (`browser`, or its icon on the desktop); no pictures or scripts
 - **Several terminals** on the desktop, each with its own shell, history, folder and running program
 - **Cyrillic**: Bulgarian letters on the screen, in files and in file names, and a Bulgarian phonetic keyboard (Alt+Shift)
@@ -59,7 +59,8 @@ make test-net # Host unit tests for checksums, DNS, HTTP, DHCP and TCP
 make test-tls # Crypto test vectors and TLS handshakes against openssl
 make test-ramfs # RAM filesystem unit tests
 make test-kernel test-aode # Paths, strings and memory; the desktop's windows, menu, taskbar and settings
-make test-browser         # The browser's addresses and pages
+make test-browser         # The browser's addresses, pages and search results
+make test-apps            # What the programs work out: sums, tables, pictures, days, games
 make test-qemu # File, memory and process calls, UTF-8 files and a slow disk, in QEMU
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make test-qemu-usb # USB keyboard, mouse, sticks and hubs in QEMU, and starting from a stick
@@ -135,7 +136,8 @@ ao-os/
 │   └── lib/             # String and memory functions
 ├── apps/                # Programs that every installation gets
 │   ├── terminal/        #   find, fm, grep, head, more, service, sort, tail, wc
-│   └── window/          #   files, paint, settings, snake, and
+│   └── window/          #   calculator, clock, planner, settings, snake, tasks, todo, and
+│       ├── blocks/, files/, mines/, paint/, sheet/, weather/
 │       ├── notepad/     #   the text editor
 │       └── browser/     #   the browser: page/ (HTML to text), net/ (addresses, cookies, HTTP)
 ├── examples/            # Network programs
@@ -209,7 +211,7 @@ Programs are C files built into `.aob` files (`make host-tools` once, then):
 make -C examples
 ```
 
-Programs that every installation gets are in `apps/` (`browser.aob`, `files.aob`, `notepad.aob`, `settings.aob`, `fm.aob`, `more.aob`, `grep.aob`, `sort.aob`, `head.aob`, `tail.aob`, `wc.aob`, `find.aob`, `service.aob`, `snake.aob`, `paint.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file in `apps/terminal/` or `apps/window/`, or a folder with a `main.c` if it has several; `documentation/AODE_APPS.md` shows how to give it a window.
+Programs that every installation gets are in `apps/` (`browser.aob`, `files.aob`, `notepad.aob`, `settings.aob`, `fm.aob`, `more.aob`, `grep.aob`, `sort.aob`, `head.aob`, `tail.aob`, `wc.aob`, `find.aob`, `service.aob`, `snake.aob`, `paint.aob`, `calculator.aob`, `clock.aob`, `tasks.aob`, `todo.aob`, `planner.aob`, `sheet.aob`, `weather.aob`, `mines.aob`, `blocks.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file in `apps/terminal/` or `apps/window/`, or a folder with a `main.c` if it has several; `documentation/AODE_APPS.md` shows how to give it a window.
 
 The network examples in `examples/` (copy their `.aob` files to a disk AO OS can read):
 

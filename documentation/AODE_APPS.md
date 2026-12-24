@@ -6,48 +6,70 @@ and the programs made for it. The plan of the whole desktop is in `AODE.md`.
 ## The desktop
 
 - **Icons**: one click selects, a double click starts the program.
-- **Start**, or Ctrl+Esc: the programs with a window, `fm` (typed into a terminal that waits for a
-  command, or a new one), the terminal, "New terminal", and "Exit to shell", "Restart" and "Shut down". The arrows, Enter and
-  Esc work in it. The programs that only print something are for the terminal: type their names there.
-- If a program does not start, the bar says why for three seconds.
-- **Window buttons**: a click brings the window to the front, or minimizes it if it is there already.
-- **Moving**: some of the title always stays on the screen, above the bar.
+- **Start**, the Windows key or Ctrl+Esc: the programs with a window, `fm` (typed into a terminal that waits for a
+  command, or a new one), the terminal, "New terminal", "Exit to shell", "Restart" and "Shut down". The arrows, Enter and
+  Esc work in it. It also opens while the pointer is over the button.
+- **Search**: a click on the field or typing while the menu is open. It finds programs, in either keyboard language, and
+  files and folders on the disk by name; what is neither goes to the browser, as an address or as words to look for.
+- **The right button** on the desktop opens a small menu.
+- **The right end of the bar**: the letters of the keyboard (a click changes them), battery, network, sound, and the clock.
+  A click on a sign says it in words, one on the clock opens a calendar.
+- If a program does not start, the same place says why.
+- **Window buttons** on the bar: a click brings the window to the front, or minimizes it if it is there already.
+- **Moving**: some of the title always stays on the screen, above the bar. A window let go at the left or right edge takes
+  that half of the screen, at the top all of it, as does a double click on the title or the middle button; pulling the title
+  or another double click gives the old size back.
+- **Win+D** shows the desktop and brings the windows back. **Win+L** leaves only the clock until a key or a click; it does
+  not lock anything.
+- **Print Screen** saves a picture of the screen as `/user/screen1.bmp`, `screen2.bmp` and so on.
 - **Closing**: the close button and Alt+F4 ask a program to end. Closing again ends it by force,
   unless it took a key or a click in between.
 - **Exit to shell** closes every program first. If one stays, for example to ask about unsaved
   text, the desktop stays too. `reboot`, `shutdown`, "Restart" and
   "Shut down" do the same first, and the last two do nothing while
   something runs in the terminal.
-- **Clock**: the time of the CMOS clock, as the computer keeps it.
 
-To give a program an icon, draw it in `icons.c` and add its name in `desktop.c` (both in `kernel/aode/desktop/`).
+To give a program an icon, add it to `tools/icons.py`, which writes `icons_data.c`, and its name to `desktop.c` (both in
+`kernel/aode/desktop/`).
 
 ## Settings: `/etc/aode.cfg`
 
     boot=1
-    color=008080
+    color=2458E8
+    dark=0
 
 `boot`: 1 starts the desktop at boot, 0 does not. `color`: the wallpaper, RRGGBB in
-hexadecimal. Other lines are ignored; what is missing has its default (0, 008080). The
-desktop reads the file every second, so a change is seen at once. The installer asks about
+hexadecimal. Other lines are ignored; what is missing has its default (0, 2458E8, 0). `dark`: 1 gives
+windows dark colors. The desktop reads the file every second, so a change is seen at once. The installer asks about
 `boot` and writes the file.
 
 ## Programs
 
-All three also work without the desktop, on the whole screen. Ctrl+Q closes them.
+They also work without the desktop, on the whole screen. Ctrl+Q closes them.
 
 | Program | What it does | Keys |
 |---------|--------------|------|
-| `browser.aob [address]` | shows web pages as text with links and forms, and stays logged in until it is closed; without `http://` in front the address is HTTPS | Tab or Right: the next link or field, Left: the one before, Enter: open it or send the form, Space: tick, or the next in a list, Backspace: back, Ctrl+L: the address, Ctrl+R: load again, Esc: stop |
-| `files.aob` | opens folders, programs with a window, and other files in notepad; makes folders, deletes files | Enter: open, Backspace: up, N: new folder, D: delete, R: refresh |
-| `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S; Shift with the arrows, Home and End, or the mouse: select, Ctrl+A: all, Ctrl+C, Ctrl+X, Ctrl+V |
-| `settings.aob` | wallpaper color, start at boot; saved at once | Space: start at boot |
+| `blocks.aob` | falling blocks | arrows, Space: drop, P: pause, N or Enter: again |
+| `browser.aob [address or words]` | looks for words with frogfind.com, shows web pages as text with links and forms, and stays logged in until it is closed; without `http://` in front the address is HTTPS | Tab or Right: the next link or field, Left: the one before, Enter: open it or send the form, Space: tick, or the next in a list, Backspace: back, Ctrl+L: the address, Ctrl+C: copy it, Ctrl+R: load again, Esc: stop |
+| `calculator.aob` | whole and decimal numbers, brackets | type a sum and Enter, Ctrl+C: copy the result |
+| `clock.aob [seconds]` | clock, stopwatch, and a timer that beeps | 1, 2, 3: which one, Space: start and stop, R: reset, + and -: the timer |
+| `files.aob [folder]` | opens folders, programs with a window, pictures in paint, `.csv` in sheet and other files in notepad; makes, renames, copies, moves and deletes files and whole folders | Enter: open, Backspace: up, N: new folder, E: rename, Ctrl+C, Ctrl+X, Ctrl+V: copy, cut, paste, D: delete, R: refresh |
+| `mines.aob` | minesweeper in three sizes | 1, 2, 3: the size, right button: a flag |
+| `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S; Shift with the arrows, Home and End, or the mouse: select, Ctrl+A: all, Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Z: undo, Ctrl+F: find, Ctrl+G: the next one |
+| `paint.aob [file]` | draws, fills, opens and saves `.bmp` files | F: fill, C: clear, Ctrl+Z: undo, Ctrl+O, Ctrl+S |
+| `planner.aob` | a month, and what is written for each day; kept in `/user/planner.txt` | type and Enter, arrows: the day, Delete |
+| `settings.aob` | wallpaper color, dark windows, start at boot; saved at once | Space: start at boot |
+| `sheet.aob [file]` | a table with formulas (`=sum(b1:b9)*2`), saved as `.csv` | type into a cell, Enter, Tab, arrows, Ctrl+S |
+| `snake.aob` | the game | arrows, Enter: again |
+| `tasks.aob` | the programs that run, with their processor time and memory; ends one | Delete: end the chosen one |
+| `todo.aob` | things to do, kept in `/user/todo.txt` | type and Enter, Space: done, Delete |
+| `weather.aob [city]` | the weather now and for six days, from open-meteo.com; asks only for a city that was typed or remembered | type a city and Enter, Ctrl+R: again |
 
 **Terminals.** "New terminal" opens another one, with its own shell, history and folder; there is room for eight windows in
 all. The first one's close button only puts it away. That of another one ends the program there, and then its shell; while
 `edit` is open there it waits, and a key keeps it open.
 
-Limits: `files` deletes only empty folders and does not start programs that work in the terminal. `notepad` does not wrap long lines, has no undo,
+Limits: `files` does not start programs that work in the terminal. `notepad` does not wrap long lines, undoes the last 256 changes, but not an undo,
 and shows a tab as one space. Without the desktop Shift does not select.
 New files have one byte per letter (Windows-1251); a UTF-8 file stays UTF-8. One with characters that the page does not
 have is shown byte by byte, so that saving it loses nothing. If the disk is too full to save, the file keeps
@@ -103,12 +125,16 @@ void _start(void) {
 - Text has one byte per character, in code page 1251 (`include/cp1251.h`). `cp1251_is_text(key)` is true for what can be
   typed, `cp1251_latin(key)` gives the Latin letter on a key, for letters that are commands, and `utf8_to_cp1251` and
   `cp1251_to_utf8` convert.
-- `ui_list_t` is a list with a scroll bar; see `apps/window/files.c`.
+- `ui_list_t` is a list with a scroll bar; see `apps/window/files/main.c`.
+- `UI_FACE`, `UI_TEXT` and the like follow the dark setting; `UI_COLOR(light, dark)` does it for a color of your own.
+- `ui_every = 100` makes `ui_wait` give a `UI_TICK` every 100 hundredths of a second. `ui_moves = 1` gives all moves of the mouse.
+- `ao_time`, `ao_beep(hz, hundredths)`, `ao_rename`, `ao_disk`, `ao_processes`, `ao_end_process` and `ao_dark` are in `include/ao/`.
 - `ao_print` goes to the terminal, not to the window.
 
 ## Tests
 
 - `make test-aode`: the settings file, icons, taskbar and menu, and the list of windows, on the host. The picture is in
   `build/aode-host-test.ppm`.
+- `make test-apps`: what the programs work out: sums, tables, pictures, days, games, the weather's answers.
 - `make test-qemu-aode`: uses the desktop and the programs with the mouse and the keyboard in
-  QEMU, seven parts at the same time. Pictures are in `build/qemu-aode/`.
+  QEMU, as many parts at the same time as there are processors but one. Pictures are in `build/qemu-aode/`.

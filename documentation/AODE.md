@@ -11,7 +11,7 @@ AO OS still boots to the shell and stays complete without it.
 - `aode boot on` / `aode boot off` chooses whether it starts by itself after boot. Off by default.
 - A desktop with icons, windows that move, resize, minimize and close, a taskbar with a menu and a clock.
 - The shell itself in a window, still usable while the desktop runs.
-- A classic look: grey frames, blue title bars, the 8x16 BIOS font. No transparency or animation.
+- A flat look, light or dark: a wallpaper in one color of choice, a bar that lets some of it through, smooth 9x18 letters on the bar and in the terminal. No animation.
 - It needs a graphics mode. In text mode `aode` says so and does nothing.
 
 ## Architecture
@@ -28,9 +28,9 @@ The window system is a kernel subsystem, `kernel/aode/`. Applications are ordina
 | Folder | Job |
 |--------|-----|
 | `core/` | `aode.c` start and main loop, `quit.c` leaving, `launch.c` starting programs, `config.c` `/etc/aode.cfg` |
-| `draw/` | `canvas.c` drawing into memory, `compose.c` changed areas and the picture on the screen |
+| `draw/` | `canvas.c` drawing into memory, `compose.c` changed areas and the picture on the screen, `shot.c` pictures of the screen, `termfont.c` and `bigfont.c` letters (the first made by `tools/termfont.py`) |
 | `wm/` | `window.c` windows and their surfaces, `stack.c` order and focus, `queue.c` keys and events that wait, `frame.c` borders and buttons, `input.c` who gets a key or a click |
-| `desktop/` | `desktop.c` and `icons.c` wallpaper and icons, `taskbar.c` bar and clock, `menu.c` start menu |
+| `desktop/` | `desktop.c`, `wallpaper.c`, `popup.c` the desktop and its menu, `icons.c` and `icons_data.c` icons (made by `tools/icons.py`), `taskbar.c` the bar, `menu.c` and `found.c` the start menu and its search, `tray.c` and `calendar.c` the bar's right end, `rest.c` the clock alone |
 | `programs/` | `syscalls.c` a program's calls, `termwin.c` the terminals in windows, `termclip.c` copying from them and pasting |
 
 `aode_internal.h` is shared by all of them, `wm/wm.h` by those that work with windows.
@@ -113,9 +113,11 @@ Phases 1 to 5 are the core. After phase 6 it is a usable desktop.
 - Commands that use the network take turns between terminals, and so do those that read or copy whole files (`cat`, `cp`...).
   `tcp-connect` has one connection for all of them.
 - Eight windows at once, fewer if memory runs out; opening one then fails with a message.
-- 16 processes in total, the desktop included.
-- Latin and Cyrillic letters in the 8x16 font only.
-- No drag and drop, no image files. The clipboard holds text only. In the terminal the mouse selects while the shell
+- 32 processes and threads in total, the desktop included.
+- Latin and Cyrillic letters only.
+- The search knows the first 250 files and folders of the disk, and paths of up to 63 letters.
+- The battery sign says only whether there is one; there is no sound driver besides the beep.
+- No drag and drop. Pictures are `.bmp` only. The clipboard holds text only. In the terminal the mouse selects while the shell
   or the editor is in front, not while a program is: its mouse events are the program's.
 - A program that is busy without sleeping holds the processor for 50 ms at a
   time. The desktop does not wait for that: it runs as soon as it wakes.

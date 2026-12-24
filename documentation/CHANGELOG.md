@@ -2,6 +2,19 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - A new desktop and more programs
+
+By Georgi Dobrev, brought onto today's kernel:
+
+- A new look: wallpaper, drawn icons, a dark bar, smooth letters in the terminal, and dark windows (`dark=1` in `/etc/aode.cfg`, or in settings).
+- The start menu is also a search for programs, files, addresses and words; the Windows key opens it. A menu for the right button, a calendar, signs for network and battery.
+- Windows fill the screen or half of it. Win+D shows the desktop, Win+L only the clock, Print Screen saves a picture.
+- New programs: `calculator`, `clock`, `tasks`, `todo`, `planner`, `sheet`, `weather`, `mines`, `blocks`. `paint` fills, undoes, opens and saves `.bmp`; `files` renames, copies, moves and deletes whole folders; notepad has undo and find; the browser has a start page and looks for words.
+- `ao_rename`, `ao_disk`, `ao_processes`, `ao_end_process`, `ao_time`, `ao_beep` and `ao_dark` for programs. Renaming needs the right `AO_WRITE`, ending another program `AO_START`, and the system's files keep their names.
+- Files in RAM may have 4 MB instead of 256 KB. The kernel may have 1000 KB, and holds its programs without their runs of zeros.
+- `tools/make-disk.py` makes a disk with AO OS installed for QEMU.
+- Tests: `make test-apps`, and eleven new parts of `make test-qemu-aode`.
+
 ## Unreleased - Services and shared memory
 
 - `service`: programs that run in the background from the start of the system. `/etc/services.cfg` has a line for each, a name and its command; `service` shows them, `service start|stop|restart NAME` controls them. One that fails starts again after a second, but not after five failures in a row. What a service prints is in `/tmp/NAME.log`.

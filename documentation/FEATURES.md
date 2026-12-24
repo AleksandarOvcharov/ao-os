@@ -103,12 +103,14 @@
 
 ### Desktop (AODE, optional)
 - `aode` starts it, `aode exit` leaves it, `aode boot on` starts it at every boot (Esc within a second stays in the shell)
-- Windows that move, resize, minimize and close; a taskbar with a clock; icons; a start menu, also with Ctrl+Esc
+- Windows that move, resize, minimize, fill the screen or half of it, and close; light or dark
+- A taskbar with a clock, a calendar and signs for keyboard, network and battery; icons; a start menu with a search for programs and files, also with the Windows key or Ctrl+Esc
+- Print Screen saves a picture of the screen; Win+D shows the desktop, Win+L only the clock
 - A clipboard: notepad, text fields and the terminal copy and paste (Ctrl+C, Ctrl+X, Ctrl+V)
 - A button on the bar for English or Bulgarian letters
 - The shell keeps running in a terminal window; "New terminal" in the start menu opens more, each with a shell of its own
 - `browser.aob`: web pages as text with links, forms and cookies, HTTPS included (`apps/window/browser/`)
-- `files.aob`, `notepad.aob`, `settings.aob`, `paint.aob` and `snake.aob`; more in `AODE.md` and `AODE_APPS.md`
+- `files`, `notepad`, `paint`, `settings`, `calculator`, `sheet` (tables), `todo`, `planner`, `clock`, `weather`, `tasks`, and the games `snake`, `mines` and `blocks`; more in `AODE.md` and `AODE_APPS.md`
 
 ### Executable Format
 - **AOB (Aleksandar Ovcharov's Binary) Format**:
