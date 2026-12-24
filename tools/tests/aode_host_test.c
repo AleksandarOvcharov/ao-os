@@ -61,6 +61,8 @@ void wm_minimize(int id) { minimized = id; }
 int aode_launch(const char* cmd) { strcpy(launched, cmd); return 0; }
 void aode_damage(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; damaged++; }
 void aode_quit(void) { quits++; }
+static int powered = -1;
+void aode_power(int off) { powered = off; }
 
 static uint32_t screen[W * H];
 static uint32_t tip_under;
@@ -196,8 +198,8 @@ static void test_taskbar(void) {
     CHECK(click(340, bar) && minimized == 7);
     CHECK(click(411, bar));             /* the empty part */
 
-    CHECK(click(20, bar));              /* the menu: 4 items of 26 pixels */
-    int top = H - TASKBAR_HEIGHT - 4 - 6 - 4 * 26;
+    CHECK(click(20, bar));              /* the menu: 6 items of 26 pixels */
+    int top = H - TASKBAR_HEIGHT - 4 - 6 - 6 * 26;
     CHECK(mouse(1, 50, top + 35));
     draw();
     CHECK(screen[(top + 28) * W + 200] == C_BAR_LIT);
@@ -214,7 +216,11 @@ static void test_taskbar(void) {
     CHECK(!click(400, 100));                            /* a click elsewhere closes it */
     CHECK(!click(50, top + 35) && !launched[0]);
     click(20, bar);
-    CHECK(click(50, top + 90) && quits == 1);
+    CHECK(click(50, top + 90) && powered == 1 && quits == 0);
+    click(20, bar);
+    CHECK(click(50, top + 116) && powered == 0 && quits == 0);
+    click(20, bar);
+    CHECK(click(50, top + 142) && quits == 1);
 
     strcpy(cfg, "color=FFFFFF\n");
     cfg_len = 13;
@@ -248,7 +254,7 @@ static void test_search(void) {
     type("m\n");
     CHECK(strcmp(launched, "/fm.aob") == 0);
     click(100, bar);
-    CHECK(taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key('\n') && strcmp(launched, "/snake.aob") == 0);
+    CHECK(taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key('\n') && strcmp(launched, "/snake.aob") == 0);
     click(100, bar);
     type("two words\n");
     CHECK(strcmp(launched, "/browser.aob two words") == 0);

@@ -57,6 +57,7 @@ static inline uint32_t mix_color(uint32_t under, uint32_t over, uint32_t alpha) 
 void aode_damage(int x, int y, int w, int h);   /* draw this area again soon */
 int  aode_launch(const char* cmdline);          /* "/paint.aob args": 0, or -1 if it did not start */
 void aode_quit(void);                           /* back to the shell */
+void aode_power(int off);                       /* the same, and then the computer restarts, or turns off if off is 1 */
 
 /* ── window.c ───────────────────────────────────────────────────────────── */
 #define MAX_WINDOWS 8

@@ -126,7 +126,7 @@ def desktop(q):
 
     q.click(20, BAR + 12); q.point(60, BAR - 100); q.shot("menu")
     q.check("the start menu opens", max(q.at(200, BAR - 8)) < 70)
-    q.click(60, BAR - 10 - 6 * 26 + 13); time.sleep(1); q.shot("snake")       # the last six: snake, sort, tail, tasks, wc, Exit
+    q.click(60, BAR - 10 - 8 * 26 + 13); time.sleep(1); q.shot("snake")       # the last: snake, sort, tail, tasks, wc, Shut down, Restart, Exit
     q.check("and starts snake", q.windows() == 2 and q.at(window(3)[0] + 300, window(3)[1] + 31) == (0x55,) * 3)
     q.key("up"); time.sleep(5); q.shot("snake_over")                # it runs into the wall above
     x, y = window(3)
@@ -497,8 +497,15 @@ def leaving(q):
     q.check("and says so", "A program is still open." in q.screen())
     q.key("ctrl-q"); q.key("n"); time.sleep(1.5); q.shot("closed")
     q.check("the text can still be given up", q.windows() == 1)
+    q.click(*icon(1), 2); time.sleep(1); q.type("x"); q.key("meta_l"); q.type("restart\n"); time.sleep(2.5); q.key("esc"); time.sleep(0.5)
+    q.check("Restart in the menu waits for it too", q.word("active") == 1 and q.windows() == 2)
+    q.key("ctrl-q"); q.key("n"); time.sleep(1.5)
     q.type("reboot\n"); time.sleep(2); q.shot("rebooted")
     q.check("then it reboots", not q.wall(900, 600))
+    q.wait_boot(); q.type("aode\n"); time.sleep(2); q.key("meta_l"); q.type("restart\n"); time.sleep(2.5); q.shot("restarted")
+    q.check("Restart in the menu does too", not q.wall(900, 600))
+    q.wait_boot(); q.type("aode\n"); time.sleep(2); q.key("meta_l"); q.type("shut\n"); time.sleep(3)
+    q.check("and Shut down turns the computer off", q.p.poll() is not None)
 
 def bar(q):
     seen = []

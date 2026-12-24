@@ -8,14 +8,17 @@
 #include "ksignal.h"
 #include "process.h"
 #include "string.h"
+#include "system.h"
 #include "timer.h"
 #include "vga.h"
 
 static volatile int active, quitting;
+static volatile enum { TO_SHELL, RESTART, TURN_OFF } then;      /* what comes after the desktop */
 
 int aode_active(void) { return active; }
 
-void aode_quit(void) { quitting = 1; }
+void aode_quit(void) { then = TO_SHELL; quitting = 1; }
+void aode_power(int off) { then = off ? TURN_OFF : RESTART; quitting = 1; }
 
 int aode_quit_wait(void) {
     aode_quit();
@@ -107,6 +110,8 @@ static void desktop_main(void) {
     keyboard_redirect(0);
     active = 0;
     terminal_repaint();
+    if (then == RESTART) system_reboot();
+    if (then == TURN_OFF) system_shutdown();
     process_exit(0);
 }
 

@@ -13,12 +13,13 @@
 #define MAX_NAME 28                     /* with ".aob" */
 #define MAX_QUERY 40
 
-enum { EXIT = -1, WEB = -2 };           /* items that are not a program */
+enum { WEB = -1, TURN_OFF = -2, RESTART = -3, EXIT = -4 };      /* items that are not a program */
+static const char* const texts[] = { "Search the web", "Shut down", "Restart", "Exit to shell" };
 
 static char programs[MAX_PROGRAMS][MAX_NAME + 1];       /* "snake.aob", sorted */
 static int program_count;
 static int bar_y, is_open, hot;         /* hot: the chosen item, or -1 */
-static int items[MAX_PROGRAMS + 1], count;      /* numbers in programs[], EXIT or WEB */
+static int items[MAX_PROGRAMS + 3], count;      /* numbers in programs[], or one of those above */
 static int pinned;                      /* opened by a click or used by a key: it stays when the pointer leaves */
 static int was_over;                    /* the pointer was over the start button */
 static char query[MAX_QUERY + 1];
@@ -72,12 +73,12 @@ static void find(void) {
     if (is_open) damage();
     count = 0;
     for (int first = 1; first >= 0; first--)    /* those that begin with it are first */
-        for (int i = 0; i < program_count && (count + 2) * ITEM_H + 2 * EDGE + 4 <= bar_y; i++) {
+        for (int i = 0; i < program_count && (count + 4) * ITEM_H + 2 * EDGE + 4 <= bar_y; i++) {
             char name[MAX_NAME + 1];
             short_name(name, i);
             if (has(name, typed) && begins(name, typed) == first) items[count++] = i;
         }
-    if (has("Exit to shell", typed)) items[count++] = EXIT;
+    for (int item = TURN_OFF; item >= EXIT; item--) if (has(texts[-item - 1], typed)) items[count++] = item;
     if (!count) items[count++] = WEB;
     hot = query[0] ? 0 : -1;
     damage();
@@ -122,12 +123,10 @@ void menu_draw(canvas_t* c) {
         int y = menu_y() + EDGE + i * ITEM_H;
         char name[MAX_NAME + 1];
         if (i == hot) canvas_fill(c, MENU_X + EDGE, y, MENU_W - 2 * EDGE, ITEM_H, C_BAR_LIT);
-        if (items[i] == EXIT) {
-            if (i) canvas_fill(c, MENU_X + EDGE, y, MENU_W - 2 * EDGE, 1, C_BAR_LIT);
-            strcpy(name, "Exit to shell");
-        } else if (items[i] == WEB) {
-            icon_draw(c, MENU_X + 12, y + 1, "browser", 24);
-            strcpy(name, "Search the web");
+        if (items[i] < 0) {
+            if (i && items[i] != WEB && items[i - 1] >= 0) canvas_fill(c, MENU_X + EDGE, y, MENU_W - 2 * EDGE, 1, C_BAR_LIT);
+            if (items[i] == WEB) icon_draw(c, MENU_X + 12, y + 1, "browser", 24);
+            strcpy(name, texts[-items[i] - 1]);
         } else {
             short_name(name, items[i]);
             if (!icon_draw(c, MENU_X + 12, y + 1, name, 24)) icon_draw(c, MENU_X + 12, y + 1, "terminal", 24);
@@ -140,6 +139,7 @@ static void choose(int i) {
     char line[MAX_QUERY + 40];
     int item = items[i];
     if (item == EXIT) aode_quit();
+    else if (item == RESTART || item == TURN_OFF) aode_power(item == TURN_OFF);
     else if (item == WEB) {
         strcpy(line, "/browser.aob ");
         strcat(line, query);
