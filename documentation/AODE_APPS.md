@@ -70,6 +70,10 @@ They also work without the desktop, on the whole screen. Ctrl+Q closes them.
 | `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S, Shift and arrows or the mouse: select, Ctrl+A: all, Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Z: undo, Ctrl+F: find, Ctrl+G: next |
 | `paint.aob [picture.bmp]` | draws, fills areas, opens and saves pictures | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Z: undo or redo, F: fill or pen, + and -: size of the pen, C: clear, Q or Esc: quit |
 | `blocks.aob` | a game: pieces fall, full rows go away | arrows: move, turn and lower, Space: drop, P: pause, N: new |
+| `todo.aob` | things to do, in `/todo.txt` | type and Enter: add; with nothing typed Enter or Space: tick off, Delete: remove |
+| `planner.aob` | a month with notes for each day, in `/planner.txt` | arrows: day, Page Up and Page Down: month, Home: today, type and Enter: add, Delete: remove the chosen note |
+| `sheet.aob [file.csv]` | a table of 26 columns and 99 rows with formulas: `+ - * / %`, `SUM AVG MIN MAX COUNT`, `$A$1` | type: write, Enter: change or go down, Tab: right, Ctrl+C, X, V: copy, cut, paste, Ctrl+D: copy the cell above, Ctrl+S: save |
+| `weather.aob [city]` | the weather now and for six days, from open-meteo.com; the city is sent there | type a city and Enter, Ctrl+R: ask again |
 | `clock.aob [seconds]` | the time, a stopwatch, a timer that beeps | 1, 2, 3 or Tab: which one, Space: start and stop, L: lap, R: reset, + and -: minutes |
 | `mines.aob` | minesweeper; a click on a number with enough flags around it opens the rest | the right button or F: flag, arrows and Space, N: new, 1, 2, 3: size |
 | `browser.aob [address]` | shows web pages as text, with links and forms | Ctrl+L: address, Tab and Enter: next link and open it, Backspace: back, Ctrl+R: again, Ctrl+S: save, Esc: stop |
