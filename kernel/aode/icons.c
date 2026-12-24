@@ -3,6 +3,11 @@
 #include "icons.h"
 #include "string.h"
 
+int icon_known(const char* name) {
+    for (int i = 0; i < icon_count; i++) if (strcmp(icons[i].name, name) == 0) return 1;
+    return 0;
+}
+
 int icon_draw(canvas_t* c, int x, int y, const char* name, int size) {
     const icon_t* icon = 0;
     for (int i = 0; i < icon_count; i++) if (icons[i].size == size && strcmp(icons[i].name, name) == 0) icon = &icons[i];

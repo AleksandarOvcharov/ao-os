@@ -45,6 +45,16 @@ static int has(const char* s, const char* part) {
     return *s || !*part;
 }
 
+/* Programs with an icon first: the others work in the terminal, and there may not be room for all. */
+static int before(const char* a, const char* b) {
+    char name[2][MAX_NAME + 1];
+    strcpy(name[0], a);
+    strcpy(name[1], b);
+    for (int i = 0; i < 2; i++) name[i][strlen(name[i]) - 4] = '\0';
+    int first = icon_known(name[0]);
+    return first != icon_known(name[1]) ? first : strcmp(a, b) < 0;
+}
+
 /* Reads which programs the disk has now: what was downloaded or copied is there too. */
 static void read_programs(void) {
     fs_file_info_t* files;
@@ -55,7 +65,7 @@ static void read_programs(void) {
         for (int i = 0; i < n && program_count < MAX_PROGRAMS; i++) {
             int len = (int)strlen(files[i].name), at = program_count;
             if (files[i].is_directory || len < 5 || len > MAX_NAME || !begins(files[i].name + len - 4, ".aob")) continue;
-            for (; at > 0 && strcmp(programs[at - 1], files[i].name) > 0; at--) strcpy(programs[at], programs[at - 1]);
+            for (; at > 0 && before(files[i].name, programs[at - 1]); at--) strcpy(programs[at], programs[at - 1]);
             strcpy(programs[at], files[i].name);
             program_count++;
         }

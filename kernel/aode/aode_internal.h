@@ -83,6 +83,7 @@ void desktop_mouse(const mouse_event_t* e);     /* only events that hit no windo
 
 /* ── icons.c ────────────────────────────────────────────────────────────── */
 /* Of the program called name (no ".aob"), 48 or 24 pixels wide, or a sign of 20. 0 if there is none. */
+int icon_known(const char* name);                /* there is an icon with this name */
 int icon_draw(canvas_t* c, int x, int y, const char* name, int size);
 
 /* ── taskbar.c ──────────────────────────────────────────────────────────── */

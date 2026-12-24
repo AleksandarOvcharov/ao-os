@@ -10,7 +10,7 @@ import qemu_files
 from qemu_files import Qemu, ROOT, SYMS
 
 qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '[': 'bracket_left', '!': 'shift-1', ',': 'comma', 'Z': 'shift-z', 'O': 'shift-o', 'N': 'shift-n', 'E': 'shift-e'})
-OUT = os.path.join(ROOT, "build", "qemu-aode")
+HERE, OUT = ROOT, os.path.join(ROOT, "build", "qemu-aode")
 
 BLUE, GREY, WHITE = (0x2F, 0x6F, 0xE0), (0xF0, 0xF2, 0xF7), (255,) * 3
 BAR = 768 - 40
@@ -126,7 +126,9 @@ def desktop(q):
 
     q.click(20, BAR + 12); q.point(60, BAR - 100); q.shot("menu")
     q.check("the start menu opens", max(q.at(200, BAR - 8)) < 70)
-    q.click(60, BAR - 10 - 8 * 26 + 13); time.sleep(1); q.shot("snake")       # the last: snake, sort, tail, tasks, wc, Shut down, Restart, Exit
+    windows = sorted(re.search(r"^WINDOW_APPS = (.*)", open(os.path.join(HERE, "Makefile")).read(), re.M).group(1).split())
+    order = windows + [a[:-4] for a in APPS if a[:-4] not in windows] + ["Shut down", "Restart", "Exit"]
+    q.click(60, BAR - 10 - (len(order) - order.index("snake")) * 26 + 13); time.sleep(1); q.shot("snake")
     q.check("and starts snake", q.windows() == 2 and q.at(window(3)[0] + 300, window(3)[1] + 31) == (0x55,) * 3)
     q.key("up"); time.sleep(5); q.shot("snake_over")                # it runs into the wall above
     x, y = window(3)

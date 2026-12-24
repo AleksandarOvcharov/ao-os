@@ -220,7 +220,7 @@ static void test_taskbar(void) {
         for (int i = 0; i < W * H; i++) { fputc(screen[i] >> 16, f); fputc(screen[i] >> 8, f); fputc(screen[i], f); }
         fclose(f);
     }
-    CHECK(click(50, top + 35) && strcmp(launched, "/paint.aob") == 0);
+    CHECK(click(50, top + 35) && strcmp(launched, "/snake.aob") == 0);     /* paint, snake, and fm without an icon */
     launched[0] = '\0';
     CHECK(!click(50, top + 35) && !launched[0]);        /* closed now */
     click(20, bar);
@@ -265,7 +265,7 @@ static void test_search(void) {
     type("m\n");
     CHECK(strcmp(launched, "/fm.aob") == 0);
     click(100, bar);
-    CHECK(taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key('\n') && strcmp(launched, "/snake.aob") == 0);
+    CHECK(taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key(KEY_UP) && taskbar_key('\n') && strcmp(launched, "/fm.aob") == 0);
     click(100, bar);
     type("note\n");
     CHECK(strcmp(launched, "/notepad.aob /note.txt") == 0);
