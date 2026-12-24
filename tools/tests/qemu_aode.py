@@ -549,7 +549,11 @@ def main():
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()) as pool:
         for p, done in zip(PARTS, pool.map(child, PARTS)):
-            print("== " + p.__name__); print(done.stdout.decode(errors="replace"), end="", flush=True)
+            text = done.stdout.decode(errors="replace")
+            print("== " + p.__name__); print(text, end="", flush=True)
+            if done.returncode and "GITHUB_ACTIONS" in os.environ:          # its log needs an account, this does not
+                why = [l for l in text.splitlines() if l.startswith("FAIL")] or text.splitlines()[-1:]
+                print("::error::%s: %s" % (p.__name__, "; ".join(why)), flush=True)
             bad += done.returncode != 0
     return 1 if bad else 0
 
