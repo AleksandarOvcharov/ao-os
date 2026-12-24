@@ -68,6 +68,7 @@ static int fault_file(process_t* p, uint64_t page, const area_t* a) {
     else if (vmm_user_range_ok(p->cr3, page, 1)) got = -1;      /* another thread was faster */
     else if (vmm_map_page_in(p->cr3, page, phys, a->flags | PTE_USER) != 0) result = FAULT_NO_MEMORY;
     if (result || got < 0) pmm_free_page(phys);
+    else p->page_count++;
     return result;
 }
 
@@ -80,7 +81,10 @@ int process_fault(uint64_t addr, int there) {
     int result;
     if (vmm_user_range_ok(p->cr3, page, 1)) result = 0;         /* another thread touched it at the same time */
     else if (!a) result = FAULT_FORBIDDEN;
-    else if (a->shared) result = vmm_map_page_in(p->cr3, page, shared_page(a->shared - 1, page - a->start), a->flags | PTE_USER) == 0 ? 0 : FAULT_NO_MEMORY;
+    else if (a->shared) {
+        result = vmm_map_page_in(p->cr3, page, shared_page(a->shared - 1, page - a->start), a->flags | PTE_USER) == 0 ? 0 : FAULT_NO_MEMORY;
+        if (result == 0) p->page_count++;
+    }
     else if (a->file[0]) result = fault_file(p, page, a);
     else result = process_map_user_page(p, page, a->flags) == 0 ? 0 : FAULT_NO_MEMORY;
     arch_irq_restore(flags);
@@ -93,7 +97,7 @@ int process_fault_in_kernel(uint64_t addr) {
     uint64_t phys = pmm_alloc_page();
     if (!phys) return -1;
     memset((void*)(uintptr_t)phys, 0, PAGE_SIZE);
-    if (vmm_map_page_in(p->cr3, addr, phys, p->areas[AREA_STACK].flags | PTE_USER) == 0) return 0;
+    if (vmm_map_page_in(p->cr3, addr, phys, p->areas[AREA_STACK].flags | PTE_USER) == 0) { p->page_count++; return 0; }
     pmm_free_page(phys);
     return -1;
 }

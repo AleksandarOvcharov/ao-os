@@ -80,6 +80,8 @@ typedef struct process {
     struct terminal* term;      /* where it prints and gets keys, its parent's; 0: the first (terminal.h) */
     int detached;               /* 1 = background process, reap automatically */
     uint64_t wake_tick;
+    uint64_t cpu_time;          /* of a program: how long its threads ran, in arch_cycles() */
+    uint32_t page_count;        /* and how many pages of memory they have */
     int urgent;                 /* runs as soon as it wakes, not when its turn comes */
 
     /* Threads, see thread.h. Those of a program share the slot of the first one, from "The program" on. */
@@ -126,6 +128,7 @@ void process_detach(uint64_t pid);
  * the process's code/API/argv pages - see PROC_LOADING. */
 void process_activate(uint64_t pid);
 void process_sleep_ticks(uint64_t ticks);
+void process_charge(void);  /* counts the time until now for what runs on this processor */
 void process_yield(void);   /* lets another ready process run now, or returns at once */
 /* Sleeps until process_wake_all() is called for the same address, or a signal comes. Call it with
  * interrupts off, right after looking: nothing can happen in between. Look again afterwards. */

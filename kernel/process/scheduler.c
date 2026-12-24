@@ -40,6 +40,14 @@ static process_t* wake_sleepers(void) {
     return urgent;
 }
 
+void process_charge(void) {
+    uint64_t flags = arch_irq_save(), now = arch_cycles();
+    cpu_t* cpu = this_cpu();
+    if (cpu->since && cpu->current && cpu->current->program) cpu->current->program->cpu_time += now - cpu->since;
+    cpu->since = now;
+    arch_irq_restore(flags);
+}
+
 void process_yield(void) { asm volatile("int $0x81" ::: "memory"); }
 
 void process_idle(void) {
@@ -112,6 +120,7 @@ static uint64_t switch_from(uint64_t current_rsp, process_t* next) {
     cpu_t* cpu = this_cpu();
     process_t* old = cpu->current;
 
+    process_charge();
     cpu->quantum = TIME_QUANTUM;
     int goes_on = old->state == PROC_RUNNING || old->state == PROC_READY;
     if (!next) next = next_ready();

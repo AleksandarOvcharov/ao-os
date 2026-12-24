@@ -53,10 +53,13 @@ void kernel_hand_over(void) {
 
 void cpu_halt(void) {
     uint64_t flags = arch_irq_save();
+    process_charge();
+    this_cpu()->since = 0;      /* nobody uses the time until the next interrupt */
     this_cpu()->halted = 1;
     kernel_leave();
     asm volatile("sti; hlt; cli" ::: "memory");
     kernel_enter();             /* perhaps on another processor by now */
+    process_charge();
     process_t* p = this_cpu()->current;
     if (p && p->state == PROC_TERMINATED) process_yield();      /* killed meanwhile: never comes back */
     arch_irq_restore(flags);

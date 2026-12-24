@@ -22,6 +22,7 @@ int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags) {
         uint64_t phys = pmm_get_free_pages() > PROCESS_SPARE_PAGES ? pmm_alloc_page() : 0;
         if (phys) memset((void*)(uintptr_t)phys, 0, PAGE_SIZE);
         result = phys && vmm_map_page_in(p->cr3, virt, phys, flags | PTE_USER) == 0 ? 0 : -1;
+        if (result == 0) p->page_count++;
         if (phys && result) pmm_free_page(phys);
     }
     arch_irq_restore(irq);
@@ -31,6 +32,7 @@ int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags) {
 uint64_t process_forget_page(process_t* p, uint64_t virt) {
     uint64_t irq = arch_irq_save();
     uint64_t phys = vmm_unmap_page_in(p->cr3, virt);
+    if (phys) p->page_count--;
     if (phys && p->threads > 1) tlb_flush_others(p->cr3);       /* before anyone else may get the page */
     arch_irq_restore(irq);
     return phys;

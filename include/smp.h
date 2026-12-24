@@ -24,6 +24,7 @@ typedef struct {
     volatile int halted;        /* waits for an interrupt, without the kernel */
     int was_halted;             /* when the last interrupt came */
     uint32_t quantum;           /* ticks left for the current process */
+    uint64_t since;             /* arch_cycles() up to which its time is counted (process_charge); 0: it is halted */
     uint64_t busy;              /* clock ticks that did not find it halted */
 } cpu_t;
 
