@@ -42,9 +42,9 @@ static int extra_sectors(void) {
     put32(&sec[488], 0xFFFFFFFF);            /* free count: unknown */
     put32(&sec[492], 0xFFFFFFFF);
     put32(&sec[508], 0xAA550000);
-    if (disk_write_sector(FSINFO_SECTOR, sec) != 0 ||
-        disk_write_sector(BACKUP_FSINFO_SECTOR, sec) != 0) return INSTALLER_WRITE_ERROR;
-    if (disk_read_sector(0, sec) != 0 || disk_write_sector(BACKUP_BOOT_SECTOR, sec) != 0)
+    if (volume_write(FSINFO_SECTOR, sec) != 0 ||
+        volume_write(BACKUP_FSINFO_SECTOR, sec) != 0) return INSTALLER_WRITE_ERROR;
+    if (volume_read(0, sec) != 0 || volume_write(BACKUP_BOOT_SECTOR, sec) != 0)
         return INSTALLER_WRITE_ERROR;
     return INSTALLER_OK;
 }

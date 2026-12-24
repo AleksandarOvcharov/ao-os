@@ -11,17 +11,7 @@
 #define INSTALLER_UNSUPPORTED -4
 #define INSTALLER_CANCELLED -5
 
-typedef enum {
-    INSTALLER_FS_FAT12 = 12,
-    INSTALLER_FS_FAT16 = 16,
-    INSTALLER_FS_FAT32 = 32
-} installer_fs_t;
-
 // Installer functions
-int installer_detect_disk(void);
-int installer_prepare_disk(void);
-int installer_format_filesystem(void);
-int installer_format_filesystem_as(installer_fs_t type);
 int installer_run(void);
 
 #endif

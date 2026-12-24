@@ -4,6 +4,10 @@
 
 static uint8_t sector_buffer[SECTOR_SIZE];
 static layout_t layout;
+static uint32_t start, sectors;                 /* the volume, on the disk that is selected */
+
+int volume_read(uint32_t lba, uint8_t* buffer) { return disk_read_sector(start + lba, buffer); }
+int volume_write(uint32_t lba, const uint8_t* buffer) { return disk_write_sector(start + lba, buffer); }
 
 void put16(uint8_t* p, uint16_t v) { p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); }
 void put32(uint8_t* p, uint32_t v) { p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); p[2]=(uint8_t)(v>>16); p[3]=(uint8_t)(v>>24); }
@@ -24,7 +28,7 @@ static int refuse(const fat_format_t* f, const char* why) {
 }
 
 static int calculate_layout(const fat_format_t* f) {
-    uint32_t volume = disk_get_sector_count();
+    uint32_t volume = sectors;
     uint32_t root = ((uint32_t)f->root_entries * 32 + 511) / 512;
     if (volume <= BOOT_RESERVED_SECTORS + root + 100) return refuse(f, "small");
 
@@ -61,7 +65,7 @@ static int calculate_layout(const fat_format_t* f) {
 static int write_boot_sector(const fat_format_t* f) {
     uint32_t total = layout.volume_sectors;
     uint8_t* b = sector_buffer;
-    if (disk_read_sector(0, b) != 0) return INSTALLER_READ_ERROR;
+    if (volume_read(0, b) != 0) return INSTALLER_READ_ERROR;
     b[0] = 0xEB; b[1] = 0x58; b[2] = 0x90;
     memcpy(&b[3], "AOOS2.0 ", 8);
     put16(&b[11], 512); b[13] = (uint8_t)layout.cluster_sectors;
@@ -69,17 +73,17 @@ static int write_boot_sector(const fat_format_t* f) {
     put16(&b[17], f->root_entries);
     put16(&b[19], total < 65536 ? (uint16_t)total : 0);
     b[21] = 0xF8;
-    put16(&b[24], 63); put16(&b[26], 255); put32(&b[28], 0);
+    put16(&b[24], 63); put16(&b[26], 255); put32(&b[28], start);
     put32(&b[32], total >= 65536 ? total : 0);
     f->boot_fields(b, &layout);
     b[510] = 0x55; b[511] = 0xAA;
-    if (disk_write_sector(0, b) != 0) return INSTALLER_WRITE_ERROR;
+    if (volume_write(0, b) != 0) return INSTALLER_WRITE_ERROR;
     return f->extra_sectors ? f->extra_sectors() : INSTALLER_OK;
 }
 
 static int write_zero(uint32_t lba) {
     memset(sector_buffer, 0, sizeof(sector_buffer));
-    return disk_write_sector(lba, sector_buffer) == 0 ? INSTALLER_OK : INSTALLER_WRITE_ERROR;
+    return volume_write(lba, sector_buffer) == 0 ? INSTALLER_OK : INSTALLER_WRITE_ERROR;
 }
 
 static int initialize_fats(const fat_format_t* f) {
@@ -88,7 +92,7 @@ static int initialize_fats(const fat_format_t* f) {
         for (uint32_t s = 0; s < layout.fat_sectors; s++) {
             memset(sector_buffer, 0, sizeof(sector_buffer));
             if (s == 0) f->first_entries(sector_buffer);
-            if (disk_write_sector(base + s, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
+            if (volume_write(base + s, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
         }
     }
     return INSTALLER_OK;
@@ -96,9 +100,14 @@ static int initialize_fats(const fat_format_t* f) {
 
 static uint32_t root_area(void) { return BOOT_RESERVED_SECTORS + 2 * layout.fat_sectors; }
 
+int format_plan(const fat_format_t* f, uint32_t from, uint32_t count) {
+    start = from;
+    sectors = count;
+    return calculate_layout(f);
+}
+
 int format_volume(const fat_format_t* f) {
-    int result = calculate_layout(f);
-    if (result != INSTALLER_OK) return result;
+    int result;
     terminal_writestring("Writing "); terminal_writestring(f->name); terminal_writestring(" filesystem...\n");
     if ((result = write_boot_sector(f)) != INSTALLER_OK) return result;
     if ((result = initialize_fats(f)) != INSTALLER_OK) return result;
@@ -109,7 +118,7 @@ int format_volume(const fat_format_t* f) {
             if (write_zero(layout.first_data_sector + s) != INSTALLER_OK) return INSTALLER_WRITE_ERROR;
     memset(sector_buffer, 0, sizeof(sector_buffer));            /* the volume's name, first in the root */
     memcpy(sector_buffer, "AO OS      \x08", 12);
-    if (disk_write_sector(f->root_cluster ? layout.first_data_sector : root_area(), sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
+    if (volume_write(f->root_cluster ? layout.first_data_sector : root_area(), sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
     terminal_writestring("Filesystem formatted successfully.\n");
     return INSTALLER_OK;
 }
