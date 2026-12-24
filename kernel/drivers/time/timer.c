@@ -1,4 +1,5 @@
 #include "timer.h"
+#include "speaker.h"
 #include "apic.h"
 #include "klog.h"
 #include "io.h"
@@ -11,6 +12,7 @@ static volatile uint32_t system_ticks = 0;
 
 static void timer_handler(void) {
     system_ticks++;
+    speaker_tick();
     if (system_ticks % TIMER_HZ == 0) { terminal_status_update(); iommu_check(); }
     entropy_event(ENTROPY_TIMER);
 }
