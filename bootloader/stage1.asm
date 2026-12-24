@@ -1,5 +1,5 @@
 ; AO OS Stage 1 Bootloader - MBR (512 bytes)
-; Loads stage2 from sectors 2-7 to 0x7E00 and jumps there.
+; Loads stage2 from the next sectors to 0x7E00 and jumps there.
 ; BIOS loads this at 0x7C00.
 
 [BITS 16]
@@ -7,6 +7,10 @@
 
 ; Leave the standard BPB/EBPB window free.  The installer overlays bytes
 ; 3..89 with FAT12/16/32 metadata without touching executable code.
+; One field of it is read here and in stage2: where on the disk the volume
+; starts. On a disk with a GPT this sector is there twice, in the volume and,
+; with that field and a partition table, as the disk's own first sector.
+%define VOLUME_START 0x7C00 + 28
 start:
     jmp short boot_code
     nop
@@ -28,14 +32,13 @@ boot_code:
     mov si, msg_loading
     call print_str
 
-    ; Load stage2: sectors 2..7 (STAGE2_SECS sectors) to 0x0000:0x7E00
-    mov ah, 0x02        ; BIOS read sectors
-    mov al, STAGE2_SECS ; number of sectors to read
-    mov ch, 0           ; cylinder 0
-    mov cl, 2           ; starting sector 2 (1-based)
-    mov dh, 0           ; head 0
+    ; Load stage2, the sectors after this one, to 0x0000:0x7E00
+    mov eax, [VOLUME_START]
+    inc eax
+    mov [dap_lba], eax
+    mov si, dap
+    mov ah, 0x42        ; BIOS extended read
     mov dl, [boot_drive]
-    mov bx, 0x7E00      ; load to ES:BX = 0000:7E00
     int 0x13
     jc  disk_error
 
@@ -69,9 +72,14 @@ print_str:
 
 boot_drive: db 0
 
+dap:         db 16, 0
+             dw STAGE2_SECS, 0x7E00, 0
+dap_lba:     dq 0
+
 msg_loading:  db "AO Bootloader Stage1...", 0x0D, 0x0A, 0
 msg_disk_err: db "Disk read error!", 0x0D, 0x0A, 0
 
-; Pad to 510 bytes and add boot signature
+; Room for a partition table, and the boot signature
+times 446 - ($ - $$) db 0
 times 510 - ($ - $$) db 0
 dw 0xAA55

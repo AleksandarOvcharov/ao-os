@@ -20,7 +20,9 @@ load_kernel:
     mov  si, msg_loading
     call vga_puts
 
-    mov  dword [lba_cur],   KERNEL_LBA
+    mov  eax, [0x7C00 + 28]                ; where the volume starts (stage1.asm)
+    add  eax, KERNEL_LBA
+    mov  [lba_cur], eax
     mov  dword [dest],      0x100000
     mov  word  [remaining], KERNEL_SECS
 

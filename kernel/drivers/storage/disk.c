@@ -2,12 +2,13 @@
 #include "disk.h"
 #include "ata.h"
 #include "bootlayout.h"
+#include "gpt.h"
 #include "mmc.h"
 #include "nvme.h"
 #include "string.h"
 #include "usb.h"
 
-static uint32_t selected, chosen = DISK_NONE;
+static uint32_t selected, chosen = DISK_NONE, boot_start, boot_sectors;
 
 static uint32_t sectors_of(uint32_t disk) {
     return disk < 2 ? ata_get_sector_count() : disk == DISK_MMC ? mmc_sectors() : disk == DISK_NVME ? nvme_sectors() : usb_disk_sectors(disk);
@@ -28,15 +29,25 @@ int disk_write_sector(uint32_t lba, const uint8_t* buffer) {
     return selected == DISK_MMC ? mmc_write(lba, buffer) : selected == DISK_NVME ? nvme_write(lba, buffer) : usb_disk_write(selected, lba, buffer);
 }
 
-static int has_kernel(uint32_t disk) {
+static int kernel_at(uint32_t start) {
     extern const uint8_t _kernel_start[];       /* code: the same in memory as on the disk */
     uint8_t sector[512];
-    if (!disk_is_available(disk)) return 0;
-    disk_select(disk);
-    return disk_read_sector(BOOT_KERNEL_LBA, sector) == 0 && memcmp(sector, _kernel_start, sizeof sector) == 0;
+    return disk_read_sector(start + BOOT_KERNEL_LBA, sector) == 0 && memcmp(sector, _kernel_start, sizeof sector) == 0;
 }
 
-void disk_set_boot(uint32_t disk) { chosen = disk; }
+static int has_kernel(uint32_t disk) {
+    if (!disk_is_available(disk)) return 0;
+    disk_select(disk);
+    boot_start = 0;
+    boot_sectors = sectors_of(disk);
+    if (kernel_at(0)) return 1;
+    for (int i = gpt_open() - 1; i >= 0; i--)
+        if (gpt_partition(i, &boot_start, &boot_sectors) == 0 && boot_sectors > BOOT_RESERVED_SECTORS && kernel_at(boot_start)) return 1;
+    return 0;
+}
+
+void disk_boot_volume(uint32_t* start, uint32_t* sectors) { *start = boot_start; *sectors = boot_sectors; }
+void disk_set_boot(uint32_t disk, uint32_t start, uint32_t sectors) { chosen = disk; boot_start = start; boot_sectors = sectors; }
 
 uint32_t disk_boot(void) {
     if (chosen != DISK_NONE && disk_is_available(chosen)) return chosen;

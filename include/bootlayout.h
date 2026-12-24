@@ -1,12 +1,12 @@
 #ifndef BOOTLAYOUT_H
 #define BOOTLAYOUT_H
 
-/* The start of the boot disk, ahead of any filesystem:
+/* The start of the boot disk, or of AO OS's partition on it, ahead of any filesystem:
  *   sector 0       stage1 (and the BPB once formatted)
  *   sectors 1-6    stage2
  *   sectors 7-     the kernel, at most BOOT_KERNEL_MAX_SECTORS (the Makefile
  *                  reads the number from here and checks the kernel fits)
- * The FAT volume counts all of this as reserved sectors. */
+ * The FAT volume counts all of this as reserved sectors. A disk with a GPT has stage1 in its own first sector too. */
 #define BOOT_STAGE2_SECTORS      6
 #define BOOT_KERNEL_LBA          7
 #define BOOT_KERNEL_MAX_SECTORS  2000     /* 1000 KiB; the linker script stops it at 1 MiB */
