@@ -2,7 +2,6 @@
 #include "installer_internal.h"
 #include "block_cache.h"
 #include "bootlayout.h"
-#include "mmc.h"
 #include "keyboard.h"
 #include "klog.h"
 #include "smp.h"
@@ -15,7 +14,7 @@
 static installer_fs_t selected_fs = INSTALLER_FS_FAT16;
 
 /* AO OS is installed on the disk it was started from, where the boot loader and the kernel are already, or
- * on the computer's own eMMC if the user picks that. Any other disk is left alone. */
+ * on the computer's own eMMC or NVMe drive if the user picks that. Any other disk is left alone. */
 static uint32_t source, target;
 
 #define UEFI_LOADER "/EFI/BOOT/BOOTX64.EFI"
@@ -37,18 +36,29 @@ int installer_detect_disk(void) {
         return INSTALLER_NO_DISK;
     }
     source = target;
-    if (target != DISK_MMC && mmc_sectors()) {
-        terminal_writestring("\nWhere to?\n  1. The disk AO OS started from\n  2. This computer's internal storage (eMMC, ");
-        print_uint32(mmc_sectors() / 2048);
-        terminal_writestring(" MB). Windows or any other system on it is ERASED\nSelection [1-2]: ");
-        if (choose('1', '2') == '2') target = DISK_MMC;
+    uint32_t choices[] = { source, DISK_MMC, DISK_NVME };
+    char last = '1';
+    for (int i = 1; i < 3; i++) {
+        if (choices[i] == source || !disk_is_available(choices[i])) continue;
+        if (last == '1') terminal_writestring("\nWhere to?\n  1. The disk AO OS started from\n");
+        choices[++last - '1'] = choices[i];
+        disk_select(choices[i]);
+        terminal_writestring("  "); terminal_putchar(last);
+        terminal_writestring(choices[i] == DISK_MMC ? ". This computer's internal storage (eMMC, " : ". This computer's internal storage (NVMe, ");
+        print_uint32(disk_get_sector_count() / 2048);
+        terminal_writestring(" MB). Windows or any other system on it is ERASED\n");
+    }
+    if (last > '1') {
+        terminal_writestring("Selection [1-"); terminal_putchar(last); terminal_writestring("]: ");
+        target = choices[choose('1', last) - '1'];
     }
     disk_select(target);
     if (disk_get_sector_count() == 0) {
         terminal_writestring("ERROR: The disk does not tell its size\n");
         return INSTALLER_NO_DISK;
     }
-    terminal_writestring(target < 2 ? "Installing on: the ATA disk, " : target == DISK_MMC ? "Installing on: the internal eMMC, " : "Installing on: the USB disk, ");
+    terminal_writestring(target < 2 ? "Installing on: the ATA disk, " : target == DISK_MMC ? "Installing on: the internal eMMC, " :
+                         target == DISK_NVME ? "Installing on: the internal NVMe drive, " : "Installing on: the USB disk, ");
     print_uint32(disk_get_sector_count() / 2048);
     terminal_writestring(" MB\n");
     return INSTALLER_OK;
