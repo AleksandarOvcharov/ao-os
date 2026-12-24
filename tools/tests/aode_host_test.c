@@ -1,11 +1,13 @@
-/* Host test: /aode.cfg, the desktop's icons and the taskbar. What they draw
+/* Host test: /etc/aode.cfg, the desktop's icons and the taskbar. What they draw
  * goes to build/aode-host-test.ppm; what they call is recorded here. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
-#include "aode_internal.h"
-#include "aob.h"
-#include "apps.h"
+#include "desktop/bar.h"
+#include "fs.h"
+#include "battery.h"
 #include "keyboard.h"
+#include "net.h"
 #include "rtc.h"
 #include "system.h"
 
@@ -22,7 +24,6 @@ static uint32_t ticks = 1000;
 static wm_info_t wins[MAX_WINDOWS];
 static int nwins, activated, minimized, quits, damaged;
 static char launched[64];
-static uint8_t font[4096];
 
 static int disk_busy;
 int fs_try_lock(void) { return !disk_busy; }
@@ -41,15 +42,30 @@ int fs_create(const char* name, const char* data, uint32_t size) {
     return 0;
 }
 uint32_t timer_get_ticks(void) { return ticks; }
+void rtc_read(rtc_time_t* t) { memset(t, 0, sizeof *t); t->hour = 9; t->minute = 41; t->day = 24; t->month = 12; t->year = 2026; }
+static fs_file_info_t disk[80] = { { "snake.aob", 1, 1, 0 }, { "fm.aob", 1, 1, 0 }, { "wc.aob", 1, 1, 0 }, { "dir.aob", 0, 1, 1 },
+    { ".aob", 1, 1, 0 }, { "a-name-that-is-much-too-long.aob", 1, 1, 0 }, { "paint.aob", 1, 1, 0 } };
+static int disk_files = 7;
+static fs_file_info_t root[] = { { "bin", 0, 1, 1 }, { "note.txt", 1, 1, 0 }, { "a dir", 0, 1, 1 } };
+static fs_file_info_t folder[] = { { "Picture.BMP", 1, 1, 0 }, { "deep.txt", 1, 1, 0 }, { "hidden.aob", 1, 1, 0 } };
+static const char* place;
+int fs_go(const char* dir) { place = strcmp(dir, "/bin") == 0 ? "bin" : strcmp(dir, "/a dir") == 0 ? "dir" : "root"; return 0; }
+int fs_list(fs_file_info_t** files, int* count) {
+    *files = *place == 'b' ? disk : *place == 'd' ? folder : root;
+    *count = *place == 'b' ? disk_files : 3;
+    return 0;
+}
+
 static int bg;
 int keyboard_bulgarian(void) { return bg; }
 void keyboard_set_bulgarian(int on) { bg = on; }
-void rtc_read(rtc_time_t* t) { memset(t, 0, sizeof *t); t->hour = 9; t->minute = 41; }
-const uint8_t* gfx_font(void) { return font; }
-static const aob_header_t window = { .flags = AOB_FLAG_WINDOW }, text;
-#define FILE_OF(h) (const unsigned char*)&h, sizeof h
-const app_t apps[] = { { "fm.aob", FILE_OF(text) }, { "paint.aob", FILE_OF(window) }, { "snake.aob", FILE_OF(window) }, { "wc.aob", FILE_OF(text) } };
-const int app_count = 4;
+
+static int battery;
+static net_status_t net_status;
+static net_config_t net_config;
+int battery_present(void) { return battery; }
+const net_status_t* net_get_status(void) { return &net_status; }
+const net_config_t* net_get_config(void) { return &net_config; }
 
 int wm_list(wm_info_t* out, int max) { (void)max; memcpy(out, wins, sizeof wins[0] * (size_t)nwins); return nwins; }
 void wm_activate(int id) { activated = id; }
@@ -66,6 +82,7 @@ void termwin_show(void) { shown++; }
 void termwin_new(void) { opened++; }
 
 static uint32_t screen[W * H];
+static uint32_t tip_under;
 
 /* In strips, as compose.c does; twice, to see that drawing changes nothing. */
 static void draw(void) {
@@ -111,17 +128,65 @@ static void test_config(void) {
     CHECK(aode_config.boot == 0 && aode_config.color == C_DESKTOP);     /* longer than the buffer */
     aode_config.boot = 1;
     aode_config.color = 0x00A0F9;
-    CHECK(aode_config_save() == 0 && cfg_len == 20 && memcmp(cfg, "boot=1\ncolor=00A0F9\n", 20) == 0);
-    config_is("boot=0\n", 0, C_DESKTOP);
+    CHECK(aode_config_save() == 0 && cfg_len == 27 && memcmp(cfg, "boot=1\ncolor=00A0F9\ndark=0\n", 27) == 0);
+    config_is("dark=1\nboot=0\n", 0, C_DESKTOP);
+    CHECK(aode_config.dark == 1 && aode_config_save() == 0 && memcmp(cfg + 20, "dark=1\n", 7) == 0);
+    config_is("dark=2\n", 0, C_DESKTOP);
+    CHECK(aode_config.dark == 0);
+}
+
+/* It changes softly, the white letters are there and nothing else is white, and
+ * every piece is the same as in the whole. */
+static void test_wallpaper(void) {
+    static const uint32_t colors[] = { 0x000000, 0xFFFFFF, 0x808080, 0xFF0000, C_DESKTOP };
+    for (unsigned k = 0; k < sizeof colors / sizeof colors[0]; k++) {
+        aode_config.color = colors[k];
+        for (int y = 0; y < H; y += 16) {
+            canvas_t c = { screen + y * W, 0, y, W, 16 };
+            wallpaper_draw(&c);
+        }
+        int most = 0;
+        for (int y = 1; y < H; y++)
+            for (int x = W * 95 / 100; x < W; x++)        /* right of the letters and their light */
+                for (int s = 0; s < 24; s += 8) {
+                    int here = screen[y * W + x] >> s & 255;
+                    int up = abs(here - (int)(screen[(y - 1) * W + x] >> s & 255)), left = abs(here - (int)(screen[y * W + x - 1] >> s & 255));
+                    if (up > most) most = up;
+                    if (left > most) most = left;
+                }
+        CHECK(most <= 4);
+    }
+    int letters = 0, others = 0;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+            if (screen[y * W + x] == 0xFFFFFF) {
+                if (x > W / 2 && x < W * 95 / 100 && y > H * 3 / 10 && y < H * 7 / 10) letters++;
+                else others++;
+            }
+    CHECK(letters > W * H / 200 && letters < W * H / 25 && !others);
+    uint32_t corner = screen[0];                /* warm: red, then green, then blue */
+    CHECK((corner >> 16) > 220 && (corner >> 16) > (corner >> 8 & 255) + 60);
+    corner = screen[W * H - 1];                 /* dark and blue */
+    CHECK((corner & 255) < 120 && (corner & 255) > (corner >> 8 & 255) + 25);
+    uint32_t part[40 * 8];                      /* a piece is the same as in the whole */
+    canvas_t c = { part, 401, 203, 40, 8 };
+    wallpaper_draw(&c);
+    for (int j = 0; j < 8; j++) CHECK(memcmp(part + j * 40, screen + (203 + j) * W + 401, 160) == 0);
+    aode_config.color = C_DESKTOP;
 }
 
 static void test_desktop(void) {
     draw();
-    CHECK(screen[0] == C_DESKTOP);
+    canvas_t c = { screen, 0, 0, W, 60 };       /* the corners of an icon are see-through */
+    static uint32_t wall[W * 60];
+    memcpy(wall, screen, sizeof wall);
+    wallpaper_draw(&c);
+    CHECK(wall[12 * W + 32] == screen[12 * W + 32] && wall[12 * W + 79] == screen[12 * W + 79]);
+    CHECK(wall[36 * W + 56] != screen[36 * W + 56]);
     int x = 56, y = 28;                 /* the first icon */
     CHECK(!click(x, y) && !launched[0]);
     draw();
-    CHECK(screen[(12 + 37) * W + x] == C_TITLE);
+    CHECK(screen[(12 + 51) * W + x] == C_TITLE);
     ticks += 20;
     click(x, y);
     CHECK(strcmp(launched, "/bin/files.aob") == 0);
@@ -136,85 +201,62 @@ static void test_desktop(void) {
     CHECK(!launched[0]);
     click(400, 200);
     draw();
-    CHECK(screen[(12 + 37) * W + x] == C_DESKTOP);
+    CHECK(screen[(12 + 51) * W + x] != C_TITLE);
 }
 
+/* What the click on a sign says is seen as a dark box over the desktop. */
+static int tip_seen(void) { draw(); return screen[(H - TASKBAR_HEIGHT - 10) * W + W - 10] == mix_color(tip_under, C_BAR, 244); }
+
 static void test_taskbar(void) {
+    draw();
+    tip_under = screen[(H - TASKBAR_HEIGHT - 10) * W + W - 10];
     int bar = H - TASKBAR_HEIGHT + 10;
     nwins = 2;
-    wins[0] = (wm_info_t){ 4, "Terminal", 0, 0 };
-    wins[1] = (wm_info_t){ 7, "A window with a long title", 0, 1 };
+    wins[0] = (wm_info_t){ 4, "Terminal", "terminal", 0, 0 };
+    wins[1] = (wm_info_t){ 7, "A window with a long title", "paint", 0, 1 };
     taskbar_tick();
     CHECK(damaged > 0);
     damaged = 0;
     taskbar_tick();
     CHECK(damaged == 0);                /* nothing changed */
-    CHECK(click(80, bar) && activated == 4 && minimized == 0);
-    CHECK(click(240, bar) && minimized == 7);
-    CHECK(click(500, bar));             /* the empty part */
+    CHECK(click(260, bar) && activated == 4 && minimized == 0);
+    CHECK(click(340, bar) && minimized == 7);
+    CHECK(click(411, bar));             /* the empty part */
 
-    taskbar_say("Not found: paint");
-    activated = minimized = 0;
-    CHECK(click(80, bar) && activated == 0);            /* a click takes the text away, and does no more */
-    CHECK(click(80, bar) && activated == 4);
-    taskbar_say("Not found: paint");
-    draw();
-    damaged = 0;
-    ticks += 299;
-    taskbar_tick();
-    CHECK(damaged == 0);
-    ticks++;
+    taskbar_say("Not found: paint");                    /* until a click, which does its work too */
+    CHECK(tip_seen());
     activated = 0;
-    taskbar_tick();
-    CHECK(click(80, bar) && activated == 4);            /* gone after three seconds */
+    CHECK(click(260, bar) && activated == 4 && !tip_seen());
 
-    CHECK(click(20, bar));              /* the menu: paint, snake, fm, Terminal, New terminal, Exit, Restart, Shut down */
-    int top = H - TASKBAR_HEIGHT - 8 * 20 - 3;
-    CHECK(mouse(1, 50, top + 5));
+    CHECK(click(20, bar));              /* the menu: paint, snake, fm (no icon), Terminal, New terminal, Exit, Restart, Shut down */
+    int top = H - TASKBAR_HEIGHT - 4 - 6 - 8 * 26;
+    CHECK(mouse(1, 50, top + 35));
     draw();
-    CHECK(screen[(top + 2) * W + 100] == C_TITLE);
+    CHECK(screen[(top + 28) * W + 200] == C_BAR_LIT);
     FILE* f = fopen("build/aode-host-test.ppm", "wb");
     if (f) {
         fprintf(f, "P6 %d %d 255\n", W, H);
         for (int i = 0; i < W * H; i++) { fputc(screen[i] >> 16, f); fputc(screen[i] >> 8, f); fputc(screen[i], f); }
         fclose(f);
     }
-    CHECK(click(50, top + 5) && strcmp(launched, "/bin/paint.aob") == 0);
+    CHECK(click(50, top + 35) && strcmp(launched, "/bin/snake.aob") == 0);
     launched[0] = '\0';
-    CHECK(!click(50, top + 25) && !launched[0]);        /* closed now */
+    CHECK(!click(50, top + 35) && !launched[0]);        /* closed now */
     click(20, bar);
     CHECK(!click(400, 100));                            /* a click elsewhere closes it */
-    CHECK(!click(50, top + 25) && !launched[0]);
+    CHECK(!click(50, top + 35) && !launched[0]);
     click(20, bar);
-    CHECK(click(50, top + 45) && strcmp(launched, "/bin/fm.aob") == 0);
+    CHECK(click(50, top + 2 * 26 + 5) && strcmp(launched, "/bin/fm.aob") == 0);
     click(20, bar);
-    CHECK(click(50, top + 65) && shown == 1);
+    CHECK(click(50, top + 3 * 26 + 5) && shown == 1);
     click(20, bar);
-    CHECK(click(50, top + 85) && opened == 1);
+    CHECK(click(50, top + 4 * 26 + 5) && opened == 1);
     click(20, bar);
-    CHECK(click(50, top + 105) && quits == 1);
+    CHECK(click(50, top + 5 * 26 + 5) && quits == 1);
     click(20, bar);
-    CHECK(click(50, top + 125) && then == system_reboot);
+    CHECK(click(50, top + 6 * 26 + 5) && then == system_reboot);
     click(20, bar);
-    CHECK(click(50, top + 145) && then == system_shutdown);
-
-    menu_show(1);                                       /* by keyboard */
-    launched[0] = '\0';
-    menu_key('\n');
-    CHECK(menu_is_open() && !launched[0]);              /* nothing is chosen yet */
-    menu_key('x');
-    menu_key(KEY_DOWN);
-    menu_key(KEY_DOWN);
-    menu_key('\n');
-    CHECK(!menu_is_open() && strcmp(launched, "/bin/snake.aob") == 0);
-    menu_show(1);
-    menu_key(KEY_UP);                                   /* the last one, and around */
-    menu_key(KEY_DOWN);
-    menu_key('\n');
-    CHECK(strcmp(launched, "/bin/paint.aob") == 0);
-    menu_show(1);
-    menu_key(27);
-    CHECK(!menu_is_open());
+    CHECK(click(50, top + 7 * 26 + 5) && then == system_shutdown);
 
     strcpy(cfg, "color=FFFFFF\n");
     cfg_len = 13;
@@ -231,13 +273,148 @@ static void test_taskbar(void) {
     CHECK(aode_config.color == 0xFFFFFF && damaged == 1);
 }
 
+static void type(const char* text) { while (*text) CHECK(menu_key((uint8_t)*text++)); }
+
+static void test_search(void) {
+    int bar = H - TASKBAR_HEIGHT + 10;
+    CHECK(!menu_key('s'));                           /* closed: the key is for the window */
+    launched[0] = '\0';
+    click(100, bar);
+    type("n\bSn\n");                                    /* any case, and only what has it */
+    CHECK(strcmp(launched, "/bin/snake.aob") == 0 && !menu_is_open());
+    click(100, bar);
+    CHECK(!menu_query()[0]);                            /* empty again */
+    type("a\n");                                        /* p-a-int before sn-a-ke, and nothing begins with it */
+    CHECK(strcmp(launched, "/bin/paint.aob") == 0);
+    click(100, bar);
+    type("m\n");
+    CHECK(strcmp(launched, "/bin/fm.aob") == 0);
+    click(100, bar);
+    for (int i = 0; i < 6; i++) CHECK(menu_key(KEY_UP));
+    CHECK(menu_key('\n') && strcmp(launched, "/bin/fm.aob") == 0);
+    click(100, bar);
+    type("wc\n");                                       /* in the search, not in the menu */
+    CHECK(strcmp(launched, "/bin/wc.aob") == 0);
+    click(100, bar);
+    type("note\n");
+    CHECK(strcmp(launched, "/bin/notepad.aob \"/note.txt\"") == 0);
+    click(100, bar);
+    type("pict");                                       /* in a folder */
+    draw();
+    type("\n");
+    CHECK(strcmp(launched, "/bin/paint.aob \"/a dir/Picture.BMP\"") == 0);
+    click(100, bar);
+    type("a dir\n");
+    CHECK(strcmp(launched, "/bin/files.aob \"/a dir\"") == 0);
+    click(100, bar);
+    type("hidden\n");                                   /* a program that is elsewhere */
+    CHECK(strcmp(launched, "\"/a dir/hidden.aob\"") == 0);
+    click(100, bar);
+    type("two \"words\n");
+    CHECK(strcmp(launched, "/bin/browser.aob \"two words\"") == 0);
+    click(100, bar);
+    for (int i = 0; i < 100; i++) type("x");
+    draw();
+    CHECK(strlen(menu_query()) == 40);
+    type("\x1B");
+    click(100, bar);
+    type("\xF1\xED\xE0\n");                            /* the keys of "sna" with the Bulgarian keyboard */
+    CHECK(strcmp(launched, "/bin/snake.aob") == 0);
+    click(100, bar);
+    launched[0] = '\0';
+    type("\x1B");
+    CHECK(!menu_is_open() && !launched[0] && !menu_key('x'));
+}
+
+static void test_hover(void) {
+    int bar = H - TASKBAR_HEIGHT + 10;
+    mouse(1, 300, 200);
+    mouse(1, 20, bar);
+    CHECK(menu_is_open());
+    mouse(1, 60, bar - 30);                             /* over the gap into the menu */
+    CHECK(menu_is_open());
+    mouse(1, 400, 200);
+    CHECK(!menu_is_open());
+    mouse(1, 20, bar);
+    click(20, bar);                                     /* a click makes it stay */
+    mouse(1, 400, 200);
+    CHECK(menu_is_open());
+    mouse(1, 20, bar);
+    click(20, bar);
+    mouse(1, 21, bar);                                  /* closed, and the pointer is still there */
+    CHECK(!menu_is_open());
+    mouse(1, 400, 200);
+    mouse(1, 20, bar);
+    type("s");                                          /* a key too */
+    mouse(1, 400, 200);
+    CHECK(menu_is_open());
+    type("\x1B");
+
+    strcpy(disk[1].name, "MyGame.AOB");                 /* a new program on the disk */
+    click(100, bar);
+    type("mygame\n");
+    CHECK(strcmp(launched, "/bin/MyGame.AOB") == 0);
+    for (disk_files = 0; disk_files < 80; disk_files++) {
+        disk[disk_files] = (fs_file_info_t){ "p00.aob", 1, 1, 0 };
+        disk[disk_files].name[1] = (char)('0' + disk_files / 10);
+        disk[disk_files].name[2] = (char)('0' + disk_files % 10);
+    }
+    click(20, bar);                                     /* more than fit: the last items are still there */
+    draw();
+    int before = quits;
+    click(50, H - TASKBAR_HEIGHT - 4 - 6 - 13 - 2 * 26);
+    CHECK(quits == before + 1 && !menu_is_open());
+}
+
+static void test_tray(void) {
+    int bar = H - TASKBAR_HEIGHT + 10, x = tray_x();
+    draw();
+    tip_under = screen[(H - TASKBAR_HEIGHT - 10) * W + W - 10];     /* another color since then */
+    CHECK(!tip_seen());
+    CHECK(click(x + 10, bar) && tip_seen() && bg);
+    CHECK(click(x + 10, bar) && tip_seen() && !bg);     /* and back */
+    bg = 1;                                             /* Alt+Shift */
+    damaged = 0;
+    taskbar_tick();
+    CHECK(damaged && tip_seen());
+    bg = 0;
+    taskbar_tick();
+    CHECK(!click(300, 200) && !tip_seen());
+    for (int i = 1; i < 4; i++) {
+        CHECK(click(x + (i ? 36 + 30 * (i - 1) : 0) + 10, bar) && tip_seen());
+        CHECK(click(x + (i ? 36 + 30 * (i - 1) : 0) + 10, bar) && !tip_seen());       /* again: gone */
+    }
+    click(x + 80, bar);
+    CHECK(!click(300, 200) && !tip_seen());             /* and by a click elsewhere */
+
+    net_status.driver = NET_DRIVER_NE2000;              /* a guessed address is no connection */
+    net_config.configured = 1;
+    net_config.ip = 0x0A00020F;
+    ticks += 100;
+    damaged = 0;
+    taskbar_tick();
+    CHECK(damaged == 0);
+    net_config.dhcp = 1;
+    ticks += 100;
+    taskbar_tick();
+    CHECK(damaged == 1);
+    net_config.ip = 0xFFFFFFFF;                         /* the longest address fits */
+    CHECK(click(x + 36 + 30 + 10, bar) && tip_seen());
+    battery = 1;
+    taskbar_init(W, H);
+    CHECK(click(x + 46, bar) && tip_seen());
+}
+
 int main(void) {
-    for (int i = 33 * 16; i < 127 * 16; i++) font[i] = i % 16 > 3 && i % 16 < 12 ? 0x7C : 0;     /* a block per letter */
     test_config();
     desktop_init(W, H);
     taskbar_init(W, H);
+    test_wallpaper();
     test_desktop();
     test_taskbar();
+    test_search();
+    test_hover();
+    test_tray();
     if (failed) return 1;
     printf("PASS aode (%d checks)\n", checks);
     return 0;
