@@ -265,7 +265,7 @@ def pictures(q):
     q.type("q"); time.sleep(0.7); q.click(700, 480); q.say("ls", "screen1.bmp (2359350 bytes)")
 
 def edges(q):
-    """Windows at the edges of the screen, and the calendar."""
+    """Windows at the edges of the screen, the calendar, and Tab in the terminal."""
     q.wait_boot()
     q.type("aode\n"); time.sleep(2)
     q.click(*icon(1), 2); time.sleep(1); x, y = window(2)
@@ -281,6 +281,13 @@ def edges(q):
     q.check("a click on the clock opens the calendar", dark()); now = q.pixels
     q.click(1024 - 4 - 258 + 20, BAR - 4 - 216 + 18); q.shot("month_before"); q.check("it turns to another month", dark() and q.pixels != now)
     q.click(300, 650); q.point(700, 500); q.shot("closed"); q.check("a click elsewhere closes it", not dark())
+    q.click(700, 480); q.type("ec"); q.key("tab"); q.type("one\n"); time.sleep(0.4); q.check("Tab completes a command", "\none" in q.screen())
+    q.type("mkdir longfolder\n"); q.type("write longfolder/inside.txt found\n"); q.type("cat lo"); q.key("tab"); q.type("i"); q.key("tab"); q.type("\n"); time.sleep(0.5)
+    q.check("and folders and files", "\nfound" in q.screen())
+    q.type("se"); q.key("tab"); q.type("\n"); time.sleep(1); q.check("and programs", q.windows() == 2); q.key("ctrl-q"); time.sleep(0.7)
+    q.type("clear\n"); q.type("un"); q.key("tab"); time.sleep(0.4); q.check("nothing is typed when nothing fits", "un" == q.screen().split("> ")[-1].strip())
+    q.key("backspace"); q.key("backspace"); q.type("ta"); q.key("tab"); time.sleep(0.4); q.shot("list")
+    q.check("when several fit they are shown", "tail.aob" in q.screen() and "tasks.aob" in q.screen() and q.screen().split("> ")[-1].strip() == "ta")
 
 def folders(q):
     q.wait_boot()

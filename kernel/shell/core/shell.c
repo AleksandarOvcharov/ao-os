@@ -109,7 +109,9 @@ void shell_run(void) {
                 command_buffer[command_index] = '\0';
                 terminal_backspace();
             }
-        } else if (c < 0x80 && command_index < MAX_COMMAND_LENGTH - 1) {
+        } else if (c == '\t') {
+            shell_complete();
+        } else if (c >= ' ' && c < 0x80 && command_index < MAX_COMMAND_LENGTH - 1) {
             command_buffer[command_index++] = c;
             terminal_putchar(c);
         }
