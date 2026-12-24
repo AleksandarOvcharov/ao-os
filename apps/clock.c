@@ -117,7 +117,7 @@ static void draw(void) {
     button_count = ui_row(buttons, 5, 8, FACE_Y + DIGIT_H + 46, names);
     for (int i = 0; i < button_count; i++) ui_draw_button(&buttons[i]);
     if (mode == CLOCK) date();
-    if (mode == TIMER && over) centered(FACE_Y + DIGIT_H + 84, "Time is up", 0xC02020);
+    if (mode == TIMER && over) centered(FACE_Y + DIGIT_H + 84, "Time is up", UI_BAD);
     for (int i = 0; mode == STOPWATCH && i < lap_count && i < LAPS; i++) {
         char text[32] = "Lap ";
         ao_itoa(lap_count - i, text + 4);

@@ -142,6 +142,8 @@ int aode_start(void) {
     return -1;
 }
 
+int aode_dark(void) { return aode_config.dark; }
+
 int aode_boot_wanted(void) {
     aode_config_load();
     return aode_config.boot;

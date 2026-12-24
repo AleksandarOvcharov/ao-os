@@ -16,6 +16,6 @@ WEAK int  taskbar_mouse(const mouse_event_t* e) { return e->y >= screen_h - TASK
 WEAK int  taskbar_key(uint8_t key) { (void)key; return 0; }
 WEAK void taskbar_tick(void) {}
 
-WEAK aode_config_t aode_config = { 0, C_DESKTOP };
+WEAK aode_config_t aode_config = { 0, C_DESKTOP, 0 };
 WEAK void aode_config_load(void) {}
 WEAK int  aode_config_save(void) { return -1; }

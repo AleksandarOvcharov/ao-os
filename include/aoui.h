@@ -23,10 +23,15 @@
 #include "ao.h"
 #include "letters.h"
 
-#define UI_FACE   0xF0F2F7
-#define UI_SHADOW 0xB4BBCB      /* edges */
-#define UI_TEXT   0x1B1F2A
-#define UI_PAPER  0xFFFFFF      /* behind text that can be edited or chosen */
+/* The colors follow the settings, also while the program runs: use them when drawing, not in a constant. */
+static int ui_dark;
+#define UI_COLOR(light, dark) (ui_dark ? (dark) : (light))
+#define UI_FACE   UI_COLOR(0xF0F2F7, 0x232838)
+#define UI_SHADOW UI_COLOR(0xB4BBCB, 0x4A5268)      /* edges */
+#define UI_TEXT   UI_COLOR(0x1B1F2A, 0xE6E9F0)
+#define UI_PAPER  UI_COLOR(0xFFFFFF, 0x171A24)      /* behind text that can be edited or chosen */
+#define UI_BAD    UI_COLOR(0xC02020, 0xFF7B72)
+#define UI_GOOD   UI_COLOR(0x1E8A3C, 0x7EE787)
 #define UI_SELECT 0x2F6FE0
 #define UI_SELECT_TEXT 0xFFFFFF
 
@@ -60,11 +65,12 @@ static inline int ui_open(const char* title, int w, int h, void (*draw)(void)) {
     ui_w = s.width;
     ui_h = s.height;
     ui_draw = draw;
+    ui_dark = ao_dark() == 1;
     ao_signal(SIGTERM, ui_on_term);
     return 0;
 }
 
-/* Waits for a key, a mouse button, the wheel or a new size. Closing the window and Ctrl+Q give UI_CLOSE.
+/* Waits for a key, a mouse button, the wheel, a new size or other colors. Closing the window and Ctrl+Q give UI_CLOSE.
  * Moves of the mouse are left out, so a program may draw everything again after each event. */
 static inline void ui_wait(ui_event_t* e) {
     for (;;) {
@@ -73,6 +79,11 @@ static inline void ui_wait(ui_event_t* e) {
         if (ao_window_size(&w, &h) == 0 && (w != ui_w || h != ui_h)) {
             ui_w = w;
             ui_h = h;
+            e->type = UI_RESIZE;
+            return;
+        }
+        if ((ao_dark() == 1) != ui_dark) {      /* everything is to be drawn again, as in a new size */
+            ui_dark = !ui_dark;
             e->type = UI_RESIZE;
             return;
         }

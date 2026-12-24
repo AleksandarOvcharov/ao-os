@@ -1,11 +1,11 @@
-/* /aode.cfg: "boot=0" or "boot=1", and "color=RRGGBB" */
+/* /aode.cfg: "boot=0" or "boot=1", "color=RRGGBB", and "dark=0" or "dark=1" */
 #include "aode_internal.h"
 #include "fs.h"
 #include "string.h"
 
 #define CONFIG_FILE "/aode.cfg"
 
-aode_config_t aode_config = { 0, C_DESKTOP };
+aode_config_t aode_config = { 0, C_DESKTOP, 0 };
 
 /* Six hex digits and nothing after them: 1 and the value. */
 static int parse_color(const char* s, uint32_t* out) {
@@ -24,12 +24,14 @@ static int parse_color(const char* s, uint32_t* out) {
 static void parse_line(const char* line, aode_config_t* c) {
     if (strcmp(line, "boot=0") == 0) c->boot = 0;
     else if (strcmp(line, "boot=1") == 0) c->boot = 1;
+    else if (strcmp(line, "dark=0") == 0) c->dark = 0;
+    else if (strcmp(line, "dark=1") == 0) c->dark = 1;
     else if (strncmp(line, "color=", 6) == 0) parse_color(line + 6, &c->color);
 }
 
 void aode_config_load(void) {
     char text[512];
-    aode_config_t c = { 0, C_DESKTOP };
+    aode_config_t c = { 0, C_DESKTOP, 0 };
     fs_lock();
     int n = fs_read_at(CONFIG_FILE, 0, text, sizeof text - 1);
     if (n != 0) {                               /* empty: a program is just writing it, keep what we have */
@@ -46,8 +48,9 @@ void aode_config_load(void) {
 }
 
 int aode_config_save(void) {
-    char text[] = "boot=0\ncolor=000000\n";
+    char text[] = "boot=0\ncolor=000000\ndark=0\n";
     if (aode_config.boot) text[5] = '1';
+    if (aode_config.dark) text[25] = '1';
     for (int i = 0; i < 6; i++) text[13 + i] = "0123456789ABCDEF"[aode_config.color >> (20 - 4 * i) & 15];
     return fs_create(CONFIG_FILE, text, sizeof text - 1) == 0 ? 0 : -1;
 }

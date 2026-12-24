@@ -14,6 +14,7 @@ static int checks, failed;
 #define CHECK(x) do { checks++; if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); failed++; } } while (0)
 
 /* The rest of the kernel. A surface is its own block, so that a checker sees a write past its end. */
+aode_config_t aode_config;
 static int pages, no_memory, irqs_off, last_signal;
 static process_t program;
 

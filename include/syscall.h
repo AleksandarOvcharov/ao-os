@@ -66,6 +66,7 @@
 #define SYS_DISK        60
 #define SYS_TIME        61
 #define SYS_BEEP        62
+#define SYS_DARK        63
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0

@@ -22,7 +22,7 @@
 #define TASKBAR_HEIGHT 40
 
 /* The look */
-#define C_FACE    0xF0F2F7      /* a window until its program draws; as UI_FACE */
+#define C_FACE    (aode_config.dark ? 0x232838 : 0xF0F2F7)     /* a window until its program draws; as UI_FACE */
 #define C_TEXT    0x000000
 #define C_TITLE   0x2F6FE0      /* what is selected */
 #define C_TITLE_TEXT 0xFFFFFF
@@ -103,6 +103,7 @@ char layout_latin(char letter);                 /* the Latin letter on the same 
 typedef struct {
     int boot;                   /* start the desktop at boot */
     uint32_t color;             /* wallpaper */
+    int dark;                   /* windows */
 } aode_config_t;
 
 extern aode_config_t aode_config;

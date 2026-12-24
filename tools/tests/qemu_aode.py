@@ -146,6 +146,10 @@ def settings(q):
     q.click(x + 60, y + 150); q.type("\b\b\b\b\b\b804020\n"); time.sleep(1.5); q.shot("other")
     q.check("so is a typed one", q.at(900, 300)[0] > q.at(900, 300)[2] + 20)
     q.click(x + 24, y + 192); time.sleep(0.5)
+    q.click(*icon(1), 2); time.sleep(1); q.type("dark"); q.click(x + 18, y + 220); time.sleep(1.8); q.shot("dark"); a, b = window(3)
+    q.check("dark windows, also those that are open", q.at(x + 5, y + 5) == (0x23, 0x28, 0x38) and q.at(a + 300, b + 200) == (0x17, 0x1A, 0x24))
+    q.click(x + 18, y + 220); time.sleep(1.8); q.shot("light"); q.check("and light again", q.at(x + 5, y + 5) == GREY and q.at(a + 300, b + 200) == WHITE)
+    q.click(a + 300, b + 200); q.key("ctrl-q"); q.key("n"); time.sleep(0.7)
     q.click(*close_box(2, 296)); time.sleep(0.5)
     q.click(300, 300); q.say("cat /aode.cfg", "boot=1"); q.check("the color is in the file", "color=804020" in q.screen())
 

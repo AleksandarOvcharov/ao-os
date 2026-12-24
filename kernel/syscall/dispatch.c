@@ -1,5 +1,6 @@
 /* int 0x80: decodes the syscall number. */
 #include "syscall_internal.h"
+#include "aode.h"
 #include "vga.h"
 #include "timer.h"
 #include "ksignal.h"
@@ -144,6 +145,9 @@ int syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) 
 
         case SYS_TIME:
             return sys_time(arg1);
+
+        case SYS_DARK:
+            return aode_dark();
 
         case SYS_BEEP:
             return sys_beep((int)arg1, (int)arg2);

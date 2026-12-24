@@ -29,8 +29,8 @@ static void draw(void) {
     ao_fill_rect(0, 0, ui_w, SCREEN_H, UI_PAPER);
     ao_fill_rect(0, SCREEN_H, ui_w, ui_h - SCREEN_H, UI_FACE);
     ao_fill_rect(0, SCREEN_H - 1, ui_w, 1, UI_SHADOW);
-    for (int i = 0; i < PAST; i++) right(8 + i * 18, past[i], 0x7A8296);
-    right(72, problem ? problem : typed[0] ? typed : "0", problem ? 0xC02030 : UI_TEXT);
+    for (int i = 0; i < PAST; i++) right(8 + i * 18, past[i], UI_COLOR(0x7A8296, 0x9AA1B5));
+    right(72, problem ? problem : typed[0] ? typed : "0", problem ? UI_BAD : UI_TEXT);
     for (int r = 0; r < ROWS; r++)
         for (int c = 0; c < COLS; c++) {
             char k = keys[r * COLS + c];

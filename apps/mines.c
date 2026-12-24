@@ -65,7 +65,7 @@ static void draw_state(void) {
     char line[64];
     for (int i = 0; i < room - n && i < 40; i++) { line[i] = ' '; line[i + 1] = '\0'; }
     ao_strcpy(line + (room > n ? (room - n < 40 ? room - n : 40) : 0), text);
-    ui_text(from, 12, line, room, field.state == F_WON ? 0x1E8A3C : field.state == F_LOST ? 0xC02020 : UI_TEXT, UI_FACE);
+    ui_text(from, 12, line, room, field.state == F_WON ? UI_GOOD : field.state == F_LOST ? UI_BAD : UI_TEXT, UI_FACE);
 }
 
 static void draw(void) {

@@ -10,10 +10,10 @@
 #define ROW      18
 #define HISTORY  32
 
-#define C_LINK   0x1A5FD0
-#define C_HEAD   0x1F3A70
-#define C_TRACK  0xDDE1EA                 /* behind the scroll bar */
-#define C_CODE   0x2B6E3F
+#define C_LINK   UI_COLOR(0x1A5FD0, 0x7CB0FF)
+#define C_HEAD   UI_COLOR(0x1F3A70, 0xB4CCFF)
+#define C_TRACK  UI_COLOR(0xDDE1EA, 0x2A3042)                 /* behind the scroll bar */
+#define C_CODE   UI_COLOR(0x2B6E3F, 0x8CD8A0)
 
 static const char home_page[] =
     "<title>Start</title><h1>AO OS Browser</h1>"

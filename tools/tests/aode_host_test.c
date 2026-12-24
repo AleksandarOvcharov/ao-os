@@ -119,8 +119,11 @@ static void test_config(void) {
     CHECK(aode_config.boot == 0 && aode_config.color == C_DESKTOP);     /* longer than the buffer */
     aode_config.boot = 1;
     aode_config.color = 0x00A0F9;
-    CHECK(aode_config_save() == 0 && cfg_len == 20 && memcmp(cfg, "boot=1\ncolor=00A0F9\n", 20) == 0);
-    config_is("boot=0\n", 0, C_DESKTOP);
+    CHECK(aode_config_save() == 0 && cfg_len == 27 && memcmp(cfg, "boot=1\ncolor=00A0F9\ndark=0\n", 27) == 0);
+    config_is("dark=1\nboot=0\n", 0, C_DESKTOP);
+    CHECK(aode_config.dark == 1 && aode_config_save() == 0 && memcmp(cfg + 20, "dark=1\n", 7) == 0);
+    config_is("dark=2\n", 0, C_DESKTOP);
+    CHECK(aode_config.dark == 0);
 }
 
 /* It changes softly, the white letters are there and nothing else is white, and

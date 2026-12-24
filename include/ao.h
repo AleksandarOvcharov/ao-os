@@ -75,6 +75,7 @@ typedef unsigned long uintptr_t;
 #define SYS_DISK        60
 #define SYS_TIME        61
 #define SYS_BEEP        62
+#define SYS_DARK        63
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -275,6 +276,9 @@ static inline int ao_time(ao_time_t* out) { return syscall(SYS_TIME, (uintptr_t)
 
 /* A tone of 20..20000 Hz from the PC speaker, for at most 100 hundredths of a second. Returns when it is over. */
 static inline int ao_beep(int hz, int hundredths) { return syscall(SYS_BEEP, (uint64_t)hz, (uint64_t)hundredths, 0); }
+
+/* 1 if the settings ask for dark windows. */
+static inline int ao_dark(void) { return syscall(SYS_DARK, 0, 0, 0); }
 
 /* The disk's size and what is free, in KB. A live system has its files in memory: both are 0 then. */
 static inline int ao_disk(uint32_t* total_kb, uint32_t* free_kb) {
