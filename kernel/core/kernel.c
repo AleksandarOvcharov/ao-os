@@ -13,7 +13,6 @@
 #include "cpu.h"
 #include "ata.h"
 #include "fs.h"
-#include "syscall.h"
 #include "installer.h"
 #include "process.h"
 #include "pci.h"
@@ -53,7 +52,6 @@ void kernel_main(void) {
 
     klog_info("Initializing IDT...");
     idt_init();
-    syscall_init();
 
     klog_info("Initializing physical memory manager...");
     pmm_init();

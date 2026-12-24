@@ -25,7 +25,7 @@ void aode_launch(const char* cmdline) {
         if (termwin_run(cmdline) != 0) taskbar_say("No room for another terminal");
         return;
     }
-    int pid = aob_start(name, cmdline, -1, -1);
+    int pid = aob_start(name, cmdline, 0);
     if (pid < 0) taskbar_say("No room for another program");
     else process_detach((uint64_t)pid);
 }

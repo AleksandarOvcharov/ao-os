@@ -50,7 +50,8 @@ void cmd_ps(void) {
         print_padded(num, 5);
         print_padded(process_state_name(list[i].state), 12);
         terminal_writestring(list[i].name);
-        if (list[i].is_user) terminal_writestring(" [user]");
+        if (list[i].program != &list[i]) terminal_writestring(" [thread]");
+        else if (list[i].is_user) terminal_writestring(" [user]");
         terminal_writestring("\n");
     }
 }

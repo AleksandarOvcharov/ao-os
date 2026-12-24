@@ -1,10 +1,18 @@
 /* `left | right`: two programs, or a command that only prints and a program. */
 #include "shell_internal.h"
 #include "aob.h"
+#include "ksignal.h"
 #include "pipe.h"
 #include "pmm.h"
 #include "process.h"
 #include "vga.h"
+
+/* Starts one side in the background, with the pipe as its input or output; the other one is the terminal. */
+static int start_side(const char* name, const char* cmdline, int kind, int pidx) {
+    handle_t stdio[HANDLES_STD] = { { HANDLE_TERMINAL, 0 }, { HANDLE_TERMINAL, 0 }, { HANDLE_TERMINAL, 0 } };
+    stdio[kind == HANDLE_PIPE_WRITE] = (handle_t){ (int16_t)kind, (int16_t)pidx };
+    return aob_spawn(name, cmdline, 1, stdio);
+}
 
 /* The commands that only print: their output can start a pipe. */
 static int is_printer(const char* s, size_t name_len) {
@@ -36,13 +44,10 @@ static void run_from_command(char* left, const char* name, char* right) {
         pmm_free_pages((uint64_t)(uintptr_t)output, OUTPUT_MAX / PAGE_SIZE);
         return;
     }
-    int pid = aob_spawn(name, right, 1, pidx, -1);
-    if (pid <= 0) {
-        shell_error("Error: failed to start right side of pipeline\n", 0);
-        pipe_close_read_end(pidx);
-    } else {
-        pipe_write(pidx, output, len);           /* stops early if the program quits */
-    }
+    int pid = start_side(name, right, HANDLE_PIPE_READ, pidx);
+    pipe_close_read_end(pidx);
+    if (pid <= 0) shell_error("Error: failed to start right side of pipeline\n", 0);
+    else pipe_write(pidx, output, len);          /* stops early if the program quits */
     pipe_close_write_end(pidx);
     pmm_free_pages((uint64_t)(uintptr_t)output, OUTPUT_MAX / PAGE_SIZE);
     if (pid > 0) process_wait((uint64_t)pid);
@@ -50,10 +55,9 @@ static void run_from_command(char* left, const char* name, char* right) {
 
 /* Runs `left | right`: creates a pipe, spawns both sides detached (so
  * neither call blocks here before the other is even running) with stdio
- * wired to the pipe, then waits for both - left first, since pipe.c's
- * pipe_close_*_end() is called immediately on process exit/terminate (not
- * only once reaped), so waiting on left first can never deadlock against
- * right exiting first either. */
+ * wired to the pipe, then waits for both - left first: a program's handles are
+ * closed immediately when it ends (not only once reaped), so waiting on left
+ * first can never deadlock against right exiting first either. */
 void shell_run_pipeline(char* left, char* right) {
     while (*left == ' ') left++;
     size_t llen = strlen(left);
@@ -105,25 +109,14 @@ void shell_run_pipeline(char* left, char* right) {
         return;
     }
 
-    int pid1 = aob_spawn(left_name, left, 1, -1, pidx);
-    if (pid1 <= 0) {
-        shell_error("Error: failed to start left side of pipeline\n", 0);
-        pipe_close_write_end(pidx);
-        pipe_close_read_end(pidx);
-        return;
-    }
-
-    int pid2 = aob_spawn(right_name, right, 1, pidx, -1);
-    if (pid2 <= 0) {
-        shell_error("Error: failed to start right side of pipeline\n", 0);
-        /* process_terminate() closes pid1's own stdout_pipe end for us;
-         * nobody ever took ownership of the read end, so close it here. */
-        process_terminate((uint64_t)pid1);
-        process_wait((uint64_t)pid1);
-        pipe_close_read_end(pidx);
-        return;
-    }
+    int pid1 = start_side(left_name, left, HANDLE_PIPE_WRITE, pidx);
+    pipe_close_write_end(pidx);
+    int pid2 = pid1 > 0 ? start_side(right_name, right, HANDLE_PIPE_READ, pidx) : -1;
+    pipe_close_read_end(pidx);          /* now a left side without a right one cannot wait for ever */
+    if (pid1 <= 0 || pid2 <= 0) shell_error(pid1 <= 0 ? "Error: failed to start left side of pipeline\n" : "Error: failed to start right side of pipeline\n", 0);
+    if (pid1 <= 0) return;
+    if (pid2 <= 0) signal_post(process_get((uint64_t)pid1), SIGKILL);
 
     process_wait((uint64_t)pid1);
-    process_wait((uint64_t)pid2);
+    if (pid2 > 0) process_wait((uint64_t)pid2);
 }

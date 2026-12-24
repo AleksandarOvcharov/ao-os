@@ -2,6 +2,7 @@
 #define AOB_H
 
 #include <stdint.h>
+#include "handle.h"
 
 /* AOB, the only executable format of AO OS: documentation/AOB.md. A program is written in C against
  * include/ao.h and turned into an .aob by tools/aobcompile.
@@ -50,13 +51,12 @@ const char* aob_check(const aob_header_t* h);
  * folder is looked for only there. path has room for FS_MAX_FILENAME. 0, or -1 if there is none. */
 int aob_find(const char* name, char* path);
 
-/* Starts filename, found as above ("cmdline" is its argv) as a new process. stdin_pipe and
- * stdout_pipe are -1 for the keyboard and terminal, or a pipe from
- * pipe_create(). Returns the pid, or -1. */
-int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_pipe);
+/* Starts filename, found as above ("cmdline" is its argv) as a new process. stdio is what it
+ * has as handles 0, 1 and 2, shared with the caller; 0: the terminal. Returns the pid, or -1. */
+int aob_start(const char* name, const char* cmdline, const handle_t* stdio);
 
 /* aob_start(), then waits for it unless background. Returns the pid of a
  * background program, 0 when a foreground one has ended, -1 if it did not start. */
-int aob_spawn(const char* filename, const char* cmdline, int background, int stdin_pipe, int stdout_pipe);
+int aob_spawn(const char* filename, const char* cmdline, int background, const handle_t* stdio);
 
 #endif

@@ -36,11 +36,9 @@ void process_init(void) {
     p->kernel_stack_top = (uint64_t)(uintptr_t)stack_top;
     p->kernel_rsp = 0;
     p->cr3 = vmm_get_cr3();
-    p->exit_code = 0;
-    p->detached = 0;
-    p->wake_tick = 0;
-    p->stdin_pipe = -1;
-    p->stdout_pipe = -1;
+    p->program = p;
+    p->threads = 1;
+    for (int i = 0; i < HANDLES_STD; i++) p->handles[i].kind = HANDLE_TERMINAL;
 
     p->on_cpu = 1;
     cpus[0].current = p;
@@ -53,14 +51,14 @@ void process_init(void) {
 
 process_t* process_get_current(void) {
     uint64_t flags = arch_irq_save();       /* or it might go on on another processor in between */
-    process_t* p = this_cpu()->current;
+    process_t* t = this_cpu()->current;
     arch_irq_restore(flags);
-    return p;
+    return t ? t->program : 0;
 }
 
 process_t* process_get(uint64_t pid) {
     for (int i = 0; i < MAX_PROCESSES; i++) {
-        if (processes[i].state != PROC_UNUSED && processes[i].pid == pid) {
+        if (processes[i].state != PROC_UNUSED && processes[i].pid == pid && processes[i].program == &processes[i]) {
             return &processes[i];
         }
     }
@@ -80,6 +78,7 @@ const char* process_state_name(process_state_t s) {
         case PROC_BLOCKED: return "BLOCKED";
         case PROC_SLEEPING: return "SLEEPING";
         case PROC_TERMINATED: return "TERMINATED";
+        case PROC_FINISHED: return "FINISHED";
         default: return "UNUSED";
     }
 }

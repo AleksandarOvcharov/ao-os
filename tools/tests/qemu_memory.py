@@ -59,7 +59,7 @@ def main():
         runs = [a for a, nx, _ in pages if not nx]
         check("only the kernel's code runs", all(SYMS["_kernel_start"] <= a < SYMS["_text_end"] or a == 0x8000 for a in runs))
         there = {a for a, _, _ in pages}
-        below = [SYMS["stack_bottom"] - 4096] + [SYMS["kernel_stacks"] + i * 20480 for i in range(16)]
+        below = [SYMS["stack_bottom"] - 4096] + [SYMS["kernel_stacks"] + i * 20480 for i in range(32)]
         check("a page is missing below each kernel stack", not there & set(below) and {a + 4096 for a in below} <= there)
         registers = q.cmd("info registers")
         cr0, cr4 = (int(re.search(r + r"=([0-9a-f]+)", registers).group(1), 16) for r in ("CR0", "CR4"))

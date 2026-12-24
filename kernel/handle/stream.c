@@ -1,0 +1,66 @@
+/* Reading and writing through a handle, whatever it stands for. */
+#include "handle.h"
+#include "aode.h"
+#include "cp1251.h"
+#include "keyboard.h"
+#include "ksignal.h"
+#include "pipe.h"
+#include "process.h"
+#include "vga.h"
+
+/* The next key, once this program is in the foreground. */
+static int wait_key(process_t* p) {
+    unsigned char c = 0;
+    while (c == 0) {
+        if (aode_has_window()) c = (unsigned char)aode_getkey();
+        else if (process_is_foreground(p->pid)) c = keyboard_getchar();
+        signal_interrupted();           /* a fatal signal ends the wait */
+        if (!c) process_idle();
+    }
+    return c;
+}
+
+/* A line from the keyboard, with its '\n' if there is room. */
+static int terminal_read(process_t* p, char* data, uint32_t len) {
+    uint32_t n = 0;
+    while (n < len) {
+        int c = wait_key(p);
+        if (c == '\n' || c == '\r') {
+            terminal_putchar('\n');
+            data[n++] = '\n';
+            break;
+        }
+        if (c == '\b' && n > 0) { n--; terminal_backspace(); }
+        else if (cp1251_is_text(c)) { data[n++] = (char)c; terminal_putchar((char)c); }
+    }
+    return (int)n;
+}
+
+int handle_read(process_t* p, int n, char* data, uint32_t len) {
+    handle_t h = handle_use(p, n);
+    int got = -1;
+    if (h.kind == HANDLE_TERMINAL) return terminal_read(p, data, len);
+    if (h.kind == HANDLE_FILE) got = file_read(h.at, data, len);
+    if (h.kind == HANDLE_PIPE_READ) got = pipe_read(h.at, data, len);
+    handle_drop(h);
+    return got;
+}
+
+int handle_write(process_t* p, int n, const char* data, uint32_t len) {
+    handle_t h = handle_use(p, n);
+    int put = -1;
+    if (h.kind == HANDLE_TERMINAL) {
+        for (uint32_t i = 0; i < len; i++) terminal_putchar(data[i]);
+        put = (int)len;
+    }
+    if (h.kind == HANDLE_FILE) put = file_write(h.at, data, len);
+    if (h.kind == HANDLE_PIPE_WRITE) put = pipe_write(h.at, data, len);
+    handle_drop(h);
+    return put;
+}
+
+int handle_read_byte(process_t* p) {
+    if (p->handles[0].kind == HANDLE_TERMINAL) return wait_key(p);
+    unsigned char c;
+    return handle_read(p, 0, (char*)&c, 1) == 1 ? c : -1;
+}

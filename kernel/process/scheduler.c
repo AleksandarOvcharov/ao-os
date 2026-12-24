@@ -6,6 +6,7 @@
 #include "apic.h"
 #include "entropy.h"
 #include "panic.h"
+#include "thread.h"
 #include "usb.h"
 
 static int scheduling_enabled = 0;
@@ -25,7 +26,8 @@ static process_t* wake_sleepers(void) {
     process_t* urgent = 0;
     uint64_t now = timer_get_ticks();
     for (int i = 1; i < MAX_PROCESSES; i++) {
-        if (processes[i].state == PROC_SLEEPING && processes[i].wake_tick <= now) {
+        int timed = processes[i].state == PROC_SLEEPING || (processes[i].state == PROC_BLOCKED && processes[i].wake_tick);
+        if (timed && processes[i].wake_tick <= now) {
             processes[i].wake_tick = 0;
             if (processes[i].urgent) {
                 processes[i].state = PROC_READY;
@@ -47,7 +49,7 @@ void process_idle(void) {
 }
 
 void process_sleep_ticks(uint64_t ticks) {
-    process_t* self = current_process;
+    process_t* self = thread_current();
     if (!self || self->pid == 0 || ticks == 0) return;
     uint64_t flags = arch_irq_save();
     self->wake_tick = timer_get_ticks() + ticks;
@@ -55,12 +57,14 @@ void process_sleep_ticks(uint64_t ticks) {
         self->state = PROC_SLEEPING;
         process_yield();
     } while (!signal_interrupted() && self->wake_tick);     /* a signal to act on ends it early */
+    self->wake_tick = 0;
     arch_irq_restore(flags);
 }
 
-void process_wait_on(const void* what) {
-    process_t* self = current_process;
+int process_wait_on_for(const void* what, uint64_t ticks) {
+    process_t* self = thread_current();
     self->waits_for = what;
+    self->wake_tick = ticks ? timer_get_ticks() + ticks : 0;
     self->state = PROC_BLOCKED;
     process_yield();
     self->waits_for = 0;
@@ -68,14 +72,27 @@ void process_wait_on(const void* what) {
         self->state = PROC_RUNNING;
         cpu_halt();
     }
+    int over = ticks && !self->wake_tick;
+    self->wake_tick = 0;
+    return over ? -1 : 0;
 }
 
-void process_wake_all(const void* what) {
+void process_wait_on(const void* what) { process_wait_on_for(what, 0); }
+
+int process_wake(const void* what, int count) {
+    int woken = 0;
     uint64_t flags = arch_irq_save();
-    for (int i = 0; i < MAX_PROCESSES; i++)
-        if (processes[i].state == PROC_BLOCKED && processes[i].waits_for == what) process_ready(&processes[i]);
+    for (int i = 0; i < MAX_PROCESSES && woken < count; i++) {
+        if (processes[i].state != PROC_BLOCKED || processes[i].waits_for != what) continue;
+        processes[i].waits_for = 0;         /* it counts once, also if it does not run before the next call */
+        process_ready(&processes[i]);
+        woken++;
+    }
     arch_irq_restore(flags);
+    return woken;
 }
+
+void process_wake_all(const void* what) { process_wake(what, MAX_PROCESSES); }
 
 /* The next one in turn. The turn is common to all processors, so everyone gets one. */
 static process_t* next_ready(void) {
@@ -133,7 +150,7 @@ static uint64_t tick(uint64_t current_rsp, process_t* urgent) {
 
     /* A program busy in user mode gets its signals here. */
     int fatal = signal_deliver((cpu_context_t*)(uintptr_t)current_rsp);
-    if (fatal) process_die(cpu->current, 128 + fatal);
+    if (fatal) thread_end_program(cpu->current, 128 + fatal);
 
     if (urgent) return switch_from(current_rsp, urgent);
 

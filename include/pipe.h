@@ -3,10 +3,10 @@
 
 #include <stdint.h>
 
-#define MAX_PIPES     4
-#define PIPE_BUF_SIZE 1024
+#define MAX_PIPES     16
+#define PIPE_BUF_SIZE 4096
 
-/* Creates a pipe. Returns its index (0..MAX_PIPES-1), or -1 if none free. */
+/* Creates a pipe, with one user of each end. Returns its index (0..MAX_PIPES-1), or -1 if none free. */
 int pipe_create(void);
 
 /* Blocks while the pipe is full and the read end is still open. Returns
@@ -18,11 +18,12 @@ int pipe_write(int idx, const void* data, uint32_t len);
 /* Blocks while the pipe is empty and the write end is still open. Returns
  * as soon as at least one byte is available (up to maxlen, may be a short
  * read), or 0 once the pipe is empty AND the write end has been closed
- * (EOF). */
+ * (EOF). -1: the program is to end. */
 int pipe_read(int idx, void* data, uint32_t maxlen);
 
-/* Closes one end of the pipe. Once both ends are closed the slot is freed
- * for reuse. Safe to call more than once on the same end. */
+/* One more or one less user of an end. An end is closed with its last user, the pipe is free with both. */
+void pipe_share_read_end(int idx);
+void pipe_share_write_end(int idx);
 void pipe_close_read_end(int idx);
 void pipe_close_write_end(int idx);
 

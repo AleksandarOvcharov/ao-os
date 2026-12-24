@@ -67,7 +67,7 @@ ec nosign prime256v1; issue nosign root encipher sha256 -days 10
 SOCKETS=
 case "$(uname -s)" in MINGW*|MSYS*) SOCKETS=-lws2_32 ;; esac
 SOURCES="$ROOT/tools/tests/tls_test.c roots.c"
-for f in "$ROOT"/kernel/crypto/*.c "$ROOT"/kernel/net/tls/*.c; do
+for f in "$ROOT"/kernel/crypto/*.c "$ROOT"/kernel/crypto/*/*.c "$ROOT"/kernel/net/tls/*.c; do
     case "$f" in */net/tls/roots.c) ;; *) SOURCES="$SOURCES $f" ;; esac
 done
 # -iquote: "string.h" is the kernel's, <string.h> stays the system's.

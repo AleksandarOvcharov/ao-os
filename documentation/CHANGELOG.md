@@ -2,6 +2,17 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Threads, pipes and a C library
+
+- Threads: `ao_thread_start`, `ao_thread_join`, up to eight besides the first one, at the same time on several processors; `ao_lock`/`ao_unlock`, conditions, and `ao_wait`/`ao_wake` to sleep on a number in memory. A program ends with all of its threads.
+- `ao_pipe` gives a program a pipe, and `ao_spawn_with` says what a child has as its input, output and errors: a pipe, a file, the terminal or nothing. A child started with `ao_spawn` has those of its parent, so in a shell pipeline it now writes into the pipe too.
+- Files, pipes and the terminal are all handles, 16 for each program; `ao_read` and `ao_fwrite` work on any. 0, 1 and 2 are input, output and errors, so `ao_open` now starts at 3.
+- A small C library for programs (`lib/`): `main(argc, argv)`, `printf`, `malloc`, strings. Only what a program uses gets into it; `_start` and `ao.h` alone still work.
+- Up to 32 processes and threads instead of 16. Pages taken away from a program are forgotten by all processors before they are used again.
+- Names given to system calls are copied before they are checked, so another thread cannot change them in between.
+- The largest source files are divided: `include/ao/`, `include/aoui/`, `kernel/fs/vfs/`, `kernel/memory/vmm/`, `kernel/crypto/ecc/`, `apps/window/notepad/`, `bootloader/stage2/menu/`, `tools/mkfs/`, `tools/tests/aode/`.
+- Tests: `make test-qemu-process`.
+
 ## Unreleased - Programs
 
 - AOB version 3: programs run at any address, another one at each start, and may have 64 MB. Those of versions 1 and 2 still work.

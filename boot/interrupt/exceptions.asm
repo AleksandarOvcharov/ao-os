@@ -80,7 +80,10 @@ isr_common_stub:
     call exception_handler      ; returns only when a program's page has got its memory
 
     add  rsp, 8                 ; cr2
+    test byte [rsp + 18 * 8], 3 ; cs: it may have been the kernel that touched the page
+    jz   .stay
     call kernel_leave
+.stay:
     pop r15
     pop r14
     pop r13

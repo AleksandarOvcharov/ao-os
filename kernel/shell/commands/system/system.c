@@ -1,5 +1,5 @@
 /* Kernel, memory, uptime and date information. */
-#include "commands_internal.h"
+#include "../commands_internal.h"
 
 void cmd_kernel(const char* args) {
     if (!args || !*args) {

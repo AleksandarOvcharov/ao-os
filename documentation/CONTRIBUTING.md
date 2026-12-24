@@ -60,7 +60,7 @@ Always test your changes with:
 ```bash
 make iso
 make test-kernel test-aode test-fat test-ramfs test-shell test-net test-tls test-browser   # on this computer
-make test-qemu test-qemu-aode test-qemu-usb test-qemu-smp test-qemu-memory                  # inside AO OS, in QEMU
+make test-qemu test-qemu-aode test-qemu-usb test-qemu-smp test-qemu-memory test-qemu-process                  # inside AO OS, in QEMU
 make run
 ```
 
@@ -76,11 +76,12 @@ make run
 | `test-qemu-aode` | the desktop, its programs, the command line, several terminals, Cyrillic and the installer, by mouse and keyboard |
 | `test-qemu-smp` | 1, 2, 4 and 8 processors: speed, many processes at once, killing one that runs elsewhere |
 | `test-qemu-memory` | program files, also damaged ones, and what a program may do; memory at the first touch, mappings, what ends a program, running out, and the kernel's own protection |
+| `test-qemu-process` | threads, locks, pipes, what children have as input and output, the C library, how programs with threads end; with 1 and 4 processors |
 | `test-qemu-usb` | USB keyboard, mouse, sticks and hubs, pulling them out, and starting from a stick |
 
 GitHub runs all of them for every push to `main` and `aode-*` that changes more than documents, each QEMU group on a computer of its own, the first seven with the compiler's memory checkers.
 
-`make test-fat` needs only a host C compiler (it builds `tools/mkfs-ao.c` and `tools/fsck-ao.c`). It exercises FAT12, FAT16,
+`make test-fat` needs only a host C compiler (it builds `tools/mkfs/` and `tools/fsck-ao.c`). It exercises FAT12, FAT16,
 and FAT32 images, multi-cluster I/O, cluster reuse, expanding directories, and
 corrupted FAT chains. A storage-related pull request should include this test;
 other changes should run it whenever they touch ATA, filesystem, installer, or

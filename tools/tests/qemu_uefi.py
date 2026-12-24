@@ -7,7 +7,7 @@ Usage: python tools/tests/qemu_uefi.py [stick|no_pit|emmc]
 """
 import os, shutil, subprocess, sys, time
 import qemu_aode, qemu_files
-from qemu_aode import Desktop, TEAL
+from aode.screen import Desktop, TEAL
 from qemu_files import EXE, ROOT, SYMS
 
 OUT = os.path.join(ROOT, "build", "qemu-uefi")

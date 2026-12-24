@@ -112,6 +112,6 @@ void aode_mouse(int* x, int* y, int* buttons) {
 
 void aode_process_gone(uint64_t pid) {
     if (!aode_active()) return;
-    window_t* win = window_of(pid);
-    if (win && pid) win->dead = 1;
+    window_t* win;
+    while (pid && (win = window_of(pid))) win->dead = 1;        /* two threads may have opened one each */
 }

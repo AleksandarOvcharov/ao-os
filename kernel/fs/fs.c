@@ -1,26 +1,27 @@
 /* The fs_* interface: chooses the root filesystem and forwards to the VFS. */
 #include "fs_internal.h"
 #include "entropy.h"
+#include "thread.h"
 
 /* One caller in the filesystem at a time: programs are preempted in the middle
  * of a call, and the drivers below keep global state (the current directory,
- * the cache, the shared listing). The same process may take it again. Who takes
+ * the cache, the shared listing). The same thread may take it again. Who takes
  * it finds the filesystem in its own current directory. */
 static process_t* lock_owner;
 static int lock_depth;
 
 int fs_try_lock(void) {
-    process_t* me = process_get_current();
+    process_t* me = thread_current();
     uint64_t flags = arch_irq_save();
     int mine = lock_depth == 0 || lock_owner == me;
     if (mine) {
         lock_owner = me;
-        lock_depth++;
+        if (lock_depth++ == 0) me->holds++;        /* it is not ended while it has the lock */
     }
     arch_irq_restore(flags);
     if (mine && lock_depth == 1) {
         removable_update();
-        if (fs_go(me->cwd) != 0) vfs_go("/");      /* it is gone: fs_cwd_lost() */
+        if (fs_go(me->program->cwd) != 0) vfs_go("/");      /* it is gone: fs_cwd_lost() */
     }
     return mine;
 }
@@ -35,7 +36,10 @@ void fs_lock(void) {
 
 void fs_unlock(void) {
     uint64_t flags = arch_irq_save();
-    if (--lock_depth == 0) process_wake_all(&lock_depth);
+    if (--lock_depth == 0) {
+        lock_owner->holds--;
+        process_wake_all(&lock_depth);
+    }
     arch_irq_restore(flags);
 }
 

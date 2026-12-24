@@ -1,0 +1,111 @@
+#ifndef AOUI_DIALOG_H
+#define AOUI_DIALOG_H
+
+/* Part of aoui.h, which includes it. */
+
+/* ── Boxes that wait for an answer ──────────────────────────────────────── */
+
+static inline void ui_insert(char* s, int at, char c) {
+    for (int i = (int)ao_strlen(s) + 1; i > at; i--) s[i] = s[i - 1];
+    s[at] = c;
+}
+
+/* A key for the text field with the cursor at *at. max: the room in s, with the '\0'. */
+static inline void ui_field_key(char* s, int* at, int max, int key) {
+    int size = (int)ao_strlen(s);
+    if (key >= AO_KEY_UP + AO_KEY_SHIFT && key <= AO_KEY_DELETE + AO_KEY_SHIFT) key -= AO_KEY_SHIFT;
+    if (key == AO_KEY_HOME) *at = 0;
+    if (key == AO_KEY_END) *at = size;
+    if (key == AO_KEY_RIGHT && *at < size) ++*at;
+    if ((key == AO_KEY_LEFT || key == '\b') && *at) --*at;
+    else if (key == '\b') return;
+    if (key == '\b' || (key == AO_KEY_DELETE && *at < size)) ao_strcpy(s + *at, s + *at + 1);
+    if (key == UI_CTRL('v')) {              /* the first line of what was copied */
+        char clip[256];
+        int n = ao_clip_get(clip, sizeof clip);
+        for (int i = 0; i < n && i < (int)sizeof clip && size < max - 1 && cp1251_is_text((unsigned char)clip[i]); i++, size++) ui_insert(s, (*at)++, clip[i]);
+    }
+    if (cp1251_is_text(key) && size < max - 1) ui_insert(s, (*at)++, (char)key);
+}
+
+/* at -1: without the cursor */
+static inline void ui_draw_field(int x, int y, int w, const char* s, int at) {
+    int room = (w - 8) / 8, from = at > room - 1 ? at - room + 1 : 0;
+    ui_box(x, y, w, 22, 1);
+    ui_text(x + 4, y + 3, s + from, room, UI_TEXT, UI_PAPER);
+    if (at >= 0) ao_fill_rect(x + 4 + (at - from) * 8, y + 3, 2, 16, UI_TEXT);
+}
+
+/* text (lines separated by '\n'), the buttons of labels ("Yes|No") and, if field is not 0,
+ * a text field of at most max - 1 characters. Returns the button's number, or -1 for Esc and
+ * closing the window. Enter is the first button; a letter is the button that starts with it. */
+static inline int ui_dialog(const char* text, const char* labels, char* field, int max) {
+    char names[64];
+    ui_button_t b[4];
+    int at = field ? (int)ao_strlen(field) : 0;     /* the cursor in the field */
+    int lines = 1, widest = 24, len = 0, row_w = -6, n, answer = -2;
+    for (const char* p = text; *p; p++) {
+        if (*p == '\n') { lines++; len = 0; } else if (++len > widest) widest = len;
+    }
+    for (n = 0; labels[n] && n < 63; n++) names[n] = labels[n];
+    names[n] = '\0';
+    n = ui_row(b, 4, 0, 0, names);
+    for (int i = 0; i < n; i++) row_w += b[i].w + 6;
+    if (field && widest < 40) widest = 40;
+    int w = widest * 8 + 32, h = lines * 16 + (field ? 32 : 0) + UI_BUTTON_H + 40;
+    if (w < row_w + 32) w = row_w + 32;
+
+    while (answer == -2) {
+        int x = (ui_w - w) / 2, y = (ui_h - h) / 2;
+        if (x < 0) x = 0;
+        if (y < 0) y = 0;
+        ui_box(x, y, w, h, 0);
+        ao_fill_rect(x + 3, y + 3, w - 6, 3, UI_SELECT);
+        const char* p = text;
+        for (int i = 0; i < lines; i++) {
+            char line[128];
+            int k = 0;
+            for (; *p && *p != '\n'; p++) if (k < 127) line[k++] = *p;
+            if (*p) p++;
+            line[k] = '\0';
+            ao_draw_text(x + 16, y + 14 + i * 16, line, UI_TEXT, UI_FACE);
+        }
+        int bx = x + (w - row_w) / 2;
+        for (int i = 0; i < n; i++) {
+            b[i].x = bx;
+            b[i].y = y + h - UI_BUTTON_H - 12;
+            bx += b[i].w + 6;
+            ui_draw_button(&b[i]);
+        }
+        int fy = y + 14 + lines * 16 + 6;
+        for (;;) {                              /* only the field changes until something is redrawn */
+            if (field) ui_draw_field(x + 16, fy, w - 32, field, at);
+            ui_event_t e;
+            ui_wait(&e);
+            if (e.type == UI_CLOSE) { answer = -1; break; }
+            if (e.type == UI_RESIZE) { ui_draw(); break; }
+            for (int i = 0; i < n; i++) if (ui_clicked(&e, &b[i])) answer = i;
+            if (e.type == UI_KEY) {
+                if (e.key == '\n') answer = 0;
+                if (e.key == 27) answer = -1;
+                if (field) {
+                    ui_field_key(field, &at, max, e.key);
+                } else {
+                    for (int i = 0; i < n; i++) if (cp1251_latin(e.key) == (b[i].label[0] | 0x20)) answer = i;
+                }
+            }
+            if (answer != -2) break;
+        }
+    }
+    ui_draw();
+    return answer;
+}
+
+static inline int ui_message(const char* text, const char* labels) { return ui_dialog(text, labels, 0, 0); }
+
+/* A line of text. 1 if it was given: OK, and not empty. */
+static inline int ui_ask(const char* question, char* field, int max) {
+    return ui_dialog(question, "OK|Cancel", field, max) == 0 && field[0];
+}
+
+#endif

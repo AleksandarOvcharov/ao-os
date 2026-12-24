@@ -20,6 +20,7 @@ static void take(int me) {
     uint64_t since = arch_cycles();
     while (owner != FREE || !__sync_bool_compare_and_swap(&owner, FREE, me)) {
         asm volatile("pause");
+        tlb_flush_here();           /* its interrupt cannot come in now, and who asked waits for us */
         /* A long call: its next clock tick would let us in, but that can be 10 ms away. */
         int who = owner;
         if (arch_cycles() - since > PATIENCE && who != FREE) {

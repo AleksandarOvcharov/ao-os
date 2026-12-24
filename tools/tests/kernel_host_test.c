@@ -1,4 +1,4 @@
-/* Host test: paths with directories (vfs.c over ramfs), page ranges (pmm.c) and the table of IOMMUs (dmar.c). */
+/* Host test: paths with directories (kernel/fs/vfs/ over ramfs), page ranges (pmm.c) and the table of IOMMUs (dmar.c). */
 #include <stdio.h>
 #include <stdint.h>
 #include "ramfs.h"

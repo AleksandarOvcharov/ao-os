@@ -5,6 +5,7 @@
 
 #include "syscall.h"
 #include "process.h"
+#include "string.h"
 
 /* rights.c */
 int syscall_allowed(uint64_t num, uint64_t arg1, uint64_t arg2);
@@ -13,22 +14,23 @@ int syscall_allowed(uint64_t num, uint64_t arg1, uint64_t arg2);
 int user_buf_ok(uint64_t addr, uint64_t len);
 int user_out_ok(uint64_t addr, uint64_t len);
 long user_str_len(uint64_t addr);
+long user_str_copy(char* out, uint64_t addr, uint32_t size);
 
 /* console.c */
-int write_stdout(process_t* self, const char* data, uint32_t len);
-int read_stdin_byte(process_t* self);
 int sys_readline(uint64_t addr, uint32_t maxlen);
 int sys_sysinfo(uint64_t addr, uint32_t maxlen);
 
 /* files.c */
-void fd_table_init(void);
 int sys_open(uint64_t name_addr, uint32_t flags);
 int sys_read(int fd, uint64_t addr, uint32_t len);
 int sys_close(int fd);
 int sys_fwrite(int fd, uint64_t addr, uint32_t len);
-int sys_write_file(uint64_t name_addr, uint64_t addr, uint32_t len);
+int sys_pipe(uint64_t out_addr);
 int sys_seek(int fd, int64_t offset, int whence);
+
+/* folders.c */
 int sys_readdir(uint32_t index, uint64_t out_addr, uint32_t count);
+int sys_write_file(uint64_t name_addr, uint64_t addr, uint32_t len);
 int sys_mkdir(uint64_t name_addr);
 int sys_chdir(uint64_t name_addr);
 int sys_getcwd(uint64_t addr, uint32_t len);
@@ -55,7 +57,16 @@ int64_t sys_sbrk(int64_t delta);
 int64_t sys_mmap(uint64_t name_addr, uint64_t size);
 int sys_munmap(uint64_t addr);
 
+/* process.c */
+int sys_spawn(uint64_t cmd_addr, uint64_t handles_addr);
+int sys_waitpid(int pid, uint64_t status_addr, int options);
+int sys_kill(int pid, int sig);
+
+/* thread.c */
+int sys_thread_join(int tid, uint64_t code_addr);
+
 /* net.c - sockets */
+int net_socket_use(int sock, int alone);
 int sys_resolve(uint64_t name_addr, uint64_t ip_addr);
 int sys_connect(uint32_t ip, uint32_t port);
 int sys_listen(uint32_t port);
@@ -67,9 +78,6 @@ int sys_udpopen(uint32_t port);
 int sys_sendto(int sock, uint64_t msg_addr);
 int sys_recvfrom(int sock, uint64_t msg_addr);
 int sys_tlsconnect(uint64_t host_addr, uint32_t port);
-int sys_spawn(uint64_t cmd_addr);
-int sys_waitpid(int pid, uint64_t status_addr, int options);
-int sys_kill(int pid, int sig);
 int sys_tlserror(uint64_t addr, uint32_t len);
 void sys_net_exit(void);
 

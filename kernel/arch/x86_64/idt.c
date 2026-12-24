@@ -57,6 +57,7 @@ extern void irq12_handler(void);
 extern void yield_handler(void);
 extern void cpu_tick_handler(void);
 extern void nudge_handler(void);
+extern void flush_handler(void);
 extern void apic_spurious_handler(void);
 extern void irq7_handler(void);
 extern void irq15_handler(void);
@@ -136,6 +137,7 @@ void idt_init(void) {
     idt_set_gate(0x81, (uint64_t)(uintptr_t)yield_handler, 0x08, 0x8E);  /* process_idle(), sleeping */
 
     idt_set_gate(VECTOR_NUDGE,    (uint64_t)(uintptr_t)nudge_handler, 0x08, 0x8E);
+    idt_set_gate(VECTOR_FLUSH,    (uint64_t)(uintptr_t)flush_handler, 0x08, 0x8E);
     idt_set_gate(VECTOR_TICK,     (uint64_t)(uintptr_t)cpu_tick_handler, 0x08, 0x8E);
     idt_set_gate(VECTOR_SPURIOUS, (uint64_t)(uintptr_t)apic_spurious_handler, 0x08, 0x8E);
 

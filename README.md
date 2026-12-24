@@ -37,7 +37,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - GCC cross-compiler (`x86_64-elf-gcc`)
 - GNU Make
 - QEMU (for testing)
-- A host C compiler (`gcc`/`cc`) for `make test-fat` / `make test-net` / `make test-tls` (the last one also needs `openssl` and Python); AO OS builds its own FAT formatter and checker (`tools/mkfs-ao.c`, `tools/fsck-ao.c`), so dosfstools is not needed
+- A host C compiler (`gcc`/`cc`) for `make test-fat` / `make test-net` / `make test-tls` (the last one also needs `openssl` and Python); AO OS builds its own FAT formatter and checker (`tools/mkfs/`, `tools/fsck-ao.c`), so dosfstools is not needed
 
 ## Building and Running
 
@@ -46,7 +46,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - `x86_64-elf-gcc` cross-compiler
 - `nasm` assembler
 - `qemu-system-x86_64` for testing
-- Nothing extra for `make test-fat` (it uses `tools/mkfs-ao.c` and `tools/fsck-ao.c`; set `MKFS_FAT` / `FSCK_FAT` to cross-check with dosfstools)
+- Nothing extra for `make test-fat` (it uses `tools/mkfs/` and `tools/fsck-ao.c`; set `MKFS_FAT` / `FSCK_FAT` to cross-check with dosfstools)
 
 ### Build Commands
 
@@ -65,6 +65,7 @@ make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make test-qemu-usb # USB keyboard, mouse, sticks and hubs in QEMU, and starting from a stick
 make test-qemu-smp # 1, 2, 4 and 8 processors in QEMU
 make test-qemu-memory # The memory of programs and of the kernel in QEMU
+make test-qemu-process # Threads, pipes and the C library in QEMU
 make clean    # Clean build files
 ```
 
@@ -115,6 +116,9 @@ ao-os/
 │   ├── arch/x86_64/     # CPUID, GDT/TSS, IDT, exception handler
 │   ├── memory/          # Physical and virtual memory, kernel heap
 │   ├── process/         # Process table, creation, lifecycle, scheduler
+│   ├── thread/          # Threads of programs, waiting for a word in memory
+│   ├── handle/          # What a program has open: files, pipes, the terminal
+│   ├── sync/            # The mutex of the kernel
 │   ├── smp/             # Several processors: starting them, the kernel's lock
 │   ├── syscall/         # System call dispatch and handlers
 │   ├── ipc/             # Pipes
@@ -131,10 +135,12 @@ ao-os/
 │   └── lib/             # String and memory functions
 ├── apps/                # Programs that every installation gets
 │   ├── terminal/        #   find, fm, grep, head, more, sort, tail, wc
-│   └── window/          #   files, notepad, paint, settings, snake, and
+│   └── window/          #   files, paint, settings, snake, and
+│       ├── notepad/     #   the text editor
 │       └── browser/     #   the browser: page/ (HTML to text), net/ (addresses, cookies, HTTP)
 ├── examples/            # Network programs
-├── include/             # Headers; programs use ao.h, and aoui.h for windows
+├── include/             # Headers; programs use ao.h (ao/), and aoui.h (aoui/) for windows
+├── lib/                 # The C library of programs: main(), printf, malloc, strings
 ├── documentation/
 ├── tools/               # FAT formatter/checker, root certificate generator
 │   └── tests/           # Host tests and hostile user programs
@@ -319,6 +325,8 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - **Round-robin scheduler** with 50ms time quantum, at 100Hz
 - **Several processors** (up to 16): programs run on all of them at the same time; the kernel runs on one at a time (`kernel/smp/lock.c`)
 - **Background jobs**: `.aob` programs can run detached with `&`, allowing multiple isolated user processes to share CPU time
+- **Threads**: a program may have up to eight besides its first one; they share its memory and handles and run on several processors at the same time
+- **Handles**: files, pipes and the terminal; a child gets its input, output and errors from its parent (`ao_spawn_with`)
 - **waitpid/sleep**: user programs can wait for child process exit and sleep on scheduler wakeup ticks
 - **Context switching** saves/restores all 15 GPRs + CPU interrupt frame (RIP, CS, RFLAGS, RSP, SS)
 - **TSS** provides RSP0 for automatic ring 3 -> ring 0 stack switching on interrupts
@@ -329,8 +337,9 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - One processor at a time runs in the kernel: several programs that compute get faster with more processors, several that
   mostly read files or use the network do not. All devices interrupt the first processor
 - Programs start children (`ao_spawn`) and wait for them; there are no
-  process groups, and Ctrl+C does not reach a shell pipeline. A child of a piped
-  program writes to the terminal, not into the pipe
+  process groups, and Ctrl+C does not reach a shell pipeline. There is no `fork`, by design
+- 32 processes and threads together. Signal handlers run in a program's first thread only
+- The C library is small: no floating point (programs have no SSE), no `FILE*`
 - Text has one byte per character (code page Windows-1251). UTF-8 files are converted by `cat`, `edit` and notepad, and
   saved as UTF-8 again; other programs show their bytes. Other scripts are not supported
 - FAT long names use the letters of that page; a name that fits 8.3 with both small and capital letters is stored in capitals. No permissions
@@ -345,7 +354,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - When the computer's own disk has AO OS too, one started from a stick uses, and installs to, the computer's disk
 - Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)
 - Programs are flat images without dynamic linking or shared libraries; there is no ELF support, by design. What a program may do is what it says itself (`AO_NEEDS`): that protects from its mistakes, not from its author
-- Inter-process communication is limited to pipes: one `|` per line, from a program or a printing command (`cat`, `ls`, ...) into a program
+- Inter-process communication is limited to pipes, without names. In the shell one `|` per line, from a program or a printing command (`cat`, `ls`, ...) into a program
 - Memory: the first 2 GB are used. There is no swapping, and memory that programs were promised can run out when they touch it. A mapped file is a copy: changes are not saved
 - Signals: SIGINT (Ctrl+C), SIGKILL, SIGTERM, SIGUSR1/2 and SIGCHLD. Handlers run
   one at a time; `ao_sleep_ticks`, `ao_waitpid` and `ao_accept` return early for

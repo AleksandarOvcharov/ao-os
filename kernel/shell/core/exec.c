@@ -35,6 +35,6 @@ int shell_run_program(const char* cmdline, size_t name_len, int background) {
     if (!shell_is_program(cmdline, name_len)) return 0;
     memcpy(name, cmdline, name_len);
     name[name_len] = '\0';
-    report_spawn(name, aob_spawn(name, cmdline, background, -1, -1), background);
+    report_spawn(name, aob_spawn(name, cmdline, background, 0), background);
     return 1;
 }

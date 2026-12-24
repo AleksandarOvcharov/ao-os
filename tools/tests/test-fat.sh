@@ -13,12 +13,12 @@ if [ -n "${HOST_CC:-}" ]; then CC=$HOST_CC; elif command -v cc >/dev/null 2>&1; 
 # which shifts every BPB field - use the GCC layout there.
 case "$($CC -dumpmachine 2>/dev/null)" in *mingw*) CC="$CC -mno-ms-bitfields";; esac
 
-# AO OS ships its own formatter and checker (tools/mkfs-ao.c, tools/fsck-ao.c),
+# AO OS ships its own formatter and checker (tools/mkfs/, tools/fsck-ao.c),
 # so this test needs no dosfstools. Set MKFS_FAT / FSCK_FAT (e.g. to mkfs.fat /
 # fsck.fat) to cross-check against the real tools instead.
 MKFS=${MKFS_FAT:-"$ROOT/build/mkfs-ao"}
 FSCK=${FSCK_FAT:-"$ROOT/build/fsck-ao"}
-if [ -z "${MKFS_FAT:-}" ]; then $CC -std=gnu99 -Wall -Wextra -Werror -O2 "$ROOT/tools/mkfs-ao.c" -o "$ROOT/build/mkfs-ao"; fi
+if [ -z "${MKFS_FAT:-}" ]; then $CC -std=gnu99 -Wall -Wextra -Werror -O2 "$ROOT"/tools/mkfs/*.c -o "$ROOT/build/mkfs-ao"; fi
 if [ -z "${FSCK_FAT:-}" ]; then $CC -std=gnu99 -Wall -Wextra -Werror -O2 "$ROOT/tools/fsck-ao.c" -o "$ROOT/build/fsck-ao"; fi
 
 $CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/include" -I"$ROOT/tools" \

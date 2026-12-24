@@ -7,7 +7,7 @@ Usage: python tools/tests/qemu_iommu.py [without|bios|uefi]
 """
 import os, re, sys, time
 import qemu_aode, qemu_files, qemu_usb
-from qemu_aode import Desktop
+from aode.screen import Desktop
 from qemu_files import ROOT, SYMS
 from qemu_uefi import Laptop, usb_stick
 

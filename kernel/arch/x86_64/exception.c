@@ -3,6 +3,7 @@
 #include "string.h"
 #include "serial.h"
 #include "process.h"
+#include "thread.h"
 #include "aode.h"
 
 static const char* exception_names[] = {
@@ -104,14 +105,16 @@ static void kill_faulting_process(registers_t* regs, const char* why) {
 void exception_handler(registers_t* regs) {
     asm volatile("cli");
 
+    if (regs->int_no == 14 && (regs->cs & 3) == 0 && !(regs->err_code & 1) && process_fault_in_kernel(regs->cr2) == 0) return;
+
     /* NMI, double fault and machine check are about the machine, not the
      * program that happened to be running. */
     if ((regs->cs & 3) == 3 &&
         regs->int_no != 2 && regs->int_no != 8 && regs->int_no != 18) {
-        if (process_get_current()->state == PROC_TERMINATED) process_yield();       /* killed by another processor: does not return */
+        if (thread_current()->state == PROC_TERMINATED) process_yield();       /* killed by another processor: does not return */
         const char* why = regs->int_no < 22 ? exception_names[regs->int_no] : "Unknown Exception";
         if (regs->int_no == 14) {
-            int fault = process_fault(regs->cr2);
+            int fault = process_fault(regs->cr2, regs->err_code & 1);
             if (fault == 0) return;
             if (fault == FAULT_NO_MEMORY) why = "Out of memory";
         }

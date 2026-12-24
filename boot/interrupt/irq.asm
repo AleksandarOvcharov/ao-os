@@ -77,6 +77,32 @@ SWITCHING_HANDLER yield_handler, schedule_yield         ; int 0x81, kernel only:
 SWITCHING_HANDLER cpu_tick_handler, schedule_cpu_tick   ; the clock of the other processors
 SWITCHING_HANDLER nudge_handler, schedule_nudge         ; from another processor
 
+; From another processor, which has the kernel and waits: only the registers C may change, no lock
+extern tlb_flush_interrupt
+global flush_handler
+flush_handler:
+    cld
+    push rax
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    call tlb_flush_interrupt
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rax
+    iretq
+
 ; Keyboard (IRQ1, INT 33)
 extern keyboard_irq_handler
 global irq1_handler

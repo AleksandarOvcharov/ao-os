@@ -3,21 +3,24 @@
 #include "vga.h"
 #include "timer.h"
 #include "ksignal.h"
+#include "thread.h"
 
 int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) {
     if (!syscall_allowed(num, arg1, arg2)) return -1;
+    int waits = num == SYS_ACCEPT || num == SYS_SEND || num == SYS_RECV || num == SYS_SENDTO || num == SYS_RECVFROM;
+    if ((waits || num == SYS_SOCKCLOSE) && net_socket_use((int)arg1, !waits) != 0) return -1;
     switch (num) {
         case SYS_PRINT: {
             if (!arg1) return 0;
             long slen = user_str_len(arg1);
             if (slen < 0) return -1;
-            write_stdout(process_get_current(), (const char*)(uintptr_t)arg1, (uint32_t)slen);
+            handle_write(process_get_current(), 1, (const char*)(uintptr_t)arg1, (uint32_t)slen);
             return 0;
         }
 
         case SYS_PUTCHAR: {
             char c = (char)arg1;
-            write_stdout(process_get_current(), &c, 1);
+            handle_write(process_get_current(), 1, &c, 1);
             return 0;
         }
 
@@ -26,8 +29,7 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             return 0;
 
         case SYS_GETCHAR: {
-            int c = read_stdin_byte(process_get_current());
-            return c;
+            return handle_read_byte(process_get_current());
         }
 
         case SYS_READLINE:
@@ -56,7 +58,7 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             uint32_t len = (uint32_t)arg2;
             if (!buf) return -1;
             if (len > 0 && !user_buf_ok(arg1, len)) return -1;
-            return write_stdout(process_get_current(), buf, len);
+            return handle_write(process_get_current(), 1, buf, len);
         }
 
         case SYS_CLOSE:
@@ -110,7 +112,28 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             return sys_tlserror(arg1, (uint32_t)arg2);
 
         case SYS_SPAWN:
-            return sys_spawn(arg1);
+            return sys_spawn(arg1, 0);
+
+        case SYS_SPAWN_WITH:
+            return arg2 ? sys_spawn(arg1, arg2) : -1;
+
+        case SYS_PIPE:
+            return sys_pipe(arg1);
+
+        case SYS_THREAD_START:
+            return thread_start(arg1, arg2, arg3);
+
+        case SYS_THREAD_EXIT:
+            thread_exit((int)arg1);
+
+        case SYS_THREAD_JOIN:
+            return sys_thread_join((int)arg1, arg2);
+
+        case SYS_WAIT_WORD:
+            return thread_wait_word(arg1, (uint32_t)arg2, arg3);
+
+        case SYS_WAKE_WORD:
+            return thread_wake_word(arg1, (int)arg2);
 
         case SYS_SIGNAL:
             return signal_set_handler((int)arg1, arg2, arg3);
@@ -209,17 +232,14 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
 
 /* int 0x80 (boot/interrupt/syscall.asm). */
 void syscall_entry(cpu_context_t* ctx) {
-    if (process_get_current()->state == PROC_TERMINATED) process_yield();       /* killed by another processor: does not return */
+    if (thread_current()->state == PROC_TERMINATED) process_yield();       /* killed by another processor: does not return */
     if (ctx->rax == SYS_SIGRETURN) {        /* replaces the whole context */
         if (signal_return(ctx) != 0) process_exit(128 + SIGKILL);
     } else {
         ctx->rax = (uint64_t)syscall_dispatch(ctx->rax, ctx->rbx, ctx->rcx, ctx->rdx);
+        thread_current()->socket = 0;
     }
     asm volatile("cli");                    /* iretq turns them back on */
     int fatal = signal_deliver(ctx);
     if (fatal) process_exit(128 + fatal);
-}
-
-void syscall_init(void) {
-    fd_table_init();
 }

@@ -55,7 +55,7 @@ int aob_find(const char* name, char* path) {
     return -1;
 }
 
-int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_pipe) {
+int aob_start(const char* name, const char* cmdline, const handle_t* stdio) {
     char filename[FS_MAX_FILENAME];
     if (!name || aob_find(name, filename) != 0) return fail("No such program");
 
@@ -76,8 +76,7 @@ int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_
     proc->may = (h.version == 3 ? h.needs : AOB_ALL) & (starter->is_user ? starter->may : AOB_ALL);
     proc->image_start = base;
     proc->image_end = base + (uint64_t)h.code_size + h.bss_size;
-    proc->stdin_pipe = stdin_pipe;
-    proc->stdout_pipe = stdout_pipe;
+    for (int i = 0; stdio && i < HANDLES_STD; i++) proc->handles[i] = handle_share(stdio[i]);
 
     /* Text: user, read-only. The rest: writable and, where the CPU can, not executable. */
     uint64_t data_flags = PTE_WRITABLE | ((h.text_size && vmm_nx_supported()) ? PTE_NX : 0);
@@ -112,8 +111,8 @@ int aob_start(const char* name, const char* cmdline, int stdin_pipe, int stdout_
     return (int)proc->pid;
 }
 
-int aob_spawn(const char* filename, const char* cmdline, int background, int stdin_pipe, int stdout_pipe) {
-    int pid = aob_start(filename, cmdline, stdin_pipe, stdout_pipe);
+int aob_spawn(const char* filename, const char* cmdline, int background, const handle_t* stdio) {
+    int pid = aob_start(filename, cmdline, stdio);
     if (pid < 0) return -1;
 
     if (background) {
@@ -121,11 +120,11 @@ int aob_spawn(const char* filename, const char* cmdline, int background, int std
         return pid;
     }
 
-    /* Only the foreground process reads the keyboard (process_set_foreground()).
-     * One reading a pipe has no need to claim it. */
-    if (stdin_pipe < 0) { if (!aode_active()) mouse_flush(); process_set_foreground((uint64_t)pid); }
+    /* Only the foreground process reads the keyboard (process_set_foreground()). */
+    if (!aode_active()) mouse_flush();
+    process_set_foreground((uint64_t)pid);
     process_wait((uint64_t)pid);
-    if (stdin_pipe < 0) process_set_foreground(0);
+    process_set_foreground(0);
     if (gfx_take_dirty() || aode_active()) terminal_repaint();     /* it drew over the terminal; which one is not known */
     return 0;
 }

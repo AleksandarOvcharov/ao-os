@@ -37,13 +37,17 @@ KERNEL_OBJS = $(C_SRCS:%.c=$(BUILD_DIR)/%.o) $(BUILD_DIR)/apps_data.o
 # apps/window/ open a window on the desktop, those in apps/terminal/ run in its terminal. A program is
 # NAME.c, or a folder NAME/ with a main.c; all .c files there and one folder below belong to it.
 APP_CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -O2 -nostdlib -mno-red-zone -mno-sse -fpie -pie -fvisibility=hidden \
-             -Iinclude -e _start -Wl,--no-dynamic-linker -Wl,-z,max-page-size=4096
+             -Ilib/include -Iinclude -e _start -Wl,--no-dynamic-linker -Wl,-z,max-page-size=4096
+# The C library of programs. Only what a program uses gets into it; main() instead of _start() is one such use.
+LIBAO = $(BUILD_DIR)/libao.a
+LIBAO_OBJS = $(patsubst %.c,$(BUILD_DIR)/%.o,$(wildcard lib/*/*.c))
+AR = $(OBJCOPY:objcopy=ar)
 APP_NAMES = $(basename $(notdir $(wildcard apps/*/*.c))) $(notdir $(patsubst %/main.c,%,$(wildcard apps/*/*/main.c)))
 APP_AOBS = $(patsubst %,$(BUILD_DIR)/apps/%.aob,$(sort $(APP_NAMES)))
 app_srcs = $(wildcard apps/*/$1.c apps/*/$1/*.c apps/*/$1/*/*.c) $(SRCS_$1)
 # The browser has the kernel's HTTP parsers
 SRCS_browser = $(addprefix $(KERNEL_DIR)/net/http/,url.c headers.c body.c) $(KERNEL_DIR)/lib/string.c
-FLAGS_browser = -I$(KERNEL_DIR)/net/http
+FLAGS_browser = -I$(KERNEL_DIR)/net/http -Iinclude
 
 KERNEL_ELF  = $(BUILD_DIR)/ao-os.elf
 KERNEL_BIN  = $(BUILD_DIR)/ao-os.bin
@@ -54,7 +58,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory host-tools
+.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory test-qemu-process host-tools
 
 all: iso
 
@@ -66,7 +70,7 @@ $(BUILD_DIR):
 $(STAGE1_BIN): $(BOOTLOADER_DIR)/stage1.asm include/bootlayout.h | $(BUILD_DIR)
 	$(AS) $(ASFLAGS_BIN) -I$(BOOTLOADER_DIR)/ -DSTAGE2_SECS=$(STAGE2_SECS) $< -o $@
 
-$(STAGE2_BIN): $(BOOTLOADER_DIR)/stage2.asm $(wildcard $(BOOTLOADER_DIR)/stage2/*.asm) $(KERNEL_BIN) include/bootlayout.h | $(BUILD_DIR)
+$(STAGE2_BIN): $(BOOTLOADER_DIR)/stage2.asm $(wildcard $(BOOTLOADER_DIR)/stage2/*.asm $(BOOTLOADER_DIR)/stage2/*/*.asm) $(KERNEL_BIN) include/bootlayout.h | $(BUILD_DIR)
 	@secs=$$(( ($$(wc -c < $(KERNEL_BIN)) + 511) / 512 )); \
 	 if [ $$secs -gt $(KERNEL_MAX_SECS) ]; then \
 	     echo "error: the kernel is $$secs sectors, the boot area holds $(KERNEL_MAX_SECS)"; exit 1; fi; \
@@ -146,8 +150,8 @@ run: iso
 	                    -serial stdio -m 32
 
 # AO OS's own FAT formatter / checker (no dosfstools needed)
-$(BUILD_DIR)/mkfs-ao: tools/mkfs-ao.c tools/hostio.h | $(BUILD_DIR)
-	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
+$(BUILD_DIR)/mkfs-ao: $(wildcard tools/mkfs/*) tools/hostio.h | $(BUILD_DIR)
+	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $(filter %.c,$^) -o $@
 
 $(BUILD_DIR)/fsck-ao: tools/fsck-ao.c tools/hostio.h | $(BUILD_DIR)
 	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
@@ -158,10 +162,19 @@ $(BUILD_DIR)/aobcompile: tools/aobcompile.c include/aob.h | $(BUILD_DIR)
 $(BUILD_DIR)/mkapps: tools/mkapps.c | $(BUILD_DIR)
 	$(HOST_CC) -std=gnu99 -Wall -Wextra -O2 $< -o $@
 
-.SECONDEXPANSION:
-$(BUILD_DIR)/apps/%.aob: $$(call app_srcs,$$*) $$(wildcard apps/*/*.h apps/*/$$*/*.h apps/*/$$*/*/*.h) include/ao.h include/aoui.h $(KERNEL_DIR)/net/http/http_parse.h $(BUILD_DIR)/aobcompile
+$(BUILD_DIR)/lib/%.o: lib/%.c | $(BUILD_DIR)
 	@mkdir -p $(@D)
-	$(CC) $(APP_CFLAGS) $(FLAGS_$*) -o $(BUILD_DIR)/apps/$*.out $(call app_srcs,$*)
+	$(CC) -std=gnu99 -Wall -Wextra -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -O2 -mno-red-zone -mno-sse \
+	    -fpie -fvisibility=hidden -Ilib/include -Iinclude -MMD -MP -c $< -o $@
+
+$(LIBAO): $(LIBAO_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+.SECONDEXPANSION:
+$(BUILD_DIR)/apps/%.aob: $$(call app_srcs,$$*) $$(wildcard apps/*/*.h apps/*/$$*/*.h apps/*/$$*/*/*.h) $(wildcard include/ao*.h include/ao*/*.h) $(KERNEL_DIR)/net/http/http_parse.h $(LIBAO) $(BUILD_DIR)/aobcompile
+	@mkdir -p $(@D)
+	$(CC) $(FLAGS_$*) $(APP_CFLAGS) -o $(BUILD_DIR)/apps/$*.out $(call app_srcs,$*) $(LIBAO)
 	$(BUILD_DIR)/aobcompile $(if $(wildcard apps/window/$*.c apps/window/$*/main.c),-w) $(BUILD_DIR)/apps/$*.out $@ $* > /dev/null
 
 $(BUILD_DIR)/apps_data.c: $(APP_AOBS) $(BUILD_DIR)/mkapps
@@ -170,7 +183,7 @@ $(BUILD_DIR)/apps_data.c: $(APP_AOBS) $(BUILD_DIR)/mkapps
 $(BUILD_DIR)/apps_data.o: $(BUILD_DIR)/apps_data.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
-host-tools: $(BUILD_DIR)/mkfs-ao $(BUILD_DIR)/fsck-ao $(BUILD_DIR)/aobcompile
+host-tools: $(LIBAO) $(BUILD_DIR)/mkfs-ao $(BUILD_DIR)/fsck-ao $(BUILD_DIR)/aobcompile
 
 floppy.img: $(BUILD_DIR)/mkfs-ao
 	@echo "Creating floppy.img..."
@@ -230,6 +243,10 @@ test-qemu-smp: iso host-tools
 test-qemu-memory: iso host-tools
 	$$(command -v python3 || echo python) tools/tests/qemu_memory.py
 
+# Threads, pipes, the handles of children and the C library, with one processor and with four
+test-qemu-process: iso host-tools
+	$$(command -v python3 || echo python) tools/tests/qemu_process.py
+
 # The IOMMU (VT-d) keeps devices away from memory that is not theirs
 test-qemu-iommu: iso usb host-tools
 	$$(command -v python3 || echo python) tools/tests/qemu_iommu.py
@@ -246,4 +263,4 @@ clean:
 
 # Header dependencies generated by -MMD. Must stay at the end: BUILD_DIR has to
 # be defined, and the included rules must not become the default goal.
--include $(KERNEL_OBJS:.o=.d) $(BUILD_DIR)/*.d
+-include $(KERNEL_OBJS:.o=.d) $(LIBAO_OBJS:.o=.d) $(BUILD_DIR)/*.d

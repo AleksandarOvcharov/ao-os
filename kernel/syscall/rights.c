@@ -9,7 +9,7 @@ static uint32_t needed(uint64_t num, uint64_t arg1, uint64_t arg2) {
         case SYS_MMAP: return arg1 ? AOB_READ : 0;
         case SYS_READDIR: case SYS_CHDIR: return AOB_READ;
         case SYS_WRITE_FILE: case SYS_MKDIR: case SYS_RMDIR: case SYS_UNLINK: return AOB_WRITE;
-        case SYS_SPAWN: return AOB_START;
+        case SYS_SPAWN: case SYS_SPAWN_WITH: return AOB_START;
         case SYS_RESOLVE: case SYS_CONNECT: case SYS_LISTEN: case SYS_UDPOPEN: case SYS_TLSCONNECT: return AOB_NET;
         default: return 0;
     }

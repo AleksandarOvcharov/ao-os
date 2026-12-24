@@ -1,4 +1,6 @@
-/* The areas of a program's memory: zeroed variables, stack, heap and mappings. A page of them gets
+/* Those who change the areas have p->memory (kmutex.h), except for a program that does not run yet.
+ *
+ * The areas of a program's memory: zeroed variables, stack, heap and mappings. A page of them gets
  * memory when it is touched first, by the program (a page fault) or by the kernel for it
  * (process_touch). What lies between them belongs to nobody, so running over an end is a fault. */
 #include "process_internal.h"
@@ -7,6 +9,7 @@
 #include "fs.h"
 
 #define STACK_MAX  0x100000ull          /* 1 MiB */
+#define THREAD_STACK_MAX 0x40000ull     /* 256 KiB */
 #define AREA_MAX   0x40000000ull        /* 1 GiB */
 
 /* Far above everything of the kernel, each somewhere in a range of 1 TiB: an attacker cannot know where. */
@@ -34,36 +37,70 @@ void process_areas_init(process_t* p) {
     p->areas[AREA_HEAP].start = p->areas[AREA_HEAP].end = somewhere(HEAP_AT);
 }
 
+static area_t* area_of(process_t* p, uint64_t page) {
+    for (area_t* a = p->areas; a < p->areas + AREAS; a++) if (page >= a->start && page < page_up(a->end)) return a;
+    return 0;
+}
+
 /* Whether this much more can be promised now. Others may use it up before it is touched. */
 static int room_for(uint64_t bytes) {
     return bytes <= AREA_MAX && page_up(bytes) / PAGE_SIZE + PROCESS_SPARE_PAGES <= pmm_get_free_pages();
 }
 
-int process_fault(uint64_t addr) {
+/* A page of a mapped file. It is read before the program can see it: another thread may look meanwhile, or
+ * give the mapping away. */
+static int fault_file(process_t* p, uint64_t page, const area_t* a) {
+    char file[sizeof a->file];
+    uint64_t start = a->start;
+    strcpy(file, a->file);
+    uint64_t phys = pmm_get_free_pages() > PROCESS_SPARE_PAGES ? pmm_alloc_page() : 0;
+    if (!phys) return FAULT_NO_MEMORY;
+    memset((void*)(uintptr_t)phys, 0, PAGE_SIZE);
+
+    asm volatile("sti");                /* the disk may take a while */
+    int got = fs_read_at(file, (uint32_t)(page - start), (char*)(uintptr_t)phys, PAGE_SIZE);
+    asm volatile("cli");
+
+    int result = 0;
+    a = area_of(p, page);
+    if (got < 0 || !a || a->start != start || strcmp(a->file, file) != 0) result = FAULT_FORBIDDEN;
+    else if (vmm_user_range_ok(p->cr3, page, 1)) got = -1;      /* another thread was faster */
+    else if (vmm_map_page_in(p->cr3, page, phys, a->flags | PTE_USER) != 0) result = FAULT_NO_MEMORY;
+    if (result || got < 0) pmm_free_page(phys);
+    return result;
+}
+
+int process_fault(uint64_t addr, int there) {
     process_t* p = process_get_current();
     uint64_t page = addr & ~(uint64_t)(PAGE_SIZE - 1);
-    if (!p->is_user || vmm_user_range_ok(p->cr3, page, 1)) return FAULT_FORBIDDEN;      /* it is there: it was the wrong use */
-
-    const area_t* a = p->areas;
-    while (a < p->areas + AREAS && (page < a->start || page >= page_up(a->end))) a++;
-    if (a == p->areas + AREAS) return FAULT_FORBIDDEN;
-    if (process_map_user_page(p, page, a->flags) != 0) return FAULT_NO_MEMORY;
-    if (!a->file[0]) return 0;
-
+    if (!p->is_user || there) return FAULT_FORBIDDEN;
     uint64_t flags = arch_irq_save();
-    asm volatile("sti");                /* the disk may take a while */
-    int got = fs_read_at(a->file, (uint32_t)(page - a->start), (char*)(uintptr_t)vmm_get_physical_in(p->cr3, page), PAGE_SIZE);
+    const area_t* a = area_of(p, page);
+    int result;
+    if (vmm_user_range_ok(p->cr3, page, 1)) result = 0;         /* another thread touched it at the same time */
+    else if (!a) result = FAULT_FORBIDDEN;
+    else if (a->file[0]) result = fault_file(p, page, a);
+    else result = process_map_user_page(p, page, a->flags) == 0 ? 0 : FAULT_NO_MEMORY;
     arch_irq_restore(flags);
-    if (got >= 0) return 0;
-    process_unmap_user_page(p, page);
-    return FAULT_FORBIDDEN;
+    return result;
+}
+
+int process_fault_in_kernel(uint64_t addr) {
+    process_t* p = process_get_current();
+    if (!p || !p->is_user || !p->had_threads || addr < HEAP_AT || addr >= 0x800000000000ull) return -1;
+    uint64_t phys = pmm_alloc_page();
+    if (!phys) return -1;
+    memset((void*)(uintptr_t)phys, 0, PAGE_SIZE);
+    if (vmm_map_page_in(p->cr3, addr, phys, p->areas[AREA_STACK].flags | PTE_USER) == 0) return 0;
+    pmm_free_page(phys);
+    return -1;
 }
 
 int process_touch(uint64_t addr, uint64_t size) {
     if (addr + size < addr) return -1;
     uint64_t cr3 = process_get_current()->cr3;
     for (uint64_t page = addr & ~(uint64_t)(PAGE_SIZE - 1); page < addr + size; page += PAGE_SIZE)
-        if (!vmm_user_range_ok(cr3, page, 1) && process_fault(page) != 0) return -1;
+        if (!vmm_user_range_ok(cr3, page, 1) && process_fault(page, 0) != 0) return -1;
     return 0;
 }
 
@@ -73,16 +110,17 @@ uint64_t process_heap_move(process_t* p, int64_t delta) {
     if (delta > (int64_t)AREA_MAX || delta < -(int64_t)AREA_MAX) return AREA_NONE;
     uint64_t end = old + (uint64_t)delta;
     if (end < heap->start || end > heap->start + AREA_MAX || (delta > 0 && !room_for((uint64_t)delta))) return AREA_NONE;
+    heap->end = end;                    /* before the pages go: no thread gets them again */
     for (uint64_t va = page_up(end); va < page_up(old); va += PAGE_SIZE) process_unmap_user_page(p, va);
     if (delta < 0 && page_up(end) != end) process_zero_user(p, end, page_up(end) - end);     /* it may be asked for again */
-    heap->end = end;
     return old;
 }
 
-uint64_t process_map(process_t* p, uint64_t size, const char* file) {
-    area_t* a = &p->areas[AREA_MAPS];
-    while (a < p->areas + AREAS && a->end) a++;
-    if (a == p->areas + AREAS || size == 0 || !room_for(size)) return AREA_NONE;
+/* A free one of the areas from..to, somewhere where nothing else is: its number, or -1. */
+static int area_new(process_t* p, int from, int to, uint64_t size) {
+    int n = from;
+    while (n < to && p->areas[n].end) n++;
+    if (n == to || size == 0 || !room_for(size)) return -1;
     /* Two in the same place are as good as impossible, but not quite. */
     uint64_t start;
     int taken;
@@ -92,19 +130,35 @@ uint64_t process_map(process_t* p, uint64_t size, const char* file) {
         for (int i = AREA_MAPS; i < AREAS; i++)
             taken |= p->areas[i].end && start <= page_up(p->areas[i].end) && p->areas[i].start <= start + page_up(size);
     } while (taken);
-    strcpy(a->file, file);
-    a->start = start;
-    a->end = start + size;
-    return start;
+    p->areas[n].file[0] = '\0';
+    p->areas[n].start = start;
+    p->areas[n].end = start + size;
+    return n;
+}
+
+static void area_free(process_t* p, area_t* a) {
+    uint64_t start = a->start, end = a->end;
+    a->start = end;                     /* empty: no thread gets a page there again. The place stays taken */
+    for (uint64_t va = start; va < end; va += PAGE_SIZE) process_unmap_user_page(p, va);
+    a->end = 0;
+}
+
+uint64_t process_map(process_t* p, uint64_t size, const char* file) {
+    uint64_t flags = arch_irq_save();   /* nobody touches it before it has its file */
+    int n = area_new(p, AREA_MAPS, AREA_STACKS, size);
+    if (n >= 0) strcpy(p->areas[n].file, file);
+    arch_irq_restore(flags);
+    return n < 0 ? AREA_NONE : p->areas[n].start;
 }
 
 int process_unmap(process_t* p, uint64_t start) {
-    for (int i = AREA_MAPS; i < AREAS; i++) {
-        area_t* a = &p->areas[i];
-        if (!a->end || a->start != start) continue;
-        for (uint64_t va = start; va < a->end; va += PAGE_SIZE) process_unmap_user_page(p, va);
-        a->start = a->end = 0;
+    for (int i = AREA_MAPS; i < AREA_STACKS; i++) {
+        if (!p->areas[i].end || p->areas[i].start != start) continue;
+        area_free(p, &p->areas[i]);
         return 0;
     }
     return -1;
 }
+
+int process_stack_new(process_t* p) { return area_new(p, AREA_STACKS, AREAS, THREAD_STACK_MAX); }
+void process_stack_free(process_t* p, int area) { area_free(p, &p->areas[area]); }

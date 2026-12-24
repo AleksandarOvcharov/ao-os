@@ -191,7 +191,10 @@ stage2_main:
 ; ════════════════════════════════════════════════════════════════════
 
 %include "stage2/video.asm"
-%include "stage2/menu.asm"
+%include "stage2/menu/main.asm"
+%include "stage2/menu/items.asm"
+%include "stage2/menu/confirm.asm"
+%include "stage2/menu/screen.asm"
 %include "stage2/load.asm"
 %include "stage2/vbe.asm"
 %include "stage2/modes.asm"

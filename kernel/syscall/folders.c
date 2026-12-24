@@ -1,0 +1,102 @@
+/* The system calls for folders and whole files, in the program's current directory. */
+#include "syscall_internal.h"
+#include "fs.h"
+
+/* Takes the filesystem and goes to dir. On -1 nothing is held and no call was made. */
+static int enter(const char* dir) {
+    fs_lock();
+    if (fs_go(dir) != 0) {
+        fs_unlock();
+        return -1;
+    }
+    return 0;
+}
+
+/* A whole file at once. The filesystem frees the old contents only when the new ones are in place. */
+int sys_write_file(uint64_t name_addr, uint64_t addr, uint32_t len) {
+    process_t* p = process_get_current();
+    char name[FS_MAX_FILENAME];
+    if (user_str_copy(name, name_addr, sizeof name) < 0 || !user_buf_ok(addr, len)) return -1;
+    if (enter(p->cwd) != 0) return -1;
+    int r = fs_create(name, (const char*)(uintptr_t)addr, len);
+    fs_unlock();
+    return r == 0 ? 0 : -1;
+}
+
+/* Entries index, index+1, ... of the process's current directory, up to count
+ * (0 means 1) at once: how many were filled in, 0 past the end. */
+int sys_readdir(uint32_t index, uint64_t out_addr, uint32_t count) {
+    process_t* p = process_get_current();
+    if (count == 0) count = 1;
+    if (count > 64) count = 64;
+    if (!p || !user_out_ok(out_addr, count * sizeof(ao_dirent_t))) return -1;
+    fs_file_info_t* list; int total;
+    if (enter(p->cwd) != 0) return -1;          /* the listing is one shared buffer */
+    int r = -1;
+    if (fs_list(&list, &total) == 0) {
+        ao_dirent_t* out = (ao_dirent_t*)(uintptr_t)out_addr;
+        r = 0;
+        for (; r < (int)count && index + (uint32_t)r < (uint32_t)total; r++) {
+            fs_file_info_t* e = &list[index + (uint32_t)r];
+            strncpy(out[r].name, e->name, sizeof(out[r].name) - 1);
+            out[r].name[sizeof(out[r].name) - 1] = '\0';
+            out[r].size = e->size;
+            out[r].is_dir = e->is_directory;
+        }
+    }
+    fs_unlock();
+    return r;
+}
+
+int sys_mkdir(uint64_t name_addr) {
+    process_t* p = process_get_current();
+    char name[FS_MAX_FILENAME];
+    if (user_str_copy(name, name_addr, sizeof name) < 0) return -1;
+    if (enter(p->cwd) != 0) return -1;
+    int r = fs_mkdir(name);
+    fs_unlock();
+    return r;
+}
+
+int sys_unlink(uint64_t name_addr) {
+    process_t* p = process_get_current();
+    char name[FS_MAX_FILENAME];
+    if (user_str_copy(name, name_addr, sizeof name) < 0) return -1;
+    if (enter(p->cwd) != 0) return -1;
+    int r = fs_delete(name);
+    fs_unlock();
+    return r;
+}
+
+int sys_rmdir(uint64_t name_addr) {
+    process_t* p = process_get_current();
+    char name[FS_MAX_FILENAME];
+    if (user_str_copy(name, name_addr, sizeof name) < 0) return -1;
+    if (enter(p->cwd) != 0) return -1;
+    int r = fs_rmdir(name);
+    fs_unlock();
+    return r;
+}
+
+/* One step at a time: a name, ".." or "/". */
+int sys_chdir(uint64_t name_addr) {
+    process_t* p = process_get_current();
+    char name[FS_MAX_FILENAME];
+    if (user_str_copy(name, name_addr, sizeof name) < 0) return -1;
+    if (enter(p->cwd) != 0) return -1;
+    int r = fs_chdir(name);
+    fs_unlock();
+    return r;
+}
+
+int sys_getcwd(uint64_t addr, uint32_t len) {
+    process_t* p = process_get_current();
+    char cwd[FS_MAX_FILENAME];
+    fs_lock();
+    strcpy(cwd, p->cwd);
+    fs_unlock();
+    uint32_t n = (uint32_t)strlen(cwd);
+    if (n + 1 > len || !user_out_ok(addr, n + 1)) return -1;
+    memcpy((char*)(uintptr_t)addr, cwd, n + 1);
+    return (int)n;
+}

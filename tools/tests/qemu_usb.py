@@ -7,9 +7,9 @@ Usage: python tools/tests/qemu_usb.py [part]        all parts at once without on
 import os, shutil, struct, subprocess, sys, time
 
 import qemu_aode, qemu_files
-from qemu_aode import BAR, TEAL, Desktop, close_box, icon
+from aode.screen import BAR, TEAL, Desktop, close_box, icon
 
-ROOT = qemu_aode.ROOT
+ROOT = qemu_files.ROOT
 OUT = os.path.join(ROOT, "build", "qemu-usb")
 PORT = 5751
 FSCK = os.path.join(ROOT, "build", "fsck-ao" + qemu_files.EXE)

@@ -2,17 +2,20 @@
 #include "process_internal.h"
 #include "entropy.h"
 #include "aode.h"
+#include "thread.h"
 
 void process_die(process_t* p, int exit_code) {
     if (p->state == PROC_UNUSED || p->state == PROC_TERMINATED) return;
     p->state = PROC_TERMINATED;
     p->exit_code = exit_code;
     p->sig_pending = 0;
+    p->ending = 1;
+    p->threads = 0;
     aode_process_gone(p->pid);
 
     /* Orphans go to the kernel, which reaps them without being asked. */
     for (int i = 1; i < MAX_PROCESSES; i++) {
-        if (processes[i].state != PROC_UNUSED && processes[i].parent_pid == p->pid) {
+        if (processes[i].state != PROC_UNUSED && processes[i].parent_pid == p->pid && processes[i].program == &processes[i]) {
             processes[i].parent_pid = 0;
             processes[i].detached = 1;
         }
@@ -21,22 +24,23 @@ void process_die(process_t* p, int exit_code) {
 
     process_wake_all(processes);        /* waitpid() looks again */
 
-    /* Close any pipe ends now, not only once someone reaps it: a process on
-     * the other end may be blocked waiting for exactly this. */
-    close_process_pipes(p);
+    /* Close its handles now, not only once someone reaps it: a process on
+     * the other end of a pipe may be blocked waiting for exactly this. */
+    handle_close_all(p);
 }
 
 void process_exit(int exit_code) {
-    if (!current_process || current_process->pid == 0) return;
+    process_t* t = thread_current();
+    if (!t || t->pid == 0) return;
 
     /* A crashed program's connections are reset (SYS_EXIT has already closed
-     * them properly). */
-    net_release_owner(current_process->pid, 0);
+     * them properly). While other threads may use them, they stay: see process_cleanup(). */
+    if (t->program->threads == 1) net_release_owner(t->program->pid, 0);
 
     /* One atomic step: a timer tick in the middle would switch this dead
      * process out before its waiters were woken. */
     asm volatile("cli");
-    process_die(current_process, exit_code);
+    thread_end_program(t, exit_code);
 
     for (;;) process_yield();           /* the first one does not return */
 }
@@ -45,11 +49,15 @@ void process_wait(uint64_t pid) {
     process_waitpid(pid, 0, 0);
 }
 
+/* Dead, and no processor is still leaving one of its threads. */
+static int can_go(const process_t* p) {
+    return p->state == PROC_TERMINATED && p->program == p && !thread_siblings(p);
+}
+
 static void release_slot(process_t* p) {
     process_cleanup(p);
-    p->state = PROC_UNUSED;
-    p->pid = 0;
-    p->detached = 0;
+    for (int i = 1; i < MAX_PROCESSES; i++)         /* the threads that nobody waited for, and itself */
+        if (processes[i].state != PROC_UNUSED && processes[i].program == p) process_free_slot(&processes[i]);
 }
 
 int process_waitpid(uint64_t pid, int* status, int options) {
@@ -67,12 +75,12 @@ int process_waitpid(uint64_t pid, int* status, int options) {
         int children = 0;
         for (int i = 1; i < MAX_PROCESSES && !dead; i++) {
             process_t* c = &processes[i];
-            if (c->state == PROC_UNUSED || (!any && c->pid != pid)) continue;
+            if (c->state == PROC_UNUSED || c->program != c || (!any && c->pid != pid)) continue;
             /* A process may only wait for (and so reap) its own children. The
              * shell, PID 0, owns the machine and may wait for anything. */
             if ((any || self->pid) && c->parent_pid != self->pid) continue;
             children = 1;
-            if (c->state == PROC_TERMINATED && !c->on_cpu) dead = c;    /* else its processor wakes us as it leaves */
+            if (can_go(c)) dead = c;    /* else its processor wakes us as it leaves */
         }
         if (dead || !children || (options & 1)) {
             result = dead ? (int)dead->pid : (children ? 0 : -1);
@@ -103,7 +111,7 @@ int process_reap_terminated(void) {
     int reaped = 0;
     for (int i = 1; i < MAX_PROCESSES; i++) {
         uint64_t fl = arch_irq_save();          /* the shell and the desktop both reap */
-        if (processes[i].state == PROC_TERMINATED && processes[i].detached && !processes[i].on_cpu) {
+        if (processes[i].detached && can_go(&processes[i])) {
             release_slot(&processes[i]);
             reaped++;
         }

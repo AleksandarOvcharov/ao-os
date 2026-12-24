@@ -163,14 +163,14 @@ void _start(void) {
     check("write-file-size", ao_seek(fd, 0, 2) == (int)sizeof(big));
     ao_close(fd); ao_unlink("old.txt");
 
-    /* eight handles for one program */
-    for (int i = 0; i < 64; i++) ao_close(i);
+    /* thirteen handles for one program, besides its input, output and errors */
+    for (int i = 3; i < 64; i++) ao_close(i);
     ao_write_file("one.txt", "1", 1);
     int opened = 0, last = -1;
     while (opened < 20 && (fd = ao_open("one.txt")) >= 0) { last = fd; opened++; }
-    check("eight-handles", opened == 8 && ao_open("one.txt") == -1);
+    check("thirteen-handles", opened == 13 && ao_open("one.txt") == -1);
     check("handle-again", ao_close(last) == 0 && ao_open("one.txt") >= 0);
-    for (int i = 0; i < 64; i++) ao_close(i);
+    for (int i = 3; i < 64; i++) ao_close(i);
     ao_unlink("one.txt");
 
     /* a program in a folder with a space in its name, and arguments with spaces */

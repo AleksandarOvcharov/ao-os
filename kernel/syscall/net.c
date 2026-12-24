@@ -6,7 +6,9 @@
 #include "syscall_internal.h"
 #include "net.h"
 #include "tls.h"
+#include "entropy.h"
 #include "ksignal.h"
+#include "thread.h"
 #include "string.h"
 
 #define SOCK_LISTENER  0x100
@@ -24,11 +26,24 @@ static uint64_t self_pid(void) {
     return (p && p->is_user) ? p->pid : 0;
 }
 
+/* Before a call that may wait for a socket: 0, or -1 if another thread is in one that does not go with it.
+ * None may close a socket under another; two may use one at once, but not with TLS, whose records have an order. */
+int net_socket_use(int sock, int alone) {
+    process_t *me = thread_current(), *list;
+    int n = process_list(&list), taken = 0;
+    uint64_t flags = arch_irq_save();
+    for (int i = 0; i < n; i++)
+        taken |= (alone || is_tls(sock)) && &list[i] != me && list[i].program == me->program && list[i].state != PROC_TERMINATED && list[i].socket == sock + 1;
+    if (!taken) me->socket = sock + 1;
+    arch_irq_restore(flags);
+    return taken ? -1 : 0;
+}
+
 int sys_resolve(uint64_t name_addr, uint64_t ip_addr) {
-    long len = user_str_len(name_addr);
-    if (len <= 0 || len > 127 || !user_out_ok(ip_addr, sizeof(uint32_t))) return SOCK_ERR;
+    char name[128];
+    if (user_str_copy(name, name_addr, sizeof name) <= 0 || !user_out_ok(ip_addr, sizeof(uint32_t))) return SOCK_ERR;
     uint32_t ip = 0;
-    if (net_dns_resolve_for((const char*)(uintptr_t)name_addr, &ip, self_pid()) != 1) return SOCK_ERR;
+    if (net_dns_resolve_for(name, &ip, self_pid()) != 1) return SOCK_ERR;
     *(uint32_t*)(uintptr_t)ip_addr = ip;
     return 0;
 }
@@ -100,7 +115,7 @@ int sys_sockclose(int sock) {
 }
 
 void sys_net_exit(void) {
-    net_release_owner(self_pid(), 1);
+    if (process_get_current()->threads == 1) net_release_owner(self_pid(), 1);
 }
 
 /* ── UDP ────────────────────────────────────────────────────────────────── */
@@ -151,11 +166,8 @@ int sys_recvfrom(int sock, uint64_t msg_addr) {
 
 int sys_tlsconnect(uint64_t host_addr, uint32_t port) {
     uint64_t pid = self_pid();
-    long len = user_str_len(host_addr);
-    if (!pid || len <= 0 || len > 127 || !port || port > 0xFFFF) return SOCK_ERR;
-    char host[128];                 /* the program cannot change it under us */
-    memcpy(host, (const void*)(uintptr_t)host_addr, (size_t)len);
-    host[len] = '\0';
+    char host[128];
+    if (!pid || !port || port > 0xFFFF || user_str_copy(host, host_addr, sizeof host) <= 0) return SOCK_ERR;
     uint32_t ip = 0;
     if (net_dns_resolve_for(host, &ip, pid) != 1) return SOCK_ERR;
     int h = tls_open_for(host, ip, (uint16_t)port, pid);

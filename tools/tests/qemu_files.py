@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds tools/tests/user/files.c into files.aob, runs it inside AO OS under QEMU and checks that it reports no failures.
 
-Needs: x86_64-elf-gcc and x86_64-elf-nm (or AO_CC="gcc <flags>" and AO_NM=nm), qemu-system-x86_64, build/mkfs-ao and build/aobcompile (make host-tools) and ao-os.iso (make iso).
+Needs: x86_64-elf-gcc and x86_64-elf-nm (or AO_CC="gcc <flags>" and AO_NM=nm), qemu-system-x86_64, build/mkfs-ao, build/aobcompile and build/libao.a (make host-tools) and ao-os.iso (make iso).
 Usage: python tools/tests/qemu_files.py
 """
 import os, re, socket, struct, subprocess, sys, time
@@ -22,8 +22,8 @@ def program(name, how=ANYWHERE, called=None):
     linked = os.path.join(OUT, (called or name) + ".out")
     aob = os.path.join(OUT, (called or name) + ".aob")
     subprocess.check_call(os.environ.get("AO_CC", "x86_64-elf-gcc").split() + ["-std=gnu99", "-ffreestanding", "-O2", "-nostdlib", "-mno-red-zone",
-                           "-mno-sse", "-I" + os.path.join(ROOT, "include"), "-e", "_start"] + how + [
-                           "-Wl,-z,max-page-size=4096", os.path.join(ROOT, "tools/tests/user", name + ".c"), "-o", linked])
+                           "-mno-sse", "-I" + os.path.join(ROOT, "lib/include"), "-I" + os.path.join(ROOT, "include"), "-e", "_start"] + how + [
+                           "-Wl,-z,max-page-size=4096", os.path.join(ROOT, "tools/tests/user", name + ".c"), os.path.join(ROOT, "build", "libao.a"), "-o", linked])
     subprocess.check_call([os.path.join(ROOT, "build", "aobcompile" + EXE), linked, aob, name])
     return open(aob, "rb").read()
 

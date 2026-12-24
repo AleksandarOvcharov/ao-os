@@ -4,6 +4,8 @@
 
 ### Core System
 - Child processes and signals: `ao_spawn`/`ao_waitpid`/`ao_kill`, user handlers, Ctrl+C
+- Threads, locks and conditions; pipes, and children with a pipe or a file as input, output or errors (`ao_spawn_with`)
+- A C library for programs with `main`, `printf`, `malloc` and strings (`lib/`)
 - **Custom 2-Stage Bootloader**: Replaces GRUB, full control over boot sequence
   - Stage 1 (MBR): Loads stage 2 from disk
   - Stage 2: Interactive boot menu, A20 line, 64-bit mode transition, kernel loading
@@ -23,7 +25,7 @@
   - `process_wait_on`/`process_wake_all`: pipes, `waitpid` and the filesystem's lock sleep until something has happened
   - Timer-driven (100Hz: the PIT, and each further processor's own timer) preemptive context switching
   - Full register save/restore (15 GPRs + iretq frame) in assembly
-  - Up to 16 concurrent processes with per-process 16KB kernel stacks
+  - Up to 32 processes and threads with per-process 16KB kernel stacks
   - Process states: UNUSED, READY, RUNNING, BLOCKED, SLEEPING, TERMINATED
   - Detached background `.aob` jobs using shell `&`
   - `waitpid` exit-status collection and scheduler-backed sleep/wakeup ticks

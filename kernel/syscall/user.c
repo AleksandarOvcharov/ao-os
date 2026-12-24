@@ -27,6 +27,17 @@ int user_out_ok(uint64_t addr, uint64_t len) {
     return process_touch(addr, len) == 0 && vmm_user_range_writable(p->cr3, addr, len);
 }
 
+/* Copies a string of less than size characters: its length, or -1. Names are used only from a copy, because
+ * another thread may change them at any time. */
+long user_str_copy(char* out, uint64_t addr, uint32_t size) {
+    for (uint32_t i = 0; i < size; i++) {
+        if ((i == 0 || (addr + i) % 4096 == 0) && !user_buf_ok(addr + i, 1)) return -1;
+        out[i] = *(const volatile char*)(uintptr_t)(addr + i);
+        if (!out[i]) return (long)i;
+    }
+    return -1;
+}
+
 /* Validates a NUL-terminated user string and returns its length, or -1 if
  * it isn't fully readable by the calling process within SYSCALL_MAX_STR. */
 long user_str_len(uint64_t addr) {

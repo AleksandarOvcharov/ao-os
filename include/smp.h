@@ -11,6 +11,7 @@
 #define CPU_MAX 16
 
 #define VECTOR_NUDGE    0xF0    /* from another processor: something became ready, or it waits for the kernel */
+#define VECTOR_FLUSH    0xF2    /* a page is gone: tlb_flush_here() */
 #define VECTOR_TICK     0xF1    /* the clock of every processor but the first, which has IRQ 0 */
 #define VECTOR_SPURIOUS 0xFF
 
@@ -19,6 +20,7 @@ typedef struct {
     process_t idle;             /* runs when nothing else can; not in the process table */
     uint32_t apic_id;
     volatile int online;
+    volatile int flush;         /* it must forget the pages it remembers */
     volatile int halted;        /* waits for an interrupt, without the kernel */
     int was_halted;             /* when the last interrupt came */
     uint32_t quantum;           /* ticks left for the current process */
@@ -43,6 +45,11 @@ void kernel_hand_over(void);    /* lets those in who wait. Only where an interru
 
 void cpu_halt(void);            /* until the next interrupt; the others may have the kernel meanwhile */
 void cpu_nudge(void);           /* something is ready: wakes a processor that has nothing to do */
+
+/* kernel/smp/flush.c: after a page was taken out of a program's tables. Returns when no other processor
+ * remembers it any more. */
+void tlb_flush_others(uint64_t cr3);
+void tlb_flush_here(void);      /* if this one was asked to. Needs no lock. */
 
 void smp_init(void);            /* starts the others */
 void cpu_clock(int on);         /* this processor's ticks; those of the first never stop */

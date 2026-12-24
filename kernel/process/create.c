@@ -13,89 +13,78 @@ void process_init_stacks(void) {
     for (int i = 0; i < MAX_PROCESSES; i++) vmm_guard_page(kernel_stacks[i]);
 }
 
-/* Each end is closed exactly once: the slot may be handed to a new pipeline
- * as soon as both ends are gone. */
-void close_process_pipes(process_t* p) {
-    if (p->stdout_pipe >= 0) pipe_close_write_end(p->stdout_pipe);
-    if (p->stdin_pipe >= 0) pipe_close_read_end(p->stdin_pipe);
-    p->stdout_pipe = -1;
-    p->stdin_pipe = -1;
-}
-
 void process_cleanup(process_t* p) {
     if (!p || p->pid == 0) return;
 
-    syscall_close_process_fds(p->pid);
     net_release_owner(p->pid, 0);
-    /* Normally already done on exit; kept as a safety net. */
-    close_process_pipes(p);
+    handle_close_all(p);        /* normally already done on exit */
 
     if (p->cr3 && p->cr3 != vmm_get_kernel_cr3()) vmm_destroy_address_space(p->cr3);
     p->cr3 = 0;
 }
 
-process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
-    /* Find unused slot */
-    process_t* p = 0;
-    int slot = -1;
-    /* Claim the slot in the same step as finding it: the shell and a program
-     * can both be creating a process, and the scheduler may switch between. */
+/* Claims the slot in the same step as finding it: the shell and a program
+ * can both be creating a process, and the scheduler may switch between. */
+process_t* process_claim_slot(const char* name) {
     uint64_t fl = arch_irq_save();
-    for (int i = 1; i < MAX_PROCESSES; i++) {
-        if (processes[i].state == PROC_UNUSED) {
-            p = &processes[i];
-            slot = i;
-            p->state = PROC_LOADING;
-            p->pid = next_pid++;
-            p->parent_pid = current_process->pid;
-            p->term = current_process->term;
-            break;
-        }
-    }
-    arch_irq_restore(fl);
-    if (!p) {
+    int slot = 1;
+    while (slot < MAX_PROCESSES && processes[slot].state != PROC_UNUSED) slot++;
+    if (slot == MAX_PROCESSES) {
+        arch_irq_restore(fl);
         klog_error("No free process slots");
         return 0;
     }
+    process_t* p = &processes[slot];
+    memset(p, 0, sizeof *p);
+    p->state = PROC_LOADING;
+    p->pid = next_pid++;
+    p->program = p;
+    arch_irq_restore(fl);
 
     strncpy(p->name, name, 31);
-    p->name[31] = '\0';
+    p->kernel_stack = kernel_stacks[slot] + PAGE_SIZE;
+    p->kernel_stack_top = (uint64_t)(uintptr_t)(p->kernel_stack + PROCESS_KERNEL_STACK_SIZE);
+    memset(p->kernel_stack, 0, PROCESS_KERNEL_STACK_SIZE);
+    return p;
+}
+
+void process_free_slot(process_t* p) {
+    p->program = 0;
+    p->pid = 0;
+    p->detached = 0;
+    p->state = PROC_UNUSED;
+}
+
+/* On its kernel stack, as if an interrupt had just come at the entry. */
+cpu_context_t* process_first_context(process_t* p, uint64_t entry) {
+    cpu_context_t* ctx = (cpu_context_t*)(p->kernel_stack_top - sizeof(cpu_context_t));
+    ctx->rip = entry;
+    ctx->rflags = 0x202;  /* IF=1, reserved bit 1 */
+    ctx->cs = p->is_user ? SEL_USER_CS : SEL_KERNEL_CS;
+    ctx->ss = p->is_user ? SEL_USER_DS : SEL_KERNEL_DS;
+    p->kernel_rsp = (uint64_t)(uintptr_t)ctx;
+    return ctx;
+}
+
+process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
+    process_t* p = process_claim_slot(name);
+    if (!p) return 0;
+    const process_t* parent = current_process;
+    p->parent_pid = parent->pid;
+    p->term = parent->term;
+    p->threads = 1;
     p->is_user = is_user;
     p->cr3 = is_user ? vmm_create_address_space() : vmm_get_kernel_cr3();
     if (!p->cr3) {
         klog_error("Failed to create process address space");
-        p->state = PROC_UNUSED;
-        p->pid = 0;
+        process_free_slot(p);
         return 0;
     }
-    p->exit_code = 0;
-    p->detached = 0;
-    p->sig_pending = 0;
-    memset(p->sig_handler, 0, sizeof(p->sig_handler));
-    p->sig_restorer = 0;
-    p->in_signal = 0;
-    p->wake_tick = 0;
-    p->urgent = 0;
-    p->stdin_pipe = -1;
-    p->stdout_pipe = -1;
-    strcpy(p->cwd, current_process->cwd);
+    for (int i = 0; i < HANDLES_STD; i++) p->handles[i].kind = HANDLE_TERMINAL;
+    strcpy(p->cwd, parent->cwd);
 
-    /* Set up kernel stack */
-    p->kernel_stack = kernel_stacks[slot] + PAGE_SIZE;
-    p->kernel_stack_top = (uint64_t)(uintptr_t)(p->kernel_stack + PROCESS_KERNEL_STACK_SIZE);
-    p->waits_for = 0;
-    memset(p->kernel_stack, 0, PROCESS_KERNEL_STACK_SIZE);
-
-    /* Set up initial CPU context on kernel stack */
-    cpu_context_t* ctx = (cpu_context_t*)(p->kernel_stack_top - sizeof(cpu_context_t));
-    memset(ctx, 0, sizeof(cpu_context_t));
-
-    ctx->rip = entry_point;
-    ctx->rflags = 0x202;  /* IF=1, reserved bit 1 */
-
+    cpu_context_t* ctx = process_first_context(p, entry_point);
     if (is_user) {
-        ctx->cs = SEL_USER_CS;
-        ctx->ss = SEL_USER_DS;
         process_areas_init(p);
         ctx->rsp = p->areas[AREA_STACK].end;
 
@@ -104,16 +93,13 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
         if (process_map_user_page(p, USER_API_BASE, data_flags) != 0 ||
             process_map_user_page(p, USER_ARGV_BASE, data_flags) != 0) {
             process_cleanup(p);
-            p->state = PROC_UNUSED;
+            process_free_slot(p);
             return 0;
         }
     } else {
-        ctx->cs = SEL_KERNEL_CS;
-        ctx->ss = SEL_KERNEL_DS;
         ctx->rsp = p->kernel_stack_top - 8;   /* as after a call; the entry must end with process_exit() */
     }
 
-    p->kernel_rsp = (uint64_t)(uintptr_t)ctx;
     /* User processes aren't schedulable yet - the caller (aob_start)
      * still has to map and write the code/API/argv pages after
      * this returns. Marking PROC_READY here would let the preemptible

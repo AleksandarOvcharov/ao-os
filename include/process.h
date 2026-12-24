@@ -2,14 +2,16 @@
 #define PROCESS_H
 
 #include <stdint.h>
+#include "handle.h"
+#include "kmutex.h"
 
-/* Each extra slot costs one process_t (modest) plus one
- * PROCESS_KERNEL_STACK_SIZE kernel stack (16 KiB, enough for a TLS
- * handshake) of static BSS - 16 slots costs ~256 KiB total, trivial against the 32+ MiB this kernel targets.
+/* Programs and their threads together. Each slot costs one process_t (some 6 KiB, most of it file
+ * names) and one kernel stack (16 KiB, enough for a TLS handshake) of static BSS: some 700 KiB in all.
  * This doesn't remove the fixed ceiling (process_create() still fails
  * outright once full - see shell.c's handling of that return), just gives
  * more headroom before it's hit in normal interactive use. */
-#define MAX_PROCESSES 16
+#define MAX_PROCESSES 32
+#define THREADS_EACH 8                /* of a program, besides its first */
 #define PROCESS_KERNEL_STACK_SIZE 16384
 #define PROCESS_SPARE_PAGES 256      /* programs leave this much for the kernel: 1 MiB */
 
@@ -26,7 +28,7 @@
 #define USER_ARGV_BASE  0x00091000
 
 /* What a program may touch besides its code: a page gets memory at the first touch. */
-enum { AREA_BSS, AREA_STACK, AREA_HEAP, AREA_MAPS, AREAS = AREA_MAPS + 8 };
+enum { AREA_BSS, AREA_STACK, AREA_HEAP, AREA_MAPS, AREA_STACKS = AREA_MAPS + 8, AREAS = AREA_STACKS + THREADS_EACH };
 typedef struct {
     uint64_t start, end;        /* end 0: not there */
     uint64_t flags;
@@ -42,7 +44,8 @@ typedef enum {
     PROC_RUNNING,
     PROC_BLOCKED,
     PROC_SLEEPING,
-    PROC_TERMINATED
+    PROC_TERMINATED,
+    PROC_FINISHED  /* the first thread of a program has ended, others go on */
 } process_state_t;
 
 /* CPU context saved on kernel stack during interrupt/context switch.
@@ -58,8 +61,8 @@ typedef struct {
     uint64_t ss;
 } __attribute__((packed)) cpu_context_t;
 
-typedef struct {
-    uint64_t pid;
+typedef struct process {
+    uint64_t pid;                /* a thread has a number of its own */
     process_state_t state;
     volatile int on_cpu;        /* a processor is on its stack: whatever its state, no other may take or release it */
     const void* waits_for;      /* process_wait_on() */
@@ -78,12 +81,18 @@ typedef struct {
     uint64_t wake_tick;
     int urgent;                 /* runs as soon as it wakes, not when its turn comes */
 
-    /* -1 = normal terminal/keyboard; else an index into pipe.c's pipe
-     * table - SYS_PRINT/PUTCHAR/WRITE and SYS_GETCHAR/READLINE transparently
-     * redirect through it instead (see syscall.c). Set only by
-     * aob_start() at spawn time, before process_activate(). */
-    int stdin_pipe;
-    int stdout_pipe;
+    /* Threads, see thread.h. Those of a program share the slot of the first one, from "The program" on. */
+    struct process* program;    /* its own slot, if it is the first */
+    int stack_area;             /* another one's stack, in the program's areas */
+    int holds;                  /* locks of the kernel it has: it is not ended before it gave them back */
+    int socket;                 /* the one it is sending to or waiting for, + 1; 0: none */
+
+    /* The program */
+    int threads;                /* that have not ended */
+    int had_threads;            /* more than one, now or before */
+    int ending;                 /* its threads end as soon as they notice */
+    kmutex_t memory;            /* for whoever changes the areas */
+    handle_t handles[HANDLES];
 
     /* Signals, see ksignal.h. */
     uint32_t sig_pending;
@@ -101,8 +110,8 @@ typedef struct {
 void process_init(void);
 process_t* process_create(const char* name, uint64_t entry_point, int is_user);
 void process_terminate(uint64_t pid);
-process_t* process_get_current(void);
-process_t* process_get(uint64_t pid);
+process_t* process_get_current(void);       /* the program; thread_current() is the thread */
+process_t* process_get(uint64_t pid);       /* a program, not a thread */
 void process_exit(int exit_code);
 void process_wait(uint64_t pid);
 /* Waits for a child (the shell: for any process); pid -1 = any child. Returns
@@ -120,6 +129,9 @@ void process_yield(void);   /* lets another ready process run now, or returns at
 /* Sleeps until process_wake_all() is called for the same address, or a signal comes. Call it with
  * interrupts off, right after looking: nothing can happen in between. Look again afterwards. */
 void process_wait_on(const void* what);
+/* The same for at most so many ticks (0: any time). 0, or -1 if the time is over. */
+int process_wait_on_for(const void* what, uint64_t ticks);
+int process_wake(const void* what, int count);  /* at most so many: how many it were */
 void process_wake_all(const void* what);
 void process_idle(void);    /* for loops that wait: others run, or the CPU halts until an interrupt */
 int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags);
@@ -134,12 +146,16 @@ uint64_t process_code_address(void);    /* somewhere for a program that runs any
 /* The current program touched this address: 0 if it has memory now, else why it may not. */
 #define FAULT_FORBIDDEN 1
 #define FAULT_NO_MEMORY 2
-int process_fault(uint64_t addr);
+int process_fault(uint64_t addr, int there);        /* there: the page is, but not for this use */
+/* The kernel did, after it had checked it: another thread has given the memory away meanwhile. 0: go on. */
+int process_fault_in_kernel(uint64_t addr);
 int process_touch(uint64_t addr, uint64_t size);    /* the same for a whole range, before the kernel uses it. 0 or -1 */
 #define AREA_NONE (~0ull)
 uint64_t process_heap_move(process_t* p, int64_t delta);    /* where its end was, or AREA_NONE */
 uint64_t process_map(process_t* p, uint64_t size, const char* file);    /* where it is, or AREA_NONE */
 int process_unmap(process_t* p, uint64_t start);
+int process_stack_new(process_t* p);        /* for a thread: the number of its area, or -1 */
+void process_stack_free(process_t* p, int area);
 
 /* Keyboard input ownership. A terminal has one queue of keys and no queues for
  * its processes, so with multiple processes able

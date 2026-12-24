@@ -1,0 +1,102 @@
+#ifndef AO_CALLS_H
+#define AO_CALLS_H
+
+/* What the kernel and the programs must agree on. The integer types come from whoever includes it. */
+
+/* The numbers of the system calls */
+#define SYS_PRINT       1
+#define SYS_PUTCHAR     2
+#define SYS_CLEAR       3
+#define SYS_GETCHAR     4
+#define SYS_READLINE    5
+#define SYS_EXIT        6
+#define SYS_UPTIME      7
+#define SYS_SYSINFO     8
+#define SYS_OPEN        9
+#define SYS_READ        10
+#define SYS_WRITE       11
+#define SYS_CLOSE       12
+#define SYS_SETCOLOR    13
+#define SYS_WAITPID     14
+#define SYS_SLEEP       15
+#define SYS_RESOLVE     16
+#define SYS_CONNECT     17
+#define SYS_LISTEN      18
+#define SYS_ACCEPT      19
+#define SYS_SEND        20
+#define SYS_RECV        21
+#define SYS_SOCKCLOSE   22
+#define SYS_UDPOPEN     23
+#define SYS_SENDTO      24
+#define SYS_RECVFROM    25
+#define SYS_TLSCONNECT  26
+#define SYS_TLSERROR    27
+#define SYS_SPAWN       28
+#define SYS_SIGRETURN   29
+#define SYS_SIGNAL      30
+#define SYS_KILL        31
+#define SYS_GETPID      32
+#define SYS_GETPPID     33
+#define SYS_FWRITE      34
+#define SYS_SEEK        35
+#define SYS_READDIR     36
+#define SYS_MKDIR       37
+#define SYS_UNLINK      38
+#define SYS_CHDIR       40
+#define SYS_GETCWD      41
+#define SYS_GETKEY      42
+#define SYS_GFX_INFO    43
+#define SYS_GFX_FILL    44
+#define SYS_GFX_TEXT    45
+#define SYS_GFX_BLIT    46
+#define SYS_MOUSE       47
+#define SYS_MOUSE_EVENT 48
+#define SYS_TERM_SIZE   49
+#define SYS_PUT_CELL    50
+#define SYS_WINDOW      51
+#define SYS_WINDOW_SIZE 52
+#define SYS_RMDIR       53
+#define SYS_WRITE_FILE  54
+#define SYS_WINDOW_TITLE 55
+#define SYS_CLIP_SET    56
+#define SYS_CLIP_GET    57
+#define SYS_SBRK        58      /* 39 until it returned an address: older programs get -1 */
+#define SYS_MMAP        59
+#define SYS_MUNMAP      60
+#define SYS_PIPE        61
+#define SYS_SPAWN_WITH  62
+#define SYS_THREAD_START 63
+#define SYS_THREAD_EXIT 64
+#define SYS_THREAD_JOIN 65
+#define SYS_WAIT_WORD   66
+#define SYS_WAKE_WORD   67
+
+/* SYS_OPEN flags (rcx) */
+#define AO_O_READ       0
+#define AO_O_WRITE      1       /* create or empty the file */
+#define AO_O_APPEND     2       /* create if missing, write at the end */
+
+/* SYS_READDIR fills this in */
+typedef struct {
+    char name[64];              /* cut off at 63 characters */
+    uint32_t size;
+    uint32_t is_dir;
+} ao_dirent_t;
+
+/* SYS_GFX_INFO and SYS_MOUSE fill these in */
+typedef struct {
+    int32_t width;
+    int32_t height;
+} ao_screen_t;
+
+typedef struct {
+    int32_t x;
+    int32_t y;
+    int32_t buttons;            /* AO_MOUSE_LEFT | AO_MOUSE_RIGHT | AO_MOUSE_MIDDLE */
+} ao_mouse_t;
+
+#define AO_MOUSE_LEFT   1
+#define AO_MOUSE_RIGHT  2
+#define AO_MOUSE_MIDDLE 4
+
+#endif

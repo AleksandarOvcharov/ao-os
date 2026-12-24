@@ -1,4 +1,4 @@
-/* SYS_SPAWN, SYS_WAITPID and SYS_KILL: a program and its children. */
+/* SYS_SPAWN, SYS_SPAWN_WITH, SYS_WAITPID and SYS_KILL: a program and its children. */
 #include "syscall_internal.h"
 #include "ksignal.h"
 #include "aob.h"
@@ -6,19 +6,26 @@
 
 #define CMDLINE_MAX 256
 
-/* Starts an .aob program from "file [args]" as a child of the caller; quotes keep a word with spaces together. */
-int sys_spawn(uint64_t cmd_addr) {
-    if (!cmd_addr) return -1;
-    long len = user_str_len(cmd_addr);
-    if (len <= 0 || len >= CMDLINE_MAX) return -1;
+/* Starts an .aob program from "file [args]" as a child of the caller; quotes keep a word with spaces together.
+ * It has the caller's handles 0, 1 and 2 as its own, or those of the three numbers at handles_addr (-1: none). */
+int sys_spawn(uint64_t cmd_addr, uint64_t handles_addr) {
     char cmd[CMDLINE_MAX], name[CMDLINE_MAX];
-    memcpy(cmd, (const void*)(uintptr_t)cmd_addr, (size_t)len + 1);
+    if (user_str_copy(cmd, cmd_addr, sizeof cmd) <= 0) return -1;
     const char *rest = cmd, *word;
-    int n = next_word(&rest, &word);
-    if (n <= 0) return -1;
+    int n = next_word(&rest, &word), from[HANDLES_STD] = { 0, 1, 2 }, ok = 1;
+    if (n <= 0 || (handles_addr && !user_buf_ok(handles_addr, sizeof from))) return -1;
+    if (handles_addr) memcpy(from, (const void*)(uintptr_t)handles_addr, sizeof from);
     memcpy(name, word, (size_t)n);
     name[n] = '\0';
-    return aob_start(name, cmd, -1, -1);
+
+    handle_t stdio[HANDLES_STD];
+    for (int i = 0; i < HANDLES_STD; i++) {
+        stdio[i] = handle_use(process_get_current(), from[i]);
+        ok &= !handles_addr || from[i] == -1 || stdio[i].kind != HANDLE_FREE;
+    }
+    int pid = ok ? aob_start(name, cmd, stdio) : -1;
+    for (int i = 0; i < HANDLES_STD; i++) handle_drop(stdio[i]);
+    return pid;
 }
 
 int sys_waitpid(int pid, uint64_t status_addr, int options) {
