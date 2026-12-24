@@ -84,6 +84,9 @@ static inline int ao_mouse(ao_mouse_t* out) {
     return syscall(SYS_MOUSE, (uintptr_t)out, 0, 0);
 }
 
+/* 1 if the settings ask for dark windows. */
+static inline int ao_dark(void) { return syscall(SYS_DARK, 0, 0, 0); }
+
 /* The clipboard, shared by all programs and the desktop's terminal: up to 256 KB of text without '\0'.
  * ao_clip_set gives 0, or -1: then it is as it was. ao_clip_get copies at most max bytes, without a
  * '\0' at the end, and returns the size of all; ao_clip_get(0, 0) only asks. */

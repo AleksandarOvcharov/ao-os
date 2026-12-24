@@ -59,6 +59,17 @@ static inline int ao_unlink(const char* name) {
     return syscall(SYS_UNLINK, (uintptr_t)name, 0, 0);
 }
 
+/* Gives a file or folder a new name in the folder it is in; -1 if there is one with that name. */
+static inline int ao_rename(const char* path, const char* name) {
+    return syscall(SYS_RENAME, (uintptr_t)path, (uintptr_t)name, 0);
+}
+
+/* The size of the disk with the current directory and what is free there, in KB. A live system has its files in
+ * memory: both are 0 then. */
+static inline int ao_disk(uint32_t* total_kb, uint32_t* free_kb) {
+    return syscall(SYS_DISK, (uintptr_t)total_kb, (uintptr_t)free_kb, 0);
+}
+
 /* This program's own current directory (it starts as the parent's). */
 static inline int ao_chdir(const char* name) {
     return syscall(SYS_CHDIR, (uintptr_t)name, 0, 0);

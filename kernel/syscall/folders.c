@@ -68,6 +68,28 @@ int sys_unlink(uint64_t name_addr) {
     return r;
 }
 
+int sys_rename(uint64_t path_addr, uint64_t name_addr) {
+    process_t* p = process_get_current();
+    char path[FS_MAX_FILENAME], name[FS_MAX_FILENAME];
+    if (user_str_copy(path, path_addr, sizeof path) < 0 || user_str_copy(name, name_addr, sizeof name) < 0) return -1;
+    if (enter(p->cwd) != 0) return -1;
+    int r = fs_rename(path, name);
+    fs_unlock();
+    return r;
+}
+
+/* Of the disk that the program's current directory is on. */
+int sys_disk(uint64_t total_addr, uint64_t free_addr) {
+    uint32_t total, used, spare;
+    if (!user_out_ok(total_addr, sizeof total) || !user_out_ok(free_addr, sizeof spare)) return -1;
+    if (enter(process_get_current()->cwd) != 0) return -1;
+    fs_get_disk_info(&total, &used, &spare);
+    fs_unlock();
+    memcpy((void*)(uintptr_t)total_addr, &total, sizeof total);
+    memcpy((void*)(uintptr_t)free_addr, &spare, sizeof spare);
+    return 0;
+}
+
 int sys_rmdir(uint64_t name_addr) {
     process_t* p = process_get_current();
     char name[FS_MAX_FILENAME];

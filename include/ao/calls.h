@@ -71,6 +71,13 @@
 #define SYS_WAIT_WORD   66
 #define SYS_WAKE_WORD   67
 #define SYS_SHARED      68
+#define SYS_RENAME      69
+#define SYS_DISK        70
+#define SYS_PROCESSES   71
+#define SYS_END_PROCESS 72
+#define SYS_TIME        73
+#define SYS_BEEP        74
+#define SYS_DARK        75
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0
@@ -95,6 +102,27 @@ typedef struct {
     int32_t y;
     int32_t buttons;            /* AO_MOUSE_LEFT | AO_MOUSE_RIGHT | AO_MOUSE_MIDDLE */
 } ao_mouse_t;
+
+/* SYS_PROCESSES fills these in: one for each program that runs, and one for the computer */
+typedef struct {
+    uint64_t cpu;               /* time on the processors, in the units of ao_usage_t.now */
+    uint32_t pid;
+    uint32_t memory_kb;         /* its own: code, variables, stacks, heap and mappings */
+    uint32_t system;            /* 1: a part of the kernel, which cannot be ended */
+    char name[32];
+} ao_process_t;
+
+typedef struct {
+    uint64_t now;               /* the time of all processors together */
+    uint32_t memory_kb, free_kb;
+} ao_usage_t;
+
+/* SYS_TIME fills this in */
+typedef struct {
+    uint8_t second, minute, hour, day, month;   /* month 1..12 */
+    uint16_t year;
+    uint8_t weekday;                            /* as the clock chip has it: often wrong */
+} ao_time_t;
 
 #define AO_MOUSE_LEFT   1
 #define AO_MOUSE_RIGHT  2

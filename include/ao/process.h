@@ -26,6 +26,12 @@ static inline int ao_uptime(void) {
     return syscall(SYS_UPTIME, 0, 0, 0);
 }
 
+/* The date and time of the computer's clock. */
+static inline int ao_time(ao_time_t* out) { return syscall(SYS_TIME, (uintptr_t)out, 0, 0); }
+
+/* A tone of 20..20000 Hz from the PC speaker, for at most 100 hundredths of a second. Returns when it is over. */
+static inline int ao_beep(int hz, int hundredths) { return syscall(SYS_BEEP, (uint64_t)hz, (uint64_t)hundredths, 0); }
+
 static inline int ao_sysinfo(char* buf, uint32_t maxlen) {
     return syscall(SYS_SYSINFO, (uintptr_t)buf, maxlen, 0);
 }
@@ -67,6 +73,16 @@ static inline int ao_getppid(void) { return syscall(SYS_GETPPID, 0, 0, 0); }
 /* Signals yourself or a child. */
 static inline int ao_kill(int pid, int sig) {
     return syscall(SYS_KILL, (uint64_t)pid, (uint64_t)sig, 0);
+}
+
+/* The programs that run: how many of them are in out (at most max). usage may be 0. */
+static inline int ao_processes(ao_process_t* out, int max, ao_usage_t* usage) {
+    return syscall(SYS_PROCESSES, (uintptr_t)out, (uint64_t)max, (uintptr_t)usage);
+}
+
+/* Ends any program, not only a child, at once. Only for the program that has the keyboard. 0 or -1. */
+static inline int ao_end_process(int pid) {
+    return syscall(SYS_END_PROCESS, (uint64_t)pid, 0, 0);
 }
 
 /* Where a handler returns to. */

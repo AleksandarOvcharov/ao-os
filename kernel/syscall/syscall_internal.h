@@ -36,6 +36,12 @@ int sys_chdir(uint64_t name_addr);
 int sys_getcwd(uint64_t addr, uint32_t len);
 int sys_rmdir(uint64_t name_addr);
 int sys_unlink(uint64_t name_addr);
+int sys_rename(uint64_t path_addr, uint64_t name_addr);
+int sys_disk(uint64_t total_addr, uint64_t free_addr);
+
+/* clock.c */
+int sys_time(uint64_t out);
+int sys_beep(int hz, int hundredths);
 
 /* gfx.c */
 int sys_getkey(void);
@@ -62,6 +68,8 @@ int sys_munmap(uint64_t addr);
 int sys_spawn(uint64_t cmd_addr, uint64_t handles_addr);
 int sys_waitpid(int pid, uint64_t status_addr, int options);
 int sys_kill(int pid, int sig);
+int sys_processes(uint64_t out_addr, int max, uint64_t usage_addr);
+int sys_end_process(int pid);
 
 /* thread.c */
 int sys_thread_join(int tid, uint64_t code_addr);
