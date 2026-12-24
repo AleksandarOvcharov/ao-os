@@ -238,7 +238,7 @@ test-qemu-aode: iso
 test-qemu-usb: iso host-tools
 	$$(command -v python3 || echo python) tools/tests/qemu_usb.py
 
-# AO OS started by UEFI firmware from a stick, without a PIT, and installed on an eMMC (needs QEMU's edk2 or OVMF)
+# AO OS started by UEFI firmware from a stick, without a PIT, and installed on an eMMC and an NVMe drive (needs QEMU's edk2 or OVMF)
 test-qemu-uefi: iso usb host-tools
 	$$(command -v python3 || echo python) tools/tests/qemu_uefi.py
 

@@ -55,7 +55,7 @@ jobs:
           - { name: A program inside AO OS, test: test-qemu }
           - { name: The desktop and its programs, test: test-qemu-aode }
           - { name: USB devices, test: test-qemu-usb }
-          - { name: UEFI and eMMC, test: test-qemu-uefi }
+          - { name: UEFI, eMMC and NVMe, test: test-qemu-uefi }
           - { name: The IOMMU, test: test-qemu-iommu }
           - { name: Several processors, test: test-qemu-smp }
           - { name: Memory, test: test-qemu-memory }
