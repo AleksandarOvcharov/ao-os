@@ -3,12 +3,15 @@
 #include "bar.h"
 #include "keyboard.h"
 #include "ksignal.h"
+#include "timer.h"
 
 static window_t* held;          /* the window a button went down in: it gets everything until the release */
 static int action;              /* HIT_TITLE: moving it, HIT_RESIZE, HIT_INSIDE: its program's */
+static int title_id;            /* the window whose title was clicked last, and when: for the double click */
+static uint32_t title_at;
 static int grab_x, grab_y;      /* moving: pointer minus corner; resizing: pointer minus size */
 
-void input_reset(void) { held = 0; }
+void input_reset(void) { held = 0; title_id = 0; }
 
 static void to_program(window_t* win, const mouse_event_t* e) {
     mouse_event_t r = *e;
@@ -29,11 +32,18 @@ static int still_there(const window_t* win) {
 
 static void dragged(const mouse_event_t* e) {
     if (action == HIT_TITLE) {
+        if (held->maximized) {                                  /* pulled off: the old size, under the pointer */
+            int wide = held->w;
+            if (e->y - held->y - grab_y < 6) return;
+            window_maximize(held);
+            grab_x = grab_x * held->w / wide;
+        }
         window_damage(held);
         held->x = e->x - grab_x;
         held->y = e->y - grab_y < 0 ? 0 : e->y - grab_y;        /* the title stays reachable */
         window_damage(held);
     } else if (action == HIT_RESIZE) {
+        held->maximized = 0;
         window_resize(held, e->x - grab_x, e->y - grab_y);
     } else {
         to_program(held, e);
@@ -56,6 +66,13 @@ static void mouse(const mouse_event_t* e) {
         wm_activate(win->id);
         if (hit == HIT_CLOSE) { window_ask_close(win); return; }
         if (hit == HIT_MINIMIZE) { wm_minimize(win->id); return; }
+        if (hit == HIT_MAXIMIZE) { window_maximize(win); return; }
+        if (hit == HIT_TITLE) {
+            int twice = title_id == win->id && timer_get_ticks() - title_at <= TIMER_HZ / 2;
+            title_id = twice ? 0 : win->id;
+            title_at = timer_get_ticks();
+            if (twice) { window_maximize(win); return; }
+        }
         held = win;
         action = hit;
         grab_x = e->x - (hit == HIT_RESIZE ? win->w : win->x);

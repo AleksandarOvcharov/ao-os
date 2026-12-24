@@ -24,6 +24,7 @@ typedef struct {
     int w, h;                   /* the inside */
     uint32_t* pixels;           /* w*h */
     int minimized, resizable;
+    int maximized, old_x, old_y, old_w, old_h;      /* and where it goes back to */
     volatile int resizing;      /* its surface is being copied: drawing waits */
     int dead;                   /* its program is gone: the main loop removes it */
     int closing;                /* was asked to end, and did not react yet */
@@ -33,7 +34,7 @@ typedef struct {
     int key_head, key_tail;
 } window_t;
 
-enum { HIT_NONE, HIT_INSIDE, HIT_TITLE, HIT_MINIMIZE, HIT_CLOSE, HIT_RESIZE };
+enum { HIT_NONE, HIT_INSIDE, HIT_TITLE, HIT_MINIMIZE, HIT_MAXIMIZE, HIT_CLOSE, HIT_RESIZE };
 
 /* window.c. Windows may be opened by any process; they are resized, moved and
  * removed only by the AODE process, so it can use one without a lock. */
@@ -43,6 +44,7 @@ void window_shut(void);                         /* no window opens any more */
 window_t* window_open(const char* title, int w, int h, uint64_t pid, int resizable);
 void window_remove(window_t* win);
 int  window_resize(window_t* win, int w, int h);
+void window_maximize(window_t* win);            /* over the whole desktop, or back */
 window_t* window_of(uint64_t pid);              /* interrupts off while the result is used, unless in AODE */
 window_t* window_focused(void);                 /* the one in front, or 0 */
 window_t* window_at(int x, int y);

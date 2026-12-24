@@ -138,6 +138,27 @@ static void test_sizes(void) {
     close_all();
 }
 
+static void test_maximize(void) {
+    window_reset(W, H);
+    window_t* win = window_open("", 200, 100, 1, 1);
+    window_t* fixed = window_open("", 200, 100, 2, 0);
+    int x = win->x, y = win->y;
+    CHECK(frame_hit(win, x + BORDER + 200 - 11, y + 12) == HIT_CLOSE && frame_hit(win, x + BORDER + 200 - 29, y + 12) == HIT_MAXIMIZE
+        && frame_hit(win, x + BORDER + 200 - 47, y + 12) == HIT_MINIMIZE && frame_hit(win, x + BORDER + 200 - 65, y + 12) == HIT_TITLE);
+    CHECK(frame_hit(fixed, fixed->x + BORDER + 200 - 29, fixed->y + 12) == HIT_MINIMIZE);
+    window_maximize(win);
+    CHECK(win->maximized && !win->x && !win->y && win->w + 2 * BORDER == W && win->h + 2 * BORDER + TITLE_H + TASKBAR_HEIGHT == H);
+    window_maximize(win);
+    CHECK(!win->maximized && win->x == x && win->y == y && win->w == 200 && win->h == 100);
+    no_memory = 1;
+    window_maximize(win);
+    CHECK(!win->maximized && win->x == x && win->w == 200);
+    no_memory = 0;
+    window_maximize(fixed);
+    CHECK(!fixed->maximized && fixed->w == 200);
+    close_all();
+}
+
 static void event(window_t* win, int type, int x) {
     mouse_event_t e = { .type = type, .x = x };
     window_push_event(win, &e);
@@ -198,6 +219,7 @@ int main(void) {
     test_order();
     test_limits();
     test_sizes();
+    test_maximize();
     test_queues();
     test_closing();
     if (failed) return 1;
