@@ -3,6 +3,7 @@
 #include "string.h"
 #include "klog.h"
 #include "memory.h"
+#include "pmm.h"
 
 /* In-memory fallback filesystem, used when no FAT volume is found.
  * Entries form a tree through parent indices, so directories behave like
@@ -28,6 +29,20 @@ static void unlock(uint64_t flags) {
     asm volatile("pushq %0; popfq" : : "r"(flags) : "memory", "cc");
 }
 #endif
+
+/* Contents: small ones from the kernel's heap (1 MiB for everything), big ones in whole pages. */
+#define BIG 0x10000
+
+static uint64_t pages(uint32_t size) { return ((uint64_t)size + PAGE_SIZE - 1) / PAGE_SIZE; }
+
+static char* take(uint32_t size) {
+    return size > BIG ? (char*)(uintptr_t)pmm_alloc_pages(pages(size)) : kmalloc(size);
+}
+
+static void give_back(char* data, uint32_t size) {
+    if (size > BIG) pmm_free_pages((uint64_t)(uintptr_t)data, pages(size));
+    else kfree(data);
+}
 
 /* Listing handed out by ramfs_list(); rebuilt on every call. */
 static fs_file_info_t list_buf[MAX_FILES + VFS_MAX_MOUNTS];
@@ -82,7 +97,7 @@ int ramfs_create(const char* name, const char* data, uint32_t size) {
     char* copy = 0;
     if (size) {
         uint64_t flags = lock();
-        copy = kmalloc(size);
+        copy = take(size);
         unlock(flags);
         if (!copy) return -1;
         memcpy(copy, data, size);
@@ -91,11 +106,11 @@ int ramfs_create(const char* name, const char* data, uint32_t size) {
     uint64_t flags = lock();
     if (i < 0) i = alloc_entry(name, 0);
     if (i < 0) {
-        kfree(copy);
+        give_back(copy, size);
         unlock(flags);
         return -1;
     }
-    kfree(files[i].data);
+    give_back(files[i].data, files[i].size);
     files[i].data = copy;
     files[i].size = size;
     unlock(flags);
@@ -139,13 +154,13 @@ int ramfs_write_at(const char* name, uint32_t offset, const char* data, uint32_t
         return -1;
     }
     if (offset + len > files[i].size) {           /* grow: the old contents stay if memory runs out */
-        char* bigger = kmalloc(offset + len);
+        char* bigger = take(offset + len);
         if (!bigger) {
             unlock(flags);
             return -1;
         }
         if (files[i].size) memcpy(bigger, files[i].data, files[i].size);
-        kfree(files[i].data);
+        give_back(files[i].data, files[i].size);
         files[i].data = bigger;
         files[i].size = offset + len;
     }
@@ -161,7 +176,7 @@ int ramfs_delete(const char* name) {
         unlock(flags);
         return -1;
     }
-    kfree(files[i].data);
+    give_back(files[i].data, files[i].size);
     memset(&files[i], 0, sizeof(files[i]));
     unlock(flags);
     return 0;
@@ -195,6 +210,18 @@ int ramfs_rmdir(const char* name) {
         if (files[j].used && files[j].parent == i) return -1;  /* not empty */
     memset(&files[i], 0, sizeof(files[i]));
     return 0;
+}
+
+int ramfs_rename(const char* from, const char* to) {
+    uint64_t flags = lock();
+    int i = find(from), taken = find(to);
+    int ok = i >= 0 && valid_name(to) && (taken < 0 || taken == i);
+    if (ok) {
+        memset(files[i].name, 0, MAX_FILENAME);
+        strncpy(files[i].name, to, MAX_FILENAME - 1);
+    }
+    unlock(flags);
+    return ok ? 0 : -1;
 }
 
 int ramfs_chdir(const char* name) {

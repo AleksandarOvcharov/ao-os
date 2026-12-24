@@ -8,6 +8,8 @@ void free(void*);
 static int live, fail_alloc;
 void* kmalloc(__SIZE_TYPE__ n) { if (fail_alloc) return 0; live++; return malloc(n); }
 void kfree(void* p) { if (p) { live--; free(p); } }
+uint64_t pmm_alloc_pages(uint64_t n) { if (fail_alloc) return 0; live++; return (uint64_t)(uintptr_t)malloc(n * 4096); }
+void pmm_free_pages(uint64_t p, uint64_t n) { (void)n; live--; free((void*)(uintptr_t)p); }
 void klog_info(const char* m) { (void)m; }
 
 static int checks, failed;
@@ -59,6 +61,11 @@ int main(void) {
         CHECK(ramfs_write_at("g", at, in, at + 4096 > RAMFS_MAX_BYTES ? RAMFS_MAX_BYTES - at : 4096) == 0);
     CHECK(ramfs_write_at("g", RAMFS_MAX_BYTES, "z", 1) != 0 && live == 1);
     CHECK(ramfs_delete("g") == 0 && live == 0);
+
+    CHECK(ramfs_create("a", in, 100) == 0 && ramfs_create("b", in + 1, 10) == 0);
+    CHECK(ramfs_rename("a", "b") != 0 && ramfs_rename("nope", "c") != 0 && ramfs_rename("a", "") != 0 && ramfs_rename("a", "x/y") != 0);
+    CHECK(ramfs_rename("a", "c") == 0 && ramfs_read("a", out, &n, MAX_FILESIZE) != 0 && ramfs_read("c", out, &n, MAX_FILESIZE) == 0 && n == 100 && same(in, out, n));
+    CHECK(ramfs_delete("b") == 0 && ramfs_delete("c") == 0 && live == 0);
 
     /* table full: the refused file must not leak its buffer */
     char name[8] = "f00";
