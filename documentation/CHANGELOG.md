@@ -2,6 +2,17 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Pictures, folders, calendar, Tab
+
+- `paint.aob` opens and saves `.bmp` pictures, fills areas, undoes the last change, and has six sizes of pen and more colors. `files.aob` opens pictures in it. `apps/bmp.h` has the format; `make test-browser` tests it.
+- Print Screen saves the desktop as `/screen1.bmp`, `/screen2.bmp` and so on.
+- A window let go at the left or right edge of the screen takes that half, at the top everything.
+- A click on the clock opens a calendar.
+- `files.aob` copies, moves and deletes whole folders, and shows how much of the disk is free (`ao_disk`, system call 60).
+- Tab in the shell completes commands, programs, files and folders, or lists those that fit.
+- A live system keeps files of up to 4 MiB (was 256 KiB) and 64 of them (was 32) in memory.
+- Tests: `make test-qemu-aode` runs as many parts at once as there are processors.
+
 ## Unreleased - Clipboard, calculator, task manager
 
 - Windows maximize: a button, or a double click on the title. Pulling the title takes the window back to its old size.
