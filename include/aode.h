@@ -10,6 +10,7 @@ void aode_quit(void);               /* asks it to end; its main loop does the wo
 void aode_quit_then(void (*then)(void));    /* asks it, and does this at the end, unless a program stays open */
 int  aode_quit_wait(void);          /* asks and waits: 1 when it has ended, 0 if a program stays open */
 int  aode_active(void);
+int  aode_dark(void);               /* the settings ask for dark windows */
 int  aode_boot_wanted(void);        /* /etc/aode.cfg says to start it at boot */
 int  aode_set_boot(int on);         /* 0, or -1 if the file could not be written */
 void aode_abandon(void);    /* a panic: gives the screen back to the terminal, interrupts off */
@@ -18,6 +19,7 @@ void aode_process_gone(uint64_t pid);   /* a process ended; interrupts off */
 /* The calling program's window, for its system calls while the desktop runs. The
  * pointers are already checked. Drawing opens a window if it has none. */
 int  aode_has_window(void);
+int  aode_has_keys(void);           /* its window is the one in front */
 int  aode_window(const char* title, int w, int h);
 int  aode_window_title(const char* title);
 int  aode_window_size(int* w, int* h);
