@@ -7,7 +7,7 @@ Usage: python tools/tests/qemu_uefi.py [stick|no_pit|emmc]
 """
 import os, shutil, subprocess, sys, time
 import qemu_aode, qemu_files
-from aode.screen import Desktop, TEAL
+from aode.screen import Desktop
 from qemu_files import EXE, ROOT, SYMS
 
 OUT = os.path.join(ROOT, "build", "qemu-uefi")
@@ -63,7 +63,7 @@ def stick(here):
     try:
         use(q)
         q.type("aode\n"); time.sleep(3); q.shot("desktop")
-        q.check("the desktop fills the firmware's screen", q.w == 1280 and q.at(900, 500) == TEAL)
+        q.check("the desktop fills the firmware's screen", q.w == 1280 and q.wall(900, 500))
     finally: q.close()
     return q.failed
 

@@ -6,8 +6,9 @@ from qemu_files import Qemu, ROOT, SYMS
 qemu_files.KEYS.update({'=': 'equal', '_': 'shift-minus', '*': 'shift-8', '\b': 'backspace', '\x1b': 'esc', '\t': 'tab', '+': 'shift-equal', '|': 'shift-backslash', ':': 'shift-semicolon', '&': 'shift-7'})
 qemu_files.KEYS.update({chr(c): 'shift-' + chr(c + 32) for c in range(65, 91)})
 
-TEAL, NAVY, GREY, WHITE = (0, 0x80, 0x80), (0, 0, 0x80), (0xC0,) * 3, (255,) * 3
-BAR = 768 - 28
+BLUE, GREY, WHITE = (0x2F, 0x6F, 0xE0), (0xF0, 0xF2, 0xF7), (255,) * 3
+BAR = 768 - 40
+CELL, LINE, PAD = 9, 18, 8                  # a character in the terminal, and what is around the text
 
 class Desktop(Qemu):
     failed = 0
@@ -39,15 +40,32 @@ class Desktop(Qemu):
         data = open(path, "rb").read()
         head = re.match(rb"P6\s+(\d+)\s+(\d+)\s+255\s", data)
         self.w, self.pixels = int(head.group(1)), data[head.end():]
+    def soon(self, name, good, seconds=4):
+        """Pictures until this is good: a busy computer takes longer to draw."""
+        end = time.time() + seconds
+        while True:
+            self.shot(name)
+            if good() or time.time() > end: return good()
+            time.sleep(0.1)
     def at(self, x, y):
         o = (y * self.w + x) * 3
         return tuple(self.pixels[o:o + 3])
+    def wall(self, x, y):
+        """Is this the wallpaper in its first color? Blue to pink: never grey, and with little green."""
+        seen = self.at(x, y)                    # nothing, if the screen is smaller now
+        return len(seen) == 3 and max(seen) - min(seen) > 25 and seen[1] <= min(seen) + 12 and seen != BLUE
+    def bar(self):
+        """Is the bar there? It is nearly black, and here no window has a button yet."""
+        seen = self.at(700, BAR + 4)            # nothing, if the screen is smaller now
+        return len(seen) == 3 and max(seen) < 90
+    def right_click(self, x, y):
+        self.point(x, y); self.button(2); self.button(0); time.sleep(0.3)
     def check(self, what, good):
         print(("ok   " if good else "FAIL ") + what, flush=True)
         self.failed += not good
     def title(self, i):
         """The i-th button on the bar."""
-        found = re.findall(r"0x([0-9a-f]{2})\b", self.cmd("xp /32xb 0x%x" % (SYMS["wins"] + i * 44 + 4)).split("\n", 1)[1])
+        found = re.findall(r"0x([0-9a-f]{2})\b", self.cmd("xp /32xb 0x%x" % (SYMS["wins"] + i * 76 + 4)).split("\n", 1)[1])
         return bytes(int(b, 16) for b in found).split(b"\0")[0].decode("cp1251")
     def windows(self):
         return self.word("nwins")
@@ -72,11 +90,23 @@ def window(n):
     """The corner of the inside of the n-th window opened since the desktop started."""
     return 124 + 28 * ((n - 1) % 8), 40 + 28 * ((n - 1) % 8)
 
-def icon(n): return 56, 28 + 72 * n         # files, notepad, paint, snake, settings
+ICONS = ["files", "notepad", "paint", "snake", "settings", "browser", "calculator", "tasks", "clock", "mines", "blocks", "todo", "planner", "sheet", "weather"]
+
+def icon(name):
+    n = ICONS.index(name)
+    return (56, 28 + 65 * n) if n < 11 else (968, 28 + 65 * (n - 11))
+
+def button(n):
+    """The button on the bar of the n-th window that is open."""
+    return 300 + 168 * (n - 1), BAR + 12
+
+def cell(n, col, line):
+    """A place on the left edge of a character in the n-th window, which is a terminal."""
+    return window(n)[0] + PAD + col * CELL + 1, window(n)[1] + PAD + line * LINE + LINE // 2
 
 def menu(n):
-    """A line of the start menu, counted from below: Shut down, Restart, Exit, New terminal, Terminal, fm, snake."""
-    return BAR + 7 - 20 * n
+    """A line of the start menu, counted from below: Shut down, Restart, Exit, New terminal, Terminal, fm, weather, todo, tasks, snake."""
+    return BAR + 3 - 26 * n
 
 def close_box(n, w): return window(n)[0] + w - 11, window(n)[1] - 11
 

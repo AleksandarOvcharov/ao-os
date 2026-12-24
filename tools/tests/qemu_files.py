@@ -11,7 +11,7 @@ OUT = os.path.join(ROOT, "build", "qemu-files")
 EXE = ".exe" if os.name == "nt" else ""
 MKFS = os.path.join(ROOT, "build", "mkfs-ao" + EXE)
 PORT = 5611
-KEYS = {' ': 'spc', '.': 'dot', '-': 'minus', '/': 'slash', '\n': 'ret'}
+KEYS = {' ': 'spc', '.': 'dot', '-': 'minus', '/': 'slash', '\n': 'ret', '(': 'shift-9', ')': 'shift-0'}
 
 ANYWHERE = ["-fpie", "-pie", "-fvisibility=hidden", "-Wl,--no-dynamic-linker"]
 FIXED = ["-fno-pie", "-no-pie", "-Wl,-Ttext-segment=0x200000"]

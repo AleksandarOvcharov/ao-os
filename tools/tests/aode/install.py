@@ -1,6 +1,6 @@
 """The installer, and the desktop at boot."""
 import time
-from aode.screen import BAR, GREY, TEAL, menu
+from aode.screen import menu
 
 def install(q):
     q.wait_boot()
@@ -12,8 +12,8 @@ def install(q):
     end = time.time() + 70
     while time.time() < end:
         q.key("ret"); time.sleep(1.5); q.shot("booted")
-        if q.at(900, 300) == TEAL and q.at(600, BAR + 4) == GREY: break
-    q.check("the desktop starts by itself after boot", q.at(900, 300) == TEAL)
+        if q.wall(900, 300) and q.bar(): break
+    q.check("the desktop starts by itself after boot", q.wall(900, 300))
 
     q.cmd("system_reset")                          # memory survives it, until the kernel clears its own
     end = time.time() + 60
@@ -21,5 +21,5 @@ def install(q):
     while time.time() < end and q.word("aode_config") != 1: q.key("esc")     # it reads the file, then asks
     q.key("esc"); q.type("\n"); time.sleep(2); q.shot("esc")
     q.check("it offers the shell before the desktop", "Press Esc for the shell." in q.screen())
-    q.check("Esc at boot stays in the shell", q.at(900, 300) != TEAL)
+    q.check("Esc at boot stays in the shell", not q.wall(900, 300))
     q.say("cat /etc/aode.cfg", "boot=1")

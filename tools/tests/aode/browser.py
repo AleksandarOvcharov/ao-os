@@ -64,7 +64,7 @@ def browser(q):
         q.key("home"); [q.key("tab") for _ in range(n)]; q.key("ret")
     q.wait_boot()
     q.type("aode\n"); time.sleep(2)
-    q.click(*icon(5), 2); time.sleep(1); q.shot("empty")
+    q.click(*icon("browser"), 2); time.sleep(1); q.shot("empty")
     q.check("its icon opens the browser", q.windows() == 2 and q.title(1) == "Browser")
     q.type("http://" + home + "\n")
     q.check("it shows a page", titled("Start")); q.shot("start")

@@ -1,6 +1,6 @@
 """The command line and several terminals."""
 import time
-from aode.screen import BAR, close_box, icon, menu, size, window
+from aode.screen import BAR, button, cell, close_box, icon, menu, size, window
 
 def typing(q):
     q.wait_boot()
@@ -54,12 +54,12 @@ def two_terminals(q):
     q.type("mkdir docs\n"); q.type("mkdir gone\n"); q.type("aode\n"); time.sleep(2)
     def new(): q.click(20, BAR + 12); q.click(60, menu(4)); time.sleep(0.5)
     new()
-    return new, lambda: q.click(130, 420), lambda: q.click(780, 460)        # the last: what the first one does not cover
+    return new, lambda: q.click(130, 420), lambda: q.click(874, 500)        # the last: what the first one does not cover
 
 def terminals(q):
     new, first, second = two_terminals(q); q.shot("two")
     x, y = window(2)
-    q.check("the menu opens another terminal", q.windows() == 2 and q.title(1) == "Terminal 2" and q.at(x + 300, y + 200) == (0, 0, 0))
+    q.check("the menu opens another terminal", q.windows() == 2 and q.title(1) == "Terminal 2" and max(q.at(x + 300, y + 200)) < 60)
     q.type("cd docs\n"); q.type("write a.txt one-two\n"); time.sleep(0.5)
     first(); q.say("pwd", "\n/user\n"); q.say("cat docs/a.txt", "\none-two")
     q.check("each has its own text", "write" not in q.screen())
@@ -67,7 +67,7 @@ def terminals(q):
     first(); q.say("cat docs/a.txt", "\none-two"); q.check("and its own history", q.windows() == 2)
 
     second(); q.type("clear\n"); q.type("cat a.txt\n"); time.sleep(0.5)
-    q.drag(x + 1, y + 24, x + 7 * 8, y + 24); q.shot("selected"); q.key("ctrl-c")
+    q.drag(*cell(2, 0, 1), *cell(2, 7, 1)); q.shot("selected"); q.key("ctrl-c")
     first(); q.type("clear\n"); q.type("echo "); q.key("ctrl-v"); time.sleep(0.5); q.type("-three\n"); time.sleep(0.5)
     q.check("text goes from one to the other", "\none-two-three" in q.screen())
 
@@ -97,7 +97,7 @@ def closing(q):
     for _ in range(3): new(); q.key("alt-f4"); time.sleep(0.5)
     q.check("a closed one gives its memory back", q.windows() == 2 and q.word("free_pages") == before)
     second(); q.type("fm.aob\n"); time.sleep(1)
-    q.click(*close_box(2, 640)); time.sleep(1); q.shot("closed")
+    q.click(*close_box(2, 736)); time.sleep(1); q.shot("closed")
     q.check("closing one ends its program too", q.windows() == 1)
 
     first(); q.type("edit y.txt\n"); time.sleep(0.5); q.click(20, BAR + 12); q.click(60, menu(6)); time.sleep(1.5); q.shot("fm")
@@ -105,7 +105,7 @@ def closing(q):
     q.key("ctrl-c"); time.sleep(0.5); q.type("reboot\n"); time.sleep(1.5)
     q.check("reboot there waits for the editor in the first", q.windows() == 2 and q.word("redirected") == 1)
     q.key("esc"); time.sleep(0.5)
-    q.click(300, BAR + 12); q.type("aode exit\n"); time.sleep(2); q.shot("left")
+    q.click(*button(2)); q.type("aode exit\n"); time.sleep(2); q.shot("left")
     q.check("and the desktop can be left from there", q.word("redirected") == 0)
     q.say("echo alone", "\nalone")
     q.type("aode\n"); time.sleep(2); new(); q.type("reboot\n"); time.sleep(3); q.shot("rebooted")
@@ -126,9 +126,9 @@ def cyrillic(q):
     q.type("\n"); q.check("it opens", q.wait_for("\none", 5)); q.say("cat a.txt", "\n" + page)
 
     q.type("aode\n"); time.sleep(2)
-    q.click(*icon(1), 2); time.sleep(1)
+    q.click(*icon("notepad"), 2); time.sleep(1)
     q.key("ctrl-o"); q.type("/utf8.txt\n"); time.sleep(0.5)
-    q.click(1024 - 56 - 28 + 4, BAR + 12); q.click(300, 200); q.key("pgup"); q.type("Bylgariq "); time.sleep(0.5); q.shot("notepad")
+    q.click(815, BAR + 20); q.click(300, 200); q.key("pgup"); q.type("Bylgariq "); time.sleep(0.5); q.shot("notepad")
     q.key("ctrl-s"); time.sleep(1); q.key("ctrl-q"); time.sleep(1)
     q.check("the bar's button changes the letters, and Ctrl+Q works with them", q.windows() == 1 and q.word("bulgarian") == 1)
     q.key("alt-shift"); q.say("cat /utf8.txt", "\u0411\u044a\u043b\u0433\u0430\u0440\u0438\u044f")

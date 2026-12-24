@@ -7,7 +7,7 @@ Usage: python tools/tests/qemu_usb.py [part]        all parts at once without on
 import os, shutil, struct, subprocess, sys, time
 
 import qemu_aode, qemu_files
-from aode.screen import BAR, TEAL, Desktop, close_box, icon
+from aode.screen import BAR, Desktop, close_box, icon
 
 ROOT = qemu_files.ROOT
 OUT = os.path.join(ROOT, "build", "qemu-usb")
@@ -55,9 +55,9 @@ def input_devices(here):
         q.type("clear\n"); q.type("echo bcd"); q.key("left"); q.key("home"); q.key("delete"); q.type("e"); q.key("end"); q.type("\n")
         q.check("arrows, Home, End and Delete", q.wait_for("\nbcd", 5))
         q.type("aode\n"); time.sleep(2)
-        q.click(*icon(2), 2); time.sleep(1); q.shot("paint")
+        q.click(*icon("paint"), 2); time.sleep(1); q.shot("paint")
         q.check("the mouse points and clicks", q.windows() == 2)
-        q.click(*close_box(2, 640)); time.sleep(1)
+        q.click(*close_box(2, 640)); time.sleep(0.5); q.key("n"); time.sleep(1)
         q.check("and closes the window", q.windows() == 1)
         return q.failed
     finally: q.close()
