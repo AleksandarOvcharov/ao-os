@@ -96,7 +96,7 @@ static void dmar_checks(void) {
 static const vfs_ops_t ops = {
     .name = "ramfs", .create = ramfs_create, .read = ramfs_read, .delete = ramfs_delete,
     .mkdir = ramfs_mkdir, .rmdir = ramfs_rmdir, .chdir = ramfs_chdir, .getcwd = ramfs_getcwd,
-    .read_at = ramfs_read_at, .write_at = ramfs_write_at,
+    .read_at = ramfs_read_at, .write_at = ramfs_write_at, .rename = ramfs_rename,
 };
 
 static int cwd_is(const char* d) { return strcmp(vfs_getcwd(), d) == 0; }
@@ -164,6 +164,9 @@ int main(void) {
     CHECK(vfs_chdir("/a/b") == 0);
     CHECK(vfs_chdir("/a/nope") != 0 && cwd_is("/a/b"));
     CHECK(vfs_chdir("../../c") == 0 && cwd_is("/c"));
+    CHECK(vfs_rename("/a/b/f", "g") == 0 && vfs_read_at("/a/b/f", 0, out, 1) < 0 && vfs_read_at("/a/b/g", 0, out, 1) == 1 && cwd_is("/c"));
+    CHECK(vfs_rename("/a/b/g", "x/f") != 0 && vfs_rename("/a/b/g", "..") != 0 && vfs_rename("/a/b/g", "") != 0 && vfs_rename("/a", "c") != 0);
+    CHECK(vfs_rename("/a", "d") == 0 && vfs_rename("/d/b/g", "f") == 0 && vfs_rename("/d", "a") == 0 && cwd_is("/c"));
     CHECK(vfs_delete("/a/b/f") == 0 && vfs_rmdir("/a/b") == 0 && cwd_is("/c"));
 
     char text[8] = "1234567";
