@@ -6,6 +6,7 @@
 #define BODY_MAX (1024 * 1024)
 #include "http.h"
 #include "start.h"
+#include "search.h"
 
 #define TOP      32                     /* the buttons and the address */
 #define FOOT     20
@@ -201,6 +202,12 @@ static void go(const char* to, int at) {
         }
         if (code > 0) {
             header(head, "content-type", type, sizeof type);
+            if (code == 200 && h_starts(now, now + h_len(now), SEARCH_URL)) {
+                static char results[128 * 1024];
+                int size = search_page(body, body_len, results, sizeof results);
+                for (int i = 0; i < size; i++) body[i] = results[i];
+                if (size) body_len = size;
+            }
             int n = h_len(type), look = body_len < 2048 ? body_len : 2048;
             is_html = !type[0] || find(type, n, "html") >= 0;
             cp1251 = find(type, n, "windows-1251") >= 0 || (find(type, n, "charset") < 0 && find(body, look, "windows-1251") >= 0);
@@ -264,7 +271,7 @@ static void open_typed(void) {
     if (address[0] == '/') h_add(to, sizeof to, "file:");
     else if (find(address, h_len(address), "://") < 0 && !h_starts(address, end, "about:") && !h_starts(address, end, "file:")) {
         if (space >= 0 || (dot < 0 && find(address, h_len(address), ":") < 0 && !h_starts(address, end, "localhost"))) {
-            h_add(to, sizeof to, "https://frogfind.com/?q=");
+            h_add(to, sizeof to, SEARCH_URL);
             if (url_encode(to, sizeof to, text) != 0) return;
             visit(to);
             return;

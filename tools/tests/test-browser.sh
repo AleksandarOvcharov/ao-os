@@ -3,6 +3,7 @@
 # days and months (apps/dates.h),
 # the table (apps/sheet.h),
 # the weather (apps/weather.h),
+# search results (apps/search.h),
 # minesweeper (apps/minefield.h) and blocks (apps/well.h).
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -24,3 +25,5 @@ $CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/apps" -I"$ROOT/include" "$ROOT/too
 "$ROOT/build/sheet-test"
 $CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/apps" -I"$ROOT/include" "$ROOT/tools/tests/weather_test.c" -o "$ROOT/build/weather-test"
 "$ROOT/build/weather-test"
+$CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/apps" -I"$ROOT/include" "$ROOT/tools/tests/search_test.c" -o "$ROOT/build/search-test"
+"$ROOT/build/search-test"

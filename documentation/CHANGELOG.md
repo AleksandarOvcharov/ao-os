@@ -8,6 +8,8 @@ All notable changes to AO OS will be documented in this file.
 - `planner.aob`: a month with notes for each day, kept in `/planner.txt`.
 - `sheet.aob`: a table with formulas (`=A1*2+SUM(B1:B9)`), kept as CSV; files and the search open `.csv` with it.
 - `weather.aob`: the weather now and for six days in a city, from open-meteo.com. It is asked only when a city was typed or is remembered in `/weather.txt`.
+- The browser has a start page with a large name, a search field in the middle and shortcuts; what is typed goes into the field.
+- Search results are a page of our own: the address, the name with a link to the place itself, what it is about, and a link to only its text.
 - `tools/make-disk.py` makes a disk for QEMU that has AO OS installed and keeps its files.
 - The boot area holds a kernel of up to 1000 KiB (768 before). On a FAT32 volume FSInfo and the backup boot sector are now at sector 2040 to 2042.
 - The start menu has the programs with an icon first; the desktop's second column of icons is on the right.
