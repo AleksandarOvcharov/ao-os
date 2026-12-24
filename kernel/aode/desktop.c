@@ -6,11 +6,11 @@
 enum { PRESSED = 2 };
 
 #define CELL_W 88
-#define CELL_H 70
+#define CELL_H 65
 #define MARGIN 12
 #define DOUBLE_CLICK (TIMER_HZ / 2)
 
-static const char* const names[] = { "files", "notepad", "paint", "snake", "settings", "browser", "calculator", "tasks", "clock", "mines" };
+static const char* const names[] = { "files", "notepad", "paint", "snake", "settings", "browser", "calculator", "tasks", "clock", "mines", "blocks" };
 #define COUNT (int)(sizeof names / sizeof names[0])
 
 static int per_column;
@@ -34,16 +34,16 @@ void desktop_draw(canvas_t* c) {
         int w = (int)strlen(names[i]) * 8, x = cell_x(i), y = cell_y(i), on = i == selected;
         icon_draw(c, x + (CELL_W - 48) / 2, y, names[i], 48);
         x += (CELL_W - w) / 2;
-        if (on) canvas_fill(c, x - 2, y + 50, w + 4, 16, C_TITLE);
-        else canvas_text(c, x + 1, y + 51, names[i], C_TEXT, NO_COLOR);       /* a shadow */
-        canvas_text(c, x, y + 50, names[i], C_TITLE_TEXT, NO_COLOR);
+        if (on) canvas_fill(c, x - 2, y + 49, w + 4, 16, C_TITLE);
+        else canvas_text(c, x + 1, y + 50, names[i], C_TEXT, NO_COLOR);       /* a shadow */
+        canvas_text(c, x, y + 49, names[i], C_TITLE_TEXT, NO_COLOR);
     }
 }
 
 static int icon_at(int x, int y) {
     for (int i = 0; i < COUNT; i++) {
         int dx = x - cell_x(i), dy = y - cell_y(i);
-        if (dx >= 8 && dx < CELL_W - 8 && dy >= 0 && dy < 66) return i;
+        if (dx >= 8 && dx < CELL_W - 8 && dy >= 0 && dy < CELL_H) return i;
     }
     return -1;
 }

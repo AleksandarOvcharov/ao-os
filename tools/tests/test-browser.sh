@@ -1,6 +1,6 @@
 #!/bin/sh
 # Host unit tests for the browser's pages and addresses (apps/html.h), the calculator (apps/calc.h), pictures (apps/bmp.h)
-# and minesweeper (apps/minefield.h).
+# minesweeper (apps/minefield.h) and blocks (apps/well.h).
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 if [ -n "${HOST_CC:-}" ]; then CC=$HOST_CC; elif command -v cc >/dev/null 2>&1; then CC=cc; else CC=gcc; fi
@@ -13,3 +13,5 @@ $CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/apps" "$ROOT/tools/tests/bmp_test.
 "$ROOT/build/bmp-test"
 $CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/apps" "$ROOT/tools/tests/mines_test.c" -o "$ROOT/build/mines-test"
 "$ROOT/build/mines-test"
+$CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/apps" "$ROOT/tools/tests/blocks_test.c" -o "$ROOT/build/blocks-test"
+"$ROOT/build/blocks-test"

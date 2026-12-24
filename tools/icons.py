@@ -302,6 +302,16 @@ def mines():
     i.paint(ellipse(28.3, 29.3, 2, 2), 0xFF4838)
     return i
 
+def blocks():
+    i = Icon()
+    for x, y, c, dark in ((4, 31, 0xF0C838, 0xA07C08), (17.5, 31, 0xF0C838, 0xA07C08), (31, 31, 0xF07048, 0x98300C), (31, 17.5, 0xF07048, 0x98300C), (4, 17.5, 0x58C858, 0x187018), (17.5, 4, 0x58A0F8, 0x1848A0)):
+        b = rounded(x, y, x + 13, y + 13, 2)
+        i.shadow(b, .8, 1.4, 1, .45)
+        i.paint(b, mix((X - x + Y - y) / 26, c, c, dark))
+        i.bevel(b, .75, .4, .9)
+        i.paint(both(b, soft(ellipse(x + 4, y + 3.6, 3, 1.6), .7)), 0xFFFFFF, .5)
+    return i
+
 def terminal():
     i = Icon()
     body = rounded(3, 7, 45, 41, 4)
@@ -374,9 +384,9 @@ def mains():
 
 def main():
     out = ['/* The desktop\'s icons. Made by tools/icons.py: change the drawings there. */', '#include "icons.h"', ""]
-    apps, signs = (files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines), (search, net_on, net_off, sound_off, battery, mains)
+    apps, signs = (files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines, blocks), (search, net_on, net_off, sound_off, battery, mains)
     wanted = [(d, 48) for d in apps] + [(d, 24) for d in apps + (terminal, program)] + [(d, 20) for d in signs]
-    table, sheet, place = [], Image.new("RGBA", (10 * 202, 620), (26, 29, 40, 255)), [0, 0]
+    table, sheet, place = [], Image.new("RGBA", (11 * 202, 620), (26, 29, 40, 255)), [0, 0]
     for draw, size in wanted:
         name, tag = draw.__name__, "%s_%d" % (draw.__name__, size)
         small = draw().image.convert("RGBa").resize((size, size), Image.LANCZOS).convert("RGBA")

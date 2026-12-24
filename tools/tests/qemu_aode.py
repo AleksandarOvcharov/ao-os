@@ -99,7 +99,7 @@ def window(n):
     """The corner of the inside of the n-th window opened since the desktop started."""
     return 124 + 28 * ((n - 1) % 8), 40 + 28 * ((n - 1) % 8)
 
-def icon(n): return 56, 28 + 70 * n         # files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines
+def icon(n): return 56, 28 + 65 * n         # files, notepad, paint, snake, settings, browser, calculator, tasks, clock, mines, blocks
 
 def close_box(n, w): return window(n)[0] + w - 11, window(n)[1] - 11
 
@@ -109,7 +109,7 @@ def desktop(q):
     q.point(700, 600); q.shot("start")
     q.check("wallpaper, taskbar and the terminal's window", q.wall(900, 300) and q.bar() and q.windows() == 1)
     q.click(*icon(2)); q.shot("selected")
-    q.check("one click selects", q.at(37, 12 + 140 + 52) == BLUE and q.windows() == 1)
+    q.check("one click selects", q.at(37, 12 + 130 + 51) == BLUE and q.windows() == 1)
     q.click(*icon(2), 2); time.sleep(1); q.shot("paint")
     q.check("a double click starts paint in a window", q.windows() == 2 and q.at(window(2)[0] + 100, window(2)[1] + 100) == (0x10, 0x18, 0x20))
     x, y = window(2)
@@ -359,7 +359,15 @@ def games(q):
         if any(q.at(place(a, b)[0] - 16, place(a, b)[1] + 16) == (0xE0, 0x40, 0x38) for a in range(9) for b in range(9)): break
     else: a = -1
     q.check("a mine ends the game", a >= 0)
-    q.key("3"); time.sleep(0.4); q.shot("hard")
+    q.key("3"); time.sleep(0.4); q.shot("hard"); q.type("q"); time.sleep(0.7)
+    q.click(*icon(10), 2); time.sleep(1); x, y = window(5)
+    filled = lambda: [(a, b) for a in range(10) for b in range(20) if q.at(x + 12 + a * 22 + 10, y + 12 + b * 22 + 10) != (0x17, 0x1B, 0x28)]
+    q.key("p"); time.sleep(0.3); q.shot("blocks"); one = filled(); time.sleep(1.2); q.shot("blocks_paused"); q.check("a piece is there, and a pause holds it", 4 <= len(one) == len(filled()) and one == filled())
+    q.key("p"); time.sleep(1.2); q.shot("blocks_fall"); q.check("it falls by itself", min(b for a, b in filled()) > min(b for a, b in one))
+    q.key("spc"); [q.key("left") for _ in range(6)]; q.key("spc"); [q.key("right") for _ in range(6)]; q.key("spc"); time.sleep(0.3); q.shot("blocks_lie")
+    q.check("Space drops it", sum(b > 14 for a, b in filled()) >= 12)
+    for _ in range(14): q.key("spc")
+    time.sleep(0.4); q.shot("blocks_over"); high = filled(); time.sleep(1); q.shot("blocks_end"); q.check("a full well ends the game", len(high) > 40 and high == filled())
 
 def busy(q):
     """A program that never waits (two bytes: jmp to itself) must leave the others their turn."""
