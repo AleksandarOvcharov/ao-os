@@ -64,8 +64,11 @@ def main(parts, run, script):
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 2) - 1)) as pool:
         for p, done in zip(parts, pool.map(child, parts)):
-            print("== " + p.__name__); print(done.stdout.decode(errors="replace"), end="", flush=True)
+            text = done.stdout.decode(errors="replace")
+            print("== " + p.__name__); print(text, end="", flush=True)
             bad += done.returncode != 0
+            if done.returncode and "GITHUB_ACTIONS" in os.environ:     # on the page of the run, which needs no login to read
+                for line in [l for l in text.splitlines() if l.startswith("FAIL")] or text.splitlines()[-1:]: print("::error::%s: %s" % (p.__name__, line))
     return 1 if bad else 0
 
 if __name__ == "__main__":
