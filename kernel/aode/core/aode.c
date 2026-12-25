@@ -56,7 +56,7 @@ int aode_start(void) {
     process_t* p = process_create("aode", (uint64_t)(uintptr_t)desktop_main, 0);
     if (p) {
         p->urgent = 1;
-        strcpy(p->cwd, FS_HOME);
+        strcpy(p->cwd, p->home);
         process_detach(p->pid);
     }
     arch_irq_restore(flags);

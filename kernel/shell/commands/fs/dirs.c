@@ -45,7 +45,7 @@ void cmd_rmdir(const char* args) {
 }
 
 void cmd_cd(const char* args) {
-    if (!args || args[0] == '\0') args = FS_HOME;
+    if (!args || args[0] == '\0') args = process_get_current()->home;
     
     if (fs_chdir(args) == 0) {
         uint8_t success_color = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);

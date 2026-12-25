@@ -1,11 +1,11 @@
 /* weather.aob [city] [http://server]: the weather now and for six days, from open-meteo.com. Type a city and
- * press Enter; it is remembered in /user/weather.txt. Ctrl+R asks again. server: one of your own with the same answers. */
+ * press Enter; it is remembered in weather.txt in the user's folder. Ctrl+R asks again. server: one of your own with the same answers. */
 #include "aoui.h"
 #include "net/net.h"                    /* the browser's */
 #include "weather.h"
 #include "shared/dates.h"
 
-#define FILE_NAME "/user/weather.txt"
+#define FILE_NAME "weather.txt"
 #define SKY_Y 46
 #define SKY_H 128
 #define FOOT  24
@@ -213,6 +213,7 @@ void _start(void) {
         if (n) city[n++] = ' ';
         ao_strcpy(city + n, word);
     }
+    ao_chdir("");
     if (!city[0]) {
         char text[128];
         int fd = ao_open(FILE_NAME), n = fd < 0 ? 0 : ao_read(fd, text, sizeof text - 1), size;

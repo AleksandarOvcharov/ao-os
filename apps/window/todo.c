@@ -1,9 +1,9 @@
-/* todo.aob: things to do, kept in /user/todo.txt as "[ ] text" and "[x] text". Type and press Enter to add one;
+/* todo.aob: things to do, kept in todo.txt in the user's folder as "[ ] text" and "[x] text". Type and press Enter to add one;
  * with nothing typed Enter or Space ticks the chosen one off. Delete removes it. */
 #include "aoui.h"
 #include "shared/keep.h"
 
-#define FILE_NAME "/user/todo.txt"
+#define FILE_NAME "todo.txt"
 #define TOP 44
 #define LONGEST (KEEP_LINE - 5)         /* without the box in front */
 
@@ -77,10 +77,11 @@ AO_NEEDS(AO_READ | AO_WRITE);
 void _start(void) {
     if (ui_open("To-do", 420, 360, draw) != 0) ao_exit(1);
     ui_row(buttons, 2, 12, 0, labels);
+    ao_chdir("");
     if (keep_load(FILE_NAME, LONGEST) != 0) {
         keeps = 0;
         draw();
-        ui_message("/user/todo.txt cannot be kept by this program: it is too long, or has\nletters that would be lost. Notepad can open it.", "OK");
+        ui_message("todo.txt in your folder cannot be kept by this program: it is too long, or has\nletters that would be lost. Notepad can open it.", "OK");
         ao_exit(1);
     }
     add_boxes();

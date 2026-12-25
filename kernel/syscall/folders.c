@@ -100,13 +100,13 @@ int sys_rmdir(uint64_t name_addr) {
     return r;
 }
 
-/* One step at a time: a name, ".." or "/". */
+/* "" is the user's own folder. */
 int sys_chdir(uint64_t name_addr) {
     process_t* p = process_get_current();
     char name[FS_MAX_FILENAME];
     if (user_str_copy(name, name_addr, sizeof name) < 0) return -1;
     if (enter(p->cwd) != 0) return -1;
-    int r = fs_chdir(name);
+    int r = fs_chdir(*name ? name : p->home);
     fs_unlock();
     return r;
 }

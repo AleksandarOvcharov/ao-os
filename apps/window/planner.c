@@ -1,11 +1,11 @@
-/* planner.aob: a month, and what is written for each day; kept in /user/planner.txt as "2026-12-24 text".
+/* planner.aob: a month, and what is written for each day; kept in planner.txt in the user's folder as "2026-12-24 text".
  * The arrows choose a day, Page Up and Page Down a month, Home is today. Type and press Enter to add
  * something ("09:00 dentist": a day is in order of time); a click chooses it and Delete removes it. */
 #include "aoui.h"
 #include "shared/keep.h"
 #include "shared/dates.h"
 
-#define FILE_NAME "/user/planner.txt"
+#define FILE_NAME "planner.txt"
 #define CELL_W 48
 #define CELL_H 44
 #define GRID_X 12
@@ -174,10 +174,11 @@ void _start(void) {
     now_y = 2026; now_m = now_d = 1;        /* without a clock */
     today();
     choose(now_y, now_m, now_d);
+    ao_chdir("");
     if (keep_load(FILE_NAME, KEEP_LINE - 1) != 0) {
         keeps = 0;
         draw();
-        ui_message("/user/planner.txt cannot be kept by this program: it is too long, or has\nletters that would be lost. Notepad can open it.", "OK");
+        ui_message("planner.txt in your folder cannot be kept by this program: it is too long, or has\nletters that would be lost. Notepad can open it.", "OK");
         ao_exit(1);
     }
     for (int i = 1; i < keeps; i++)         /* somebody may have written in the file */

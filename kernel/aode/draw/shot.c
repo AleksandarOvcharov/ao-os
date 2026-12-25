@@ -1,6 +1,7 @@
-/* Print Screen: a picture of the screen in /user/screen1.bmp, /user/screen2.bmp and so on */
+/* Print Screen: a picture of the screen in the user's folder, as screen1.bmp, screen2.bmp and so on */
 #include "../wm/wm.h"
 #include "fs.h"
+#include "process.h"
 #include "string.h"
 
 #define STRIP_H 16
@@ -14,7 +15,7 @@ static uint8_t rows[HEAD + STRIP_H * MAX_W * 3];
 static int free_name(char* name) {
     char c;
     for (int i = 1; i < 100; i++) {
-        size_t n = strlen(strcpy(name, FS_HOME "/screen"));
+        size_t n = strlen(strcat(strcpy(name, process_get_current()->home), "/screen"));
         if (i > 9) name[n++] = (char)('0' + i / 10);
         name[n++] = (char)('0' + i % 10);
         strcpy(name + n, ".bmp");
@@ -26,7 +27,7 @@ static int free_name(char* name) {
 static void number(int at, uint32_t v) { for (int i = 0; i < 4; i++) rows[at + i] = (uint8_t)(v >> 8 * i); }
 
 void screenshot(int w, int h) {
-    char name[24], said[40] = "Saved as ";
+    char name[48], said[64] = "Saved as ";
     uint32_t row = (uint32_t)(w * 3 + 3) / 4 * 4, size = row * (uint32_t)h, at = HEAD;
     if (w > MAX_W || !free_name(name)) { tray_tell("No picture of the screen", "screen1.bmp to 99 are taken."); return; }
     memset(rows, 0, HEAD);
