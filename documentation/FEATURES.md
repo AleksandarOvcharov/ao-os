@@ -194,7 +194,7 @@
   - A name with both kinds of address: IPv6 goes first if the computer has a global address, and if one does not answer the other is tried
   - TCP with sliding window and congestion control; HTTP/1.1 client
   - HTTPS: TLS 1.3 and 1.2 with certificate verification (see the README for limits)
-  - TCP server side; TCP, UDP and TLS system calls for user programs (`examples/httpd.c`, `examples/fetch.c`)
+  - TCP server side; TCP, UDP and TLS system calls for user programs (`examples/httpd.c`, `examples/fetch.c`), with poll, calls that do not wait, and timeouts
 
 ### Input
 - **Keyboard Driver**: PS/2 keyboard with interrupt-driven input (IRQ1)
@@ -308,7 +308,6 @@
 - [ ] Several terminals without the desktop
 - [ ] DMA for ATA disks
 - [ ] Persistent multi-disk mount configuration
-- [ ] More complete UDP sockets and multi-listener dispatch
 
 ### Long Term
 - [ ] Shared memory

@@ -2,6 +2,15 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Sockets
+
+- Programs can use many connections at once: `ao_poll` waits until one of up to 64 sockets has something to do, `ao_nonblocking` makes the calls on a socket return at once, `ao_connect_start` connects without waiting, and `ao_sock_option` sets how long receiving and sending may take. The README has a table of what they are called elsewhere.
+- `httpd` serves up to 8 visitors at once; before, a slow one held up all the others.
+- Closing a connection does not wait for the other side any more, neither does the end of a program: the kernel sends what is left and says goodbye by itself.
+- 16 TCP connections at once instead of 8, and 8 instead of 4 that wait to be accepted.
+- Receiving returns early when a signal comes, like `ao_accept`.
+- Tests: what goes on without a waiting program in `make test-net`, and a new part `sockets` in `make test-qemu-net`.
+
 ## Unreleased - IPv6
 
 - The computer takes IPv6 addresses by itself, from what the router announces, next to the IPv4 one from DHCP. `netconf` shows them. They are random, not made from the number of the network card, and new at each start.

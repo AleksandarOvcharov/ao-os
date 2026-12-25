@@ -66,7 +66,7 @@ make test-kernel test-aode # Paths, strings and memory; the desktop's windows, m
 make test-browser         # The browser's addresses, pages and search results
 make test-apps            # What the programs work out: sums, tables, pictures, days, games
 make test-qemu-disk # Large files on each kind of disk, how fast, and whether others can work meanwhile, in QEMU
-make test-qemu-net # IPv6 through a router and between two computers, in QEMU
+make test-qemu-net # IPv6 through a router and between two computers, and many connections at once, in QEMU
 make test-qemu # File, memory and process calls, UTF-8 files and a slow disk, in QEMU
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make test-qemu-usb # USB keyboard, mouse, sticks and hubs in QEMU, and starting from a stick
@@ -217,6 +217,24 @@ TCP (`ao_connect_host`, `ao_listen`, `ao_accept`, `ao_send`,
 TLS (`ao_tls_connect`, whose socket works with `ao_send` and `ao_recv`). These
 work over IPv6 and IPv4 alike; `ao_resolve`, `ao_connect`, `ao_sendto` and
 `ao_recvfrom` know only IPv4 addresses.
+
+Who knows sockets from elsewhere finds these instead:
+
+| POSIX | AO OS |
+|---|---|
+| `getaddrinfo` | `ao_lookup` |
+| `socket` + `connect` | `ao_connect_host`, or `ao_connect_start` that does not wait |
+| `socket` + `bind` + `listen` | `ao_listen` |
+| `socket` + `bind` for UDP | `ao_udp_open` |
+| `accept`, `send`, `recv`, `sendto`, `recvfrom`, `close` | `ao_accept`, `ao_send`, `ao_recv`, `ao_send_to`, `ao_recv_from`, `ao_sockclose` |
+| `poll`, `select` | `ao_poll` |
+| `O_NONBLOCK` | `ao_nonblocking` |
+| `SO_RCVTIMEO`, `SO_SNDTIMEO` | `ao_sock_option` with `AO_RECV_TIMEOUT`, `AO_SEND_TIMEOUT` |
+
+Socket numbers are not file handles: `ao_read` and `ao_close` do not take them. By default `ao_recv` waits 10 s
+and `ao_send` until the other side has everything. A program with several connections calls `ao_nonblocking` on
+each and lets `ao_poll` wait for all of them, as `examples/httpd.c` does. Sending over TLS always waits.
+
 Programs are C files built into `.aob` files (`make host-tools` once, then):
 
 ```bash
@@ -228,7 +246,7 @@ Programs that every installation gets are in `apps/` (`browser.aob`, `files.aob`
 The network examples in `examples/` (copy their `.aob` files to a disk AO OS can read):
 
 - `httpd.aob &` serves a built-in page and the files of the current drive on
-  port 80; stop it with `kill <pid>`.
+  port 80, to up to 8 visitors at once; stop it with `kill <pid>`.
 - `fetch.aob example.com` prints what an HTTP server answers; `fetch.aob
   example.com 443` does the same over HTTPS.
 - `udpecho.aob &` returns every UDP datagram sent to port 7.
@@ -237,7 +255,7 @@ To reach the server from the host in QEMU, forward a port by adding
 `hostfwd=tcp:127.0.0.1:8080-:80` to `-netdev user,id=n0`, then open
 `http://127.0.0.1:8080/`.
 
-At most 8 TCP connections, 4 listening ports, 8 UDP sockets and 4 TLS
+At most 16 TCP connections, 4 listening ports, 8 UDP sockets and 4 TLS
 connections exist at once, shared with the kernel.
 
 ## Services
@@ -389,12 +407,11 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - Inter-process communication: pipes, without names, and shared memory (`ao_shared`), up to 16 pieces of 4 MB, which any program with `AO_START` can open. In the shell one `|` per line, from a program or a printing command (`cat`, `ls`, ...) into a program
 - Memory: the first 2 GB are used. There is no swapping, and memory that programs were promised can run out when they touch it. A mapped file is a copy: changes are not saved
 - Signals: SIGINT (Ctrl+C), SIGKILL, SIGTERM, SIGUSR1/2 and SIGCHLD. Handlers run
-  one at a time; `ao_sleep_ticks`, `ao_waitpid` and `ao_accept` return early for
-  them, other blocking calls finish first
+  one at a time; `ao_sleep_ticks`, `ao_waitpid`, `ao_accept`, `ao_poll` and the
+  calls that receive from a socket return early for them, other blocking calls finish first
 
 ## Roadmap
 
-- [ ] More complete UDP sockets and multi-listener dispatch
 - [ ] Better packet timeout tuning and interrupt diagnostics
 - [ ] exFAT on USB sticks
 - [ ] FAT write optimizations
