@@ -26,6 +26,7 @@ static int checks;
 #define CHECK(ok, what) do { checks++; if (!(ok)) { printf("FAIL line %d: %s\n", __LINE__, what); exit(1); } } while (0)
 
 void disk_select(uint32_t disk) { (void)disk; }
+uint32_t fs_user(void) { return 0; }
 void klog_warn(const char* text) { (void)text; }
 void klog_info(const char* text) { (void)text; }
 void rtc_read(rtc_time_t* t) { memset(t, 0, sizeof *t); }

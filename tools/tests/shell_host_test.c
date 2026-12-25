@@ -29,6 +29,7 @@ int fs_delete(const char* n) { return fat_delete(n); }
 int fs_mkdir(const char* n) { return fat_mkdir(n); }
 int fs_chdir(const char* n) { return fat_chdir(n); }
 const char* fs_getcwd(void) { return fat_getcwd(); }
+process_t* process_get_current(void) { static process_t p = { .home = FS_HOME }; return &p; }
 int fs_list(fs_file_info_t** f, int* c) { void* e; int r = fat_list(&e, c); *f = e; return r; }
 
 static const char* find(const char* from, const char* text) {

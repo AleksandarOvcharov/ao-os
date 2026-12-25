@@ -5,6 +5,7 @@
  *                                       must find the old contents or the new, and e2fsck nothing wrong. PART of OF of the cuts.
  *   ext4-write-test IMAGE show NAME...  reads these files, after what is in the journal; IMAGE is changed
  *   ext4-write-test IMAGE format        makes a volume of the size of IMAGE in it
+ *   ext4-write-test IMAGE users         who may read and write what; IMAGE is changed
  *   ext4-write-test IMAGE damage N      N rounds with random damage: anything may fail, but nothing may crash or hang */
 #include <fcntl.h>
 #include <stdio.h>
@@ -57,6 +58,9 @@ int block_cache_write_sector(uint32_t lba, const uint8_t* in) {
     memcpy(image + (uint64_t)lba * 512, in, 512);
     return 0;
 }
+
+static uint32_t me;
+uint32_t fs_user(void) { return me; }
 
 static int mount(void) { return ext4_mount(1, 1, 0, PARTITION_NONE); }
 static int writable(void) { return strcmp(ext4_name(), "ext4") == 0; }
@@ -293,6 +297,43 @@ static void damage(int rounds) {
     printf("     a file was written in %d rounds of %d\n", worked, rounds);
 }
 
+/* Who may do what on AO OS's own volume. */
+static void users(void) {
+    fs_access_t a;
+    CHECK(ext4_mount(0, 1, 0, PARTITION_NONE) == 0 && writable());
+    CHECK(ext4_create("secret", "s", 1) == 0 && ext4_set_access("secret", &(fs_access_t){ 0, 0600 }) == 0 && ext4_create("open", "o", 1) == 0);
+    CHECK(ext4_mkdir("ana") == 0 && ext4_set_access("ana", &(fs_access_t){ 70000, 0700 }) == 0);
+    CHECK(ext4_mkdir("drop") == 0 && ext4_set_access("drop", &(fs_access_t){ 0, 0733 }) == 0);
+    me = 70000;                                                         /* more than 16 bits */
+    now_doing = "what is the system's";
+    CHECK(has("open", "o", 1) && !there("secret") && ext4_get_access("secret", &a) == 0 && a.user == 0 && a.mode == 0600);
+    CHECK(ext4_create("open", "x", 1) != 0 && ext4_write_at("open", 0, "x", 1) != 0 && ext4_create("new", "x", 1) != 0 && ext4_mkdir("new") != 0);
+    CHECK(ext4_delete("open") != 0 && ext4_rename("open", "mine") != 0 && ext4_rmdir("drop") != 0);
+    CHECK(ext4_set_access("open", &(fs_access_t){ 0, 0777 }) != 0 && ext4_set_access("open", &(fs_access_t){ 70000, 0644 }) != 0);
+    now_doing = "what is ana's";
+    CHECK(ext4_chdir("ana") == 0 && ext4_create("note", "mine", 4) == 0 && ext4_get_access("note", &a) == 0 && a.user == 70000 && a.mode == 0644);
+    CHECK(ext4_mkdir("sub") == 0 && ext4_rename("note", "note2") == 0 && ext4_write_at("note2", 4, "!", 1) == 0 && has("note2", "mine!", 5));
+    CHECK(ext4_set_access("note2", &(fs_access_t){ 0, 0644 }) != 0 && ext4_set_access("note2", &(fs_access_t){ 70000, 0 }) == 0 && !there("note2"));
+    CHECK(ext4_set_access("note2", &(fs_access_t){ 70000, 0400 }) == 0 && has("note2", "mine!", 5) && ext4_write_at("note2", 0, "x", 1) != 0 && ext4_create("note2", "", 0) != 0);
+    CHECK(ext4_chdir("/") == 0);
+    now_doing = "what others may";
+    me = 1001;
+    fs_file_info_t* list; int n;
+    CHECK(ext4_chdir("ana") != 0 && !there("ana/note2") && ext4_get_access("ana/note2", &a) != 0);
+    CHECK(ext4_chdir("drop") == 0 && ext4_list(&list, &n) != 0 && ext4_create("given", "g", 1) == 0 && has("given", "g", 1) && ext4_chdir("/") == 0);
+    now_doing = "what the system may";
+    me = 0;
+    CHECK(has("ana/note2", "mine!", 5) && ext4_create("ana/note2", "root was here", 13) == 0 && ext4_get_access("ana/note2", &a) == 0 && a.user == 70000 && a.mode == 0400);
+    CHECK(ext4_get_access("drop/given", &a) == 0 && a.user == 1001 && ext4_set_access("drop/given", &(fs_access_t){ 70000, 0644 }) == 0);
+    CHECK(sound(0));
+    now_doing = "a disk on USB";                                        /* is open to whoever sits there */
+    CHECK(mount() == 0);
+    me = 1001;
+    CHECK(has("secret", "s", 1) && ext4_create("ana/more", "m", 1) != 0 && ext4_chdir("ana") == 0 && ext4_create("more", "m", 1) == 0 && ext4_get_access("more", &a) == 0 && a.user == 70000);
+    me = 0;
+    CHECK(sound(0));
+}
+
 int main(int argc, char** argv) {
     struct stat s;
     int fd = argc > 2 ? open(image_path = argv[1], O_RDWR) : -1;
@@ -307,6 +348,7 @@ int main(int argc, char** argv) {
         CHECK(ext4_format(1, 0, (uint32_t)sectors, id) == 0 && mount() == 0 && writable() && sound(0));
     }
     else if (!strcmp(argv[2], "full")) full();
+    else if (!strcmp(argv[2], "users")) users();
     else if (!strcmp(argv[2], "power")) power(atoi(argv[3]), atoi(argv[4]));
     else if (!strcmp(argv[2], "damage")) damage(atoi(argv[3]));
     else {

@@ -98,6 +98,7 @@ cp "$OUT/ext4.img" "$OUT/linux.img"; cp "$OUT/ext4-small.img" "$OUT/linux-small.
 for i in empty empty-old linux linux-small linux-old; do "$WRITE" "$OUT/$i.img" all & pids="$pids $!"; done
 wait_all "writing"
 new made 48M; "$WRITE" "$OUT/made.img" format; "$WRITE" "$OUT/made.img" all
+new made 48M; "$WRITE" "$OUT/made.img" format; "$WRITE" "$OUT/made.img" users
 for i in full full-4k; do "$WRITE" "$OUT/$i.img" full & pids="$pids $!"; done
 for i in ext4 ext4-small; do timeout 100 "$WRITE" "$OUT/$i.img" damage 1000 & pids="$pids $!"; done
 wait_all "a full or a damaged volume"
