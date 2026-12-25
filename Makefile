@@ -202,6 +202,10 @@ run-disk: iso floppy.img
 test-fat:
 	sh tools/tests/test-fat.sh
 
+# ext2, ext3 and ext4 images made by Linux's tools (needs e2fsprogs)
+test-ext4:
+	sh tools/tests/test-ext4.sh
+
 test-ramfs:
 	sh tools/tests/test-ramfs.sh
 
