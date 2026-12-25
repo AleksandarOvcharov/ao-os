@@ -9,6 +9,8 @@
 #include "idt.h"
 #include "timer.h"
 #include "klog.h"
+#include "firewall.h"
+#include "netconfig.h"
 #include "serial.h"
 #include "cpu.h"
 #include "ata.h"
@@ -105,6 +107,9 @@ void kernel_main(void) {
     fs_init();
     timer_wait(30);
 
+    firewall_load();        /* before there is an address */
+    net_start();
+
     klog_info("Initializing keyboard driver...");
     keyboard_init();
     timer_wait(30);
@@ -128,6 +133,7 @@ void kernel_main(void) {
 
     shell_init();
     firewall_start();
+    netconf_start();
     if (fs_read_at("/etc/services.cfg", 0, 0, 0) == 0) aob_spawn(FS_BIN "service", "service run", 1, 0);
     login();
     if (aode_boot_wanted() && !stay_in_shell()) aode_start();

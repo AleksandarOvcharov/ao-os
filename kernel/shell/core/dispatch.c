@@ -27,7 +27,7 @@ static const command_t commands[] = {
     { "diskinfo",    0, cmd_diskinfo, 0, 0 },
     { "netstat",     0, cmd_netstat, 0, 0 },
     { "ping",        cmd_ping, 0, 0, NET },
-    { "netconf",     0, cmd_netconf, 0, 0 },
+    { "netconf",     cmd_netconf, 0, 0, 0 },
     { "dhcp",        0, cmd_dhcp, 0, NET },
     { "firewall",    cmd_firewall, 0, 0, 0 },
     { "nslookup",    cmd_nslookup, 0, 0, NET },

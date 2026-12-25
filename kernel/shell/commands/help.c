@@ -18,7 +18,7 @@ void cmd_help(void) {
     terminal_writestring("  diskinfo - Display disk information\n");
     terminal_writestring("  netstat  - Display network stack status\n");
     terminal_writestring("  ping     - Ping a host (usage: ping <host|ipv4>)\n");
-    terminal_writestring("  netconf  - Show IP address, gateway, DNS\n");
+    terminal_writestring("  netconf  - Show or set IP address, gateway, DNS (netconf help)\n");
     terminal_writestring("  dhcp     - Renew the IP configuration via DHCP\n");
     terminal_writestring("  firewall - What may come in and go out (firewall help)\n");
     terminal_writestring("  nslookup - Resolve a hostname (usage: nslookup <host>)\n");

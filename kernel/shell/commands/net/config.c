@@ -1,5 +1,17 @@
 /* netconf, dhcp and nslookup. */
 #include "../commands_internal.h"
+#include "netconfig.h"
+
+static void say_wrong(void) {
+    int line = net_settings_wrong();
+    if (!line) return;
+    terminal_writestring("netconf: /etc/network.cfg is wrong");
+    if (line > 0) { terminal_writestring(" in line "); put_u32((uint32_t)line); }
+    terminal_writestring(", and not used\n");
+}
+
+/* At boot, when the screen is the shell's. */
+void netconf_start(void) { say_wrong(); }
 
 static void put_left(uint32_t seconds) {
     if (seconds == NET6_FOREVER) { terminal_writestring("no end"); return; }
@@ -8,6 +20,7 @@ static void put_left(uint32_t seconds) {
 }
 
 static void print_ipv6(const net_config6_t* c) {
+    if (!c->addr[0].state) terminal_writestring("       ipv6:    off\n");
     for (int i = 0; i < NET6_ADDRS; i++) {
         if (!c->addr[i].state) continue;
         terminal_writestring("       ipv6:    "); put_addr(c->addr[i].ip);
@@ -18,7 +31,7 @@ static void print_ipv6(const net_config6_t* c) {
     if (c->dns_left) { terminal_writestring("       dns:     "); put_addr(c->dns); terminal_writestring("\n"); }
 }
 
-void cmd_netconf(void) {
+static void show(void) {
     const net_status_t* s = net_get_status();
     const net_config_t* c = net_get_config();
     if (s->driver == NET_DRIVER_NONE) { terminal_writestring("No network device\n"); return; }
@@ -33,10 +46,14 @@ void cmd_netconf(void) {
         return;
     }
     terminal_writestring("       ip:      "); put_ip(c->ip);
-    terminal_writestring(c->dhcp ? "  (DHCP)\n" : "  (static fallback)\n");
+    terminal_writestring(c->dhcp ? "  (DHCP)\n" : c->guessed ? "  (static fallback)\n" : "  (fixed)\n");
     terminal_writestring("       netmask: "); put_ip(c->mask);
-    terminal_writestring("\n       gateway: "); put_ip(c->gateway);
-    terminal_writestring("\n       dns:     "); put_ip(c->dns);
+    terminal_writestring("\n       gateway: "); if (c->gateway) put_ip(c->gateway); else terminal_writestring("none");
+    terminal_writestring("\n       dns:     ");
+    net_addr_t dns;
+    if (net_dns_fixed(&dns)) { put_addr(dns); terminal_writestring("  (fixed)"); }
+    else if (c->dns) put_ip(c->dns);
+    else terminal_writestring("none");
     if (c->dhcp) {
         terminal_writestring("\n       lease:   ");
         if (c->lease_left == 0xFFFFFFFFu) terminal_writestring("infinite");
@@ -46,10 +63,38 @@ void cmd_netconf(void) {
     print_ipv6(net_get_config6());
 }
 
+void cmd_netconf(const char* args) {
+    if (args && *args) {
+        int reload = strcmp(args, "reload") == 0;
+        if (!reload && strncmp(args, "ip ", 3) != 0 && strncmp(args, "dns ", 4) != 0 && strncmp(args, "ip6 ", 4) != 0) {
+            terminal_writestring("Usage: netconf                              show what the network is\n"
+                                 "       netconf ip dhcp                      set it, now and for later\n"
+                                 "       netconf ip ADDRESS/BITS [GATEWAY]\n"
+                                 "       netconf dns auto|ADDRESS\n"
+                                 "       netconf ip6 auto|off\n"
+                                 "       netconf reload                       read /etc/network.cfg again\n");
+            return;
+        }
+        if (only_root()) return;
+        const char* wrong = 0;
+        if (reload) net_settings_reload();
+        else wrong = net_settings_change(args);
+        if (wrong) {
+            terminal_writestring("netconf: ");
+            terminal_writestring(wrong);
+            terminal_writestring("\n");
+            return;
+        }
+    }
+    say_wrong();
+    show();
+}
+
 void cmd_dhcp(void) {
+    if (net_ip_fixed()) { terminal_writestring("The address is fixed (to change that: netconf ip dhcp)\n"); return; }
     terminal_writestring("Requesting lease...\n");
     int r = net_dhcp_start();
-    if (r == 1) { terminal_writestring("Lease acquired\n"); cmd_netconf(); }
+    if (r == 1) { terminal_writestring("Lease acquired\n"); show(); }
     else if (r == 0) terminal_writestring("No DHCP server answered; configuration unchanged\n");
     else terminal_writestring("No supported network device\n");
 }

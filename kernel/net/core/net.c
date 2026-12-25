@@ -9,12 +9,6 @@ net_status_t net_status;
 net_config_t net_cfg;
 net_config6_t net_cfg6;
 
-/* QEMU user-mode networking defaults, used when no DHCP server answers. */
-#define FALLBACK_IP      0x0A00020FU   /* 10.0.2.15 */
-#define FALLBACK_MASK    0xFFFFFF00U
-#define FALLBACK_GATEWAY 0x0A000202U   /* 10.0.2.2  */
-#define FALLBACK_DNS     0x0A000203U   /* 10.0.2.3  */
-
 static volatile int poll_active;
 
 const char* net_driver_name(net_driver_t driver) {
@@ -29,15 +23,6 @@ const net_status_t* net_get_status(void) { return &net_status; }
 const net_config_t* net_get_config(void) { return &net_cfg; }
 const net_config6_t* net_get_config6(void) { return &net_cfg6; }
 int net_in_poll(void) { return poll_active; }
-
-static void apply_fallback(void) {
-    net_cfg.ip = FALLBACK_IP;
-    net_cfg.mask = FALLBACK_MASK;
-    net_cfg.gateway = FALLBACK_GATEWAY;
-    net_cfg.dns = FALLBACK_DNS;
-    net_cfg.dhcp = 0;
-    net_cfg.configured = 1;
-}
 
 void net_init(void) {
     memset(&net_status, 0, sizeof(net_status));
@@ -64,14 +49,6 @@ void net_init(void) {
 
         klog_info(net_status.driver == NET_DRIVER_NE2000 ? "Network device initialized: NE2000"
                                                         : "Network device initialized: virtio-net");
-        klog_info("Requesting IP configuration via DHCP...");
-        if (net_dhcp_start() == 1) {
-            klog_info("DHCP lease acquired");
-        } else {
-            klog_warn("No DHCP answer - using 10.0.2.15/24 defaults");
-            apply_fallback();
-        }
-        ip6_start();
         return;
     }
 

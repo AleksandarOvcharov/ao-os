@@ -11,7 +11,7 @@ static void say_wrong(int line) {
     terminal_writestring(": nothing comes in until it is right\n");
 }
 
-/* At boot, before anything listens. */
+/* At boot, when the screen is the shell's: says what is wrong. */
 void firewall_start(void) {
     int wrong = firewall_load();
     if (wrong) say_wrong(wrong);
