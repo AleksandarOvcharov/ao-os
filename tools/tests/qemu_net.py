@@ -191,7 +191,9 @@ def firewall():
         check("a page from outside", q, page, r"it came over the network\s+HTTP 200")
         check("datagrams get their answers", q, "udpping.aob 10.0.2.2 %d" % echo.getsockname()[1], r"failures: 0 of udpping")
         check("a new address", q, "dhcp", r"10\.0\.2\.15")
-        check("a server for this network", q, "firewall add 1 allow in tcp port 80 from 10.0.2.0/24", r"^ 1 +allow in tcp port 80 from 10\.0\.2\.0/24 +used 0\s+2 +deny in +used [1-9]")
+        q.type("clear\n"); q.type("firewall add 1 allow in tcp port 80 from 10.0.2.0/24\n"); time.sleep(1)
+        # again: who was refused above may try once more now, and the server writes that between the rules
+        check("a server for this network", q, "firewall", r"^ 1 +allow in tcp port 80 from 10\.0\.2\.0/24 +used \d+\s+2 +deny in +used [1-9]", every=3)
         good("it is reached again", b"Served by AO OS" in fetch(one))
         check("a place that is forbidden", q, "firewall add deny out tcp port %d" % web.server_port, r"^ 3 +deny out tcp port")
         check("is not reached", q, page, r"^wget failed: could not connect", 10)

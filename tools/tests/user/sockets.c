@@ -89,9 +89,9 @@ void _start(void) {
         room = ao_poll(&one, 1, 200);
     }
     check("a full one", n == AO_NET_TIMEOUT && !room && taken > 8192);
-    start = ao_uptime();
     ao_sock_option(quiet, AO_SEND_TIMEOUT, 50);
-    check("a time to send", ao_send(quiet, zeros, sizeof zeros) == AO_NET_TIMEOUT && near(ao_uptime() - start, 50));
+    do start = ao_uptime(); while ((n = ao_send(quiet, zeros, sizeof zeros)) > 0);      /* the other computer may have found more room */
+    check("a time to send", n == AO_NET_TIMEOUT && near(ao_uptime() - start, 50));
     start = ao_uptime();
     check("closing does not wait", ao_sockclose(quiet) == 0 && near(ao_uptime() - start, 0) && ao_recv(quiet, &c, 1) == AO_NET_ERR);
 
