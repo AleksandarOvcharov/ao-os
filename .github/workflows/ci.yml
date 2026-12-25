@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'aode-*']
+    branches: [main, 'aode-*', 'phase*']
     paths-ignore: ['documentation/**', '**.md']
   pull_request:
 
