@@ -12,6 +12,7 @@
 
 typedef struct {
     uint16_t mode;
+    uint32_t user, group;
     uint32_t flags;
     uint64_t size;
     uint8_t map[60];                /* where its blocks are, or the text of a short link */
@@ -24,6 +25,7 @@ typedef struct {
     uint64_t blocks, groups_at;     /* groups_at: the block where the descriptors begin */
     uint32_t dir;                   /* the current directory's inode */
     char cwd[FS_MAX_FILENAME];
+    int guarded;                    /* files have owners. Not on USB: there the numbers are those of another computer */
     /* For writing only */
     int writable;                   /* 0 also after an error: what is on the disk is then not known */
     int checksums;                  /* CRC16: of the groups; CRC32C: of everything */
@@ -52,7 +54,7 @@ enum { NO_CHECKSUMS, CRC16, CRC32C };
 
 /* Where things are in an inode on the disk */
 enum { I_MODE = 0, I_UID = 2, I_SIZE = 4, I_ATIME = 8, I_CTIME = 12, I_MTIME = 16, I_DTIME = 20, I_GID = 24, I_LINKS = 26, I_SECTORS = 28, I_FLAGS = 32,
-       I_MAP = 40, I_GENERATION = 100, I_ATTRIBUTES = 104, I_SIZE_HIGH = 108, I_SECTORS_HIGH = 116, I_ATTRIBUTES_HIGH = 118, I_CHECKSUM = 124,
+       I_MAP = 40, I_GENERATION = 100, I_ATTRIBUTES = 104, I_SIZE_HIGH = 108, I_SECTORS_HIGH = 116, I_ATTRIBUTES_HIGH = 118, I_UID_HIGH = 120, I_GID_HIGH = 122, I_CHECKSUM = 124,
        I_EXTRA = 128, I_CHECKSUM_HIGH = 130, I_CTIME_EXTRA = 132, I_MADE = 144 };
 /* in a group's descriptor; the upper halves are 32 bytes further on */
 enum { G_BLOCK_MAP = 0, G_INODE_MAP = 4, G_INODES = 8, G_FREE_BLOCKS = 12, G_FREE_INODES = 14, G_DIRS = 16, G_FLAGS = 18, G_BLOCK_MAP_SUM = 24,
@@ -111,6 +113,8 @@ uint32_t now(void);
 int inode_place(uint32_t number, uint64_t* block, uint32_t* at);
 void inode_parse(const uint8_t* raw, inode_t* node);
 int inode_read(uint32_t number, inode_t* node);
+enum { MAY_ENTER = 1, MAY_WRITE = 2, MAY_READ = 4 };
+int inode_may(const inode_t* node, int what);   /* 1 if the user who asks may do all of it */
 int inode_map(const inode_t* node, uint64_t n, uint64_t* block, uint32_t* run);     /* where block n of it is, or 0 for a hole, and how many follow it there */
 int inode_data(const inode_t* node, uint64_t offset, void* out, uint32_t len);  /* all of it is before the end of the file */
 

@@ -42,7 +42,7 @@ static int open_dir(uint32_t number, walk_t* w) {
 
 int name_find(uint32_t dir, const char* name, size_t len, uint32_t* number, walk_t* w) {
     char there[FS_MAX_FILENAME];
-    if (open_dir(dir, w) != 0) return -1;
+    if (open_dir(dir, w) != 0 || !inode_may(&w->node, MAY_ENTER)) return -1;
     while (next_name(w, number, there) == 1) if (strlen(there) == len && memcmp(there, name, len) == 0) return 0;
     return -1;
 }
@@ -87,7 +87,7 @@ int ext4_list(fs_file_info_t** files, int* count) {
     static uint32_t numbers[MAX_LIST];
     walk_t w;
     int n = 0, r = 0;
-    if (open_dir(vol->dir, &w) != 0) return -1;
+    if (open_dir(vol->dir, &w) != 0 || !inode_may(&w.node, MAY_READ)) return -1;
     while (n < MAX_LIST && (r = next_name(&w, &numbers[n], list[n].name)) == 1)
         if (strcmp(list[n].name, ".") != 0 && strcmp(list[n].name, "..") != 0) n++;
     if (r < 0 && !n) return -1;
@@ -111,7 +111,7 @@ int ext4_chdir(const char* name) {
     if (!name || !*name || strcmp(name, "/") == 0) { vol->dir = ROOT_INODE; strcpy(vol->cwd, "/"); return 0; }
     size_t n = strlen(vol->cwd), len = strlen(name);
     int up = strcmp(name, "..") == 0;
-    if ((!up && n + len + 2 > sizeof vol->cwd) || path_find(name, &number, &node) != 0 || (node.mode & MODE_KIND) != MODE_DIR) return -1;
+    if ((!up && n + len + 2 > sizeof vol->cwd) || path_find(name, &number, &node) != 0 || (node.mode & MODE_KIND) != MODE_DIR || !inode_may(&node, MAY_ENTER)) return -1;
     vol->dir = number;
     if (up) {
         while (n > 1 && vol->cwd[n - 1] != '/') n--;

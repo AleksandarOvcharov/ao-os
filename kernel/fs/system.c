@@ -96,6 +96,7 @@ int fs_is_system(const char* name) {
     if (vfs_full_path(full, sizeof full, name) == 0) {
         is = same(full, VERSION_FILE);
         for (int i = 0; i < FOLDERS; i++) is |= same(full, folders[i]);
+        is |= fs_user() != 0 && strncmp(full, FS_BOOT "/", sizeof FS_BOOT) == 0;     /* FAT has no owners */
         for (int i = 0; i < app_count; i++) is |= same(full, app_path(i, path));
     }
     fs_unlock();

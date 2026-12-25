@@ -1,6 +1,7 @@
 /* The process table and simple queries. */
 #include "process_internal.h"
 #include "entropy.h"
+#include "fs.h"
 #include "terminal.h"
 
 process_t processes[MAX_PROCESSES];
@@ -31,6 +32,7 @@ void process_init(void) {
     p->is_user = 0;
     p->term = 0;
     strcpy(p->cwd, "/");
+    strcpy(p->home, FS_HOME);
     p->kernel_stack = (uint8_t*)stack_bottom;
     vmm_guard_page(stack_guard);
     p->kernel_stack_top = (uint64_t)(uintptr_t)stack_top;
@@ -54,6 +56,11 @@ process_t* process_get_current(void) {
     process_t* t = this_cpu()->current;
     arch_irq_restore(flags);
     return t ? t->program : 0;
+}
+
+int process_may_end(const process_t* p) {
+    uint32_t user = process_get_current()->user;
+    return user == 0 || p->user == user;
 }
 
 process_t* process_get(uint64_t pid) {

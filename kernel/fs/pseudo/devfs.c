@@ -33,5 +33,5 @@ const vfs_ops_t dev_ops = {
     "devfs",
     readonly_fail, dev_read, path_fail, dev_list,
     path_fail, path_fail, chdir_flat, dev_cwd, ramfs_disk_info,
-    0, 0, 0, 0, 0, 1
+    0, 0, 0, 0, 0, 1, 0, 0
 };

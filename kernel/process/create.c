@@ -82,6 +82,8 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
     }
     for (int i = 0; i < HANDLES_STD; i++) p->handles[i].kind = HANDLE_TERMINAL;
     strcpy(p->cwd, parent->cwd);
+    strcpy(p->home, parent->home);
+    p->user = parent->user;
 
     cpu_context_t* ctx = process_first_context(p, entry_point);
     if (is_user) {

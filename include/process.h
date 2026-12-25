@@ -103,6 +103,8 @@ typedef struct process {
     uint64_t sig_restorer;      /* user code that calls SYS_SIGRETURN */
     int in_signal;              /* a handler is running: others wait */
 
+    uint32_t user;              /* whose it is, its parent's; 0: the system's, which may do everything (user.h) */
+    char home[32];              /* the folder with that user's files */
     char cwd[256];              /* current directory (absolute path), starts as the parent's */
     uint32_t may;               /* a program's rights: AOB_READ and so on (aob.h) */
     uint64_t image_start, image_end;    /* code and variables */
@@ -114,6 +116,7 @@ void process_init(void);
 process_t* process_create(const char* name, uint64_t entry_point, int is_user);
 void process_terminate(uint64_t pid);
 process_t* process_get_current(void);       /* the program; thread_current() is the thread */
+int process_may_end(const process_t* p);    /* whether the current one's user may */
 process_t* process_get(uint64_t pid);       /* a program, not a thread */
 void process_exit(int exit_code);
 void process_wait(uint64_t pid);

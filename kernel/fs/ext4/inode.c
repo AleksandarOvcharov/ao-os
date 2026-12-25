@@ -13,7 +13,16 @@ int inode_place(uint32_t number, uint64_t* block, uint32_t* at) {
     return 0;
 }
 
+/* shortcut: a group is only its user's own, with the same number; more when several users share files. */
+int inode_may(const inode_t* node, int what) {
+    uint32_t user = fs_user();
+    if (!vol->guarded || user == 0) return 1;
+    return (node->mode >> (node->user == user ? 6 : node->group == user ? 3 : 0) & what) == what;
+}
+
 void inode_parse(const uint8_t* raw, inode_t* node) {
+    node->user = get16(raw + I_UID) | (uint32_t)get16(raw + I_UID_HIGH) << 16;
+    node->group = get16(raw + I_GID) | (uint32_t)get16(raw + I_GID_HIGH) << 16;
     node->mode = get16(raw + I_MODE);
     node->flags = get32(raw + I_FLAGS);
     node->size = (uint64_t)get32(raw + I_SIZE_HIGH) << 32 | get32(raw + I_SIZE);

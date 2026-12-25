@@ -81,5 +81,5 @@ const vfs_ops_t proc_ops = {
     "procfs",
     readonly_fail, proc_read, path_fail, proc_list,
     path_fail, path_fail, proc_chdir, proc_cwd, ramfs_disk_info,
-    0, 0, 0, 0, 0, 1
+    0, 0, 0, 0, 0, 1, 0, 0
 };

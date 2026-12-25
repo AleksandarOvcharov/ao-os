@@ -3,7 +3,7 @@
 
 static int find_file(const char* name, inode_t* node) {
     uint32_t number;
-    return path_find(name, &number, node) == 0 && (node->mode & MODE_KIND) == MODE_FILE ? 0 : -1;
+    return path_find(name, &number, node) == 0 && (node->mode & MODE_KIND) == MODE_FILE && inode_may(node, MAY_READ) ? 0 : -1;
 }
 
 int ext4_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size) {

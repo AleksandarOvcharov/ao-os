@@ -6,7 +6,14 @@
 #define PIECE 65536u                            /* bytes written in one change */
 #define MOST_LINKS 65000
 
-/* A new inode, not yet in any directory. The owner is that of the directory. */
+static void set_owner(uint8_t* raw, uint32_t user, uint32_t group) {
+    put16(raw + I_UID, user);
+    put16(raw + I_UID_HIGH, user >> 16);
+    put16(raw + I_GID, group);
+    put16(raw + I_GID_HIGH, group >> 16);
+}
+
+/* A new inode, not yet in any directory. */
 static int make(uint32_t dir, int mode, node_t* n) {
     uint64_t block;
     uint32_t at, number = inode_take(dir, (mode & MODE_KIND) == MODE_DIR), time = now();
@@ -18,9 +25,9 @@ static int make(uint32_t dir, int mode, node_t* n) {
     uint32_t generation = get32(raw + I_GENERATION) + 1;                        /* another file than the one that had this number */
     memset(raw, 0, vol->inode_size);
     put16(raw + I_MODE, (uint32_t)mode);
-    put16(raw + I_UID, get16(parent.raw + I_UID));
-    put16(raw + I_GID, get16(parent.raw + I_GID));
-    memcpy(raw + 120, parent.raw + 120, 4);                                     /* their upper halves */
+    inode_t above;
+    inode_parse(parent.raw, &above);
+    set_owner(raw, vol->guarded ? fs_user() : above.user, vol->guarded ? fs_user() : above.group);
     for (int i = I_ATIME; i <= I_MTIME; i += 4) put32(raw + i, time);
     put32(raw + I_GENERATION, generation);
     put32(raw + I_FLAGS, FLAG_EXTENTS);
@@ -111,6 +118,12 @@ static int find_here(const char* name, uint32_t* number) {
     return name && *name && strcmp(name, ".") != 0 && strcmp(name, "..") != 0 ? name_find(vol->dir, name, strlen(name), number, &w) : -1;
 }
 
+/* Names in the current directory. */
+static int may_change_here(void) {
+    inode_t dir;
+    return vol->writable && inode_read(vol->dir, &dir) == 0 && inode_may(&dir, MAY_WRITE | MAY_ENTER);
+}
+
 /* Extended attributes in a block of their own may have several owners. */
 static int has_attributes(const node_t* n) { return get32(n->raw + I_ATTRIBUTES) || get16(n->raw + I_ATTRIBUTES_HIGH); }
 
@@ -120,7 +133,7 @@ int ext4_create(const char* name, const char* data, uint32_t size) {
     node_t n, file;
     if (!vol->writable || size > 0x7FFFFFFF || !name || !*name) return -1;
     int there = path_find(name, &number, &old) == 0;
-    if (there ? (old.mode & MODE_KIND) != MODE_FILE || !(old.flags & FLAG_EXTENTS) : find_here(name, &here) == 0 || strcmp(name, "..") == 0) return -1;
+    if (there ? (old.mode & MODE_KIND) != MODE_FILE || !(old.flags & FLAG_EXTENTS) || !inode_may(&old, MAY_WRITE) : !may_change_here() || find_here(name, &here) == 0 || strcmp(name, "..") == 0) return -1;
 
     if (make(vol->dir, MODE_FILE | 0644, &n) != 0) return fail();
     node_seal(&n);
@@ -157,7 +170,7 @@ int ext4_write_at(const char* name, uint32_t offset, const char* data, uint32_t 
     uint32_t number, run, bs = vol->block_size, done = 0;
     inode_t file;
     node_t n;
-    if (!vol->writable || path_find(name, &number, &file) != 0 || (file.mode & MODE_KIND) != MODE_FILE || offset > file.size || file.size + len > 0x7FFFFFFF) return -1;
+    if (!vol->writable || path_find(name, &number, &file) != 0 || (file.mode & MODE_KIND) != MODE_FILE || !inode_may(&file, MAY_WRITE) || offset > file.size || file.size + len > 0x7FFFFFFF) return -1;
     uint32_t over = file.size - offset < len ? (uint32_t)(file.size - offset) : len;
     if (node_open(number, &n) != 0 || !(file.flags & FLAG_EXTENTS)) return fail();
     for (int write = 0; write < 2; write++)     /* first only looking: there may be a hole */
@@ -182,7 +195,7 @@ int ext4_write_at(const char* name, uint32_t offset, const char* data, uint32_t 
 static int remove(const char* name, int dir) {
     uint32_t number;
     node_t n, parent;
-    if (!vol->writable || find_here(name, &number) != 0) return -1;
+    if (!may_change_here() || find_here(name, &number) != 0) return -1;
     if (node_open(number, &n) != 0 || ((get16(n.raw + I_MODE) & MODE_KIND) == MODE_DIR) != dir || (dir && dir_empty(number) != 0)) return fail();
     uint32_t links = get16(n.raw + I_LINKS);
     if (!links) return fail();
@@ -212,7 +225,7 @@ int ext4_rmdir(const char* name) { return remove(name, 1); }
 int ext4_mkdir(const char* name) {
     uint32_t number;
     node_t n, parent;
-    if (!vol->writable || !name || !*name || strcmp(name, ".") == 0 || strcmp(name, "..") == 0 || find_here(name, &number) == 0) return -1;
+    if (!may_change_here() || !name || !*name || strcmp(name, ".") == 0 || strcmp(name, "..") == 0 || find_here(name, &number) == 0) return -1;
     if (make(vol->dir, MODE_DIR | 0755, &n) != 0 || dir_make(&n, vol->dir) != 0) return fail();
     put16(n.raw + I_LINKS, 2);
     node_seal(&n);
@@ -228,10 +241,32 @@ int ext4_rename(const char* from, const char* to) {
     static const uint8_t kinds[16] = { [1] = 5, [2] = 3, [4] = 2, [6] = 4, [8] = 1, [10] = 7, [12] = 6 };       /* as directories have them */
     uint32_t number, other;
     node_t n;
-    if (!vol->writable || find_here(from, &number) != 0) return -1;
+    if (!may_change_here() || find_here(from, &number) != 0) return -1;
     if (strcmp(from, to) == 0) return 0;
     if (find_here(to, &other) == 0 || node_open(number, &n) != 0) return fail();
     touch(&n, 0);
     if (entry_add(vol->dir, to, number, kinds[get16(n.raw + I_MODE) >> 12]) != 0 || entry_remove(vol->dir, from) != 0) return fail();
+    return commit();
+}
+
+int ext4_get_access(const char* name, fs_access_t* a) {
+    uint32_t number;
+    inode_t node;
+    if (path_find(name, &number, &node) != 0) return -1;
+    *a = (fs_access_t){ node.user, node.mode & 0777 };
+    return 0;
+}
+
+/* The owner may change the mode, and only the system the owner. */
+int ext4_set_access(const char* name, const fs_access_t* a) {
+    uint32_t number;
+    inode_t node;
+    node_t n;
+    if (!vol->writable || path_find(name, &number, &node) != 0) return -1;
+    if (vol->guarded && fs_user() != 0 && (fs_user() != node.user || a->user != node.user)) return -1;
+    if (node_open(number, &n) != 0) return fail();
+    put16(n.raw + I_MODE, (uint32_t)((node.mode & MODE_KIND) | (a->mode & 0777)));
+    if (a->user != node.user) set_owner(n.raw, a->user, a->user);
+    touch(&n, 0);
     return commit();
 }

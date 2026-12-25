@@ -26,6 +26,8 @@ typedef struct {
     void (*use)(int volume);
     int volume;
     int shown;                      /* the directory above lists the place where it is mounted */
+    int (*get_access)(const char* path, fs_access_t* a);    /* 0: its files have no owners */
+    int (*set_access)(const char* path, const fs_access_t* a);
 } vfs_ops_t;
 
 void vfs_init(void);
@@ -44,6 +46,8 @@ int vfs_rename(const char* path, const char* name);
 int vfs_list(fs_file_info_t** files, int* count);
 int vfs_mkdir(const char* path);
 int vfs_rmdir(const char* path);
+int vfs_get_access(const char* path, fs_access_t* a);
+int vfs_set_access(const char* path, const fs_access_t* a);
 int vfs_chdir(const char* path);
 const char* vfs_getcwd(void);
 int vfs_go(const char* dir);        /* to the directory with this absolute path; -1: stopped on the way */

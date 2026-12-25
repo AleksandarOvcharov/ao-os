@@ -112,6 +112,7 @@ int ext4_mount(int volume, uint32_t disk, uint32_t start, int kind) {
     if (kind != PARTITION_NONE && kind != PARTITION_GPT && kind != LINUX) return -1;
     disk_select(disk);
     memset(vol, 0, sizeof *vol);
+    vol->guarded = volume == 0;
     vol->disk = disk;
     vol->start = start;
     if (start > 0xFFFFFFFF - 3 || super_read((uint8_t*)&s) != 0 || s.magic != 0xEF53) return -1;

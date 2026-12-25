@@ -105,3 +105,15 @@ int vfs_rmdir(const char* path) {
     if (vfs_open_path(path, &p) != 0) return -1;
     return vfs_close_path(&p, p.ops->rmdir ? p.ops->rmdir(p.name) : -1);
 }
+
+int vfs_get_access(const char* path, fs_access_t* a) {
+    place_t p;
+    if (vfs_open_path(path, &p) != 0) return -1;
+    return vfs_close_path(&p, p.ops->get_access ? p.ops->get_access(p.name, a) : -1);
+}
+
+int vfs_set_access(const char* path, const fs_access_t* a) {
+    place_t p;
+    if (vfs_open_path(path, &p) != 0) return -1;
+    return vfs_close_path(&p, p.ops->set_access ? p.ops->set_access(p.name, a) : -1);
+}

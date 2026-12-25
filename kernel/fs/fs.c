@@ -105,6 +105,22 @@ int fs_cwd_lost(void) {
     return lost;
 }
 
+uint32_t fs_user(void) { return process_get_current()->user; }
+
+int fs_get_access(const char* name, fs_access_t* a) {
+    fs_lock();
+    int r = vfs_get_access(name, a);
+    fs_unlock();
+    return r;
+}
+
+int fs_set_access(const char* name, const fs_access_t* a) {
+    fs_lock();
+    int r = vfs_set_access(name, a);
+    fs_unlock();
+    return r;
+}
+
 const char* fs_getcwd(void) { return process_get_current()->cwd; }
 
 int fs_create(const char* name, const char* data, uint32_t size) {
@@ -158,7 +174,7 @@ const char* fs_get_type(void) {
 
 int fs_mkdir(const char* name) {
     fs_lock();
-    int r = vfs_mkdir(name);
+    int r = fs_is_system(name) ? -1 : vfs_mkdir(name);
     fs_unlock();
     return r;
 }
