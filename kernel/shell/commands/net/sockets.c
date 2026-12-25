@@ -6,7 +6,7 @@ void cmd_udp_send(const char* args) {
         terminal_writestring("Usage: udp-send <ip> <port> <text>\n");
         return;
     }
-    char ipbuf[32];
+    char ipbuf[64];
     int i = 0, j = 0;
     while (args[i] && args[i] != ' ' && j < (int)sizeof(ipbuf) - 1) ipbuf[j++] = args[i++];
     ipbuf[j] = '\0';
@@ -18,9 +18,9 @@ void cmd_udp_send(const char* args) {
         terminal_writestring("Usage: udp-send <ip> <port> <text>\n");
         return;
     }
-    uint32_t ip = net_parse_ipv4(ipbuf);
-    if (!ip) {
-        terminal_writestring("Invalid IPv4 address\n");
+    net_addr_t ip;
+    if (!net_parse_addr(ipbuf, &ip)) {
+        terminal_writestring("Invalid address\n");
         return;
     }
     uint16_t len = (uint16_t)strlen(&args[i]);
@@ -42,7 +42,7 @@ void cmd_tcp_connect(const char* args) {
         terminal_writestring("Usage: tcp-connect <host|ip> <port>\n");
         return;
     }
-    char ipbuf[32];
+    char ipbuf[64];
     int i = 0, j = 0;
     while (args[i] && args[i] != ' ' && j < (int)sizeof(ipbuf) - 1) ipbuf[j++] = args[i++];
     ipbuf[j] = '\0';
@@ -53,14 +53,14 @@ void cmd_tcp_connect(const char* args) {
         terminal_writestring("Usage: tcp-connect <host|ip> <port>\n");
         return;
     }
-    uint32_t ip = 0;
-    if (net_dns_resolve(ipbuf, &ip) != 1) {
+    net_host_t host;
+    if (net_dns_resolve(ipbuf, &host) != 1) {
         terminal_writestring("Could not resolve host\n");
         return;
     }
-    int r = net_tcp_connect(ip, (uint16_t)port);
+    int r = net_tcp_connect(&host, (uint16_t)port);
     if (r > 0) terminal_writestring("connected\n");
-    else if (r == 0) terminal_writestring("tcp-connect timed out or ARP unresolved\n");
+    else if (r == 0) terminal_writestring("tcp-connect timed out or next hop unresolved\n");
     else terminal_writestring("tcp-connect failed: no supported NIC or TX error\n");
 }
 

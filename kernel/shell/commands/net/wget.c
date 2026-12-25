@@ -75,7 +75,7 @@ void cmd_wget(const char* args) {
     terminal_writestring(", ");
     put_u32(res.body_bytes);
     terminal_writestring(" bytes from ");
-    put_ip(res.server_ip);
+    put_addr(res.server);
     terminal_writestring(" (");
     terminal_writestring(res.final_url);
     terminal_writestring(")\n");

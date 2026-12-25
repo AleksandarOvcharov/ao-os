@@ -41,25 +41,25 @@ void cmd_netstat(void) {
         print_hex16((uint16_t)s->io_base);
         terminal_writestring("\n");
     }
-    terminal_writestring("Protocols:     ARP cache, IPv4 dispatch, ICMP echo TX/RX\n");
+    terminal_writestring("Protocols:     IPv4 (ARP, DHCP, ICMP), IPv6 (NDP, SLAAC, ICMPv6, MLD), UDP, TCP\n");
 }
 
 void cmd_ping(const char* args) {
     if (!args || !*args) {
-        terminal_writestring("Usage: ping <host|ipv4>\n");
+        terminal_writestring("Usage: ping <host|address>\n");
         return;
     }
-    uint32_t ip = 0;
-    if (net_dns_resolve(args, &ip) != 1) {
+    net_host_t host;
+    if (net_dns_resolve(args, &host) != 1) {
         terminal_writestring("ping: could not resolve host\n");
         return;
     }
     for (int i = 0; i < 4; i++) {
         uint32_t ms = 0;
-        int r = net_ping_rtt(ip, &ms);
+        int r = net_ping_rtt(host.a[0], &ms);
         if (r > 0) {
             terminal_writestring("reply from ");
-            print_ip_addr(ip);
+            put_addr(host.a[0]);
             terminal_writestring(": time=");
             print_uint32(ms);
             terminal_writestring(" ms\n");

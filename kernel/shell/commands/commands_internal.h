@@ -43,8 +43,8 @@ void print_size(size_t bytes);
 void print_2digit(uint8_t val);
 void put_u32(uint32_t n);
 void put_ip(uint32_t ip);
+void put_addr(net_addr_t a);
 void put_mac(const uint8_t* m);
 void print_hex16(uint16_t v);
-void print_ip_addr(uint32_t ip);
 
 #endif
