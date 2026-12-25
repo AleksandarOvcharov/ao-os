@@ -2,6 +2,13 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - ext4, for reading
+
+- Sticks and disks on USB with ext2, ext3 or ext4 show up at `/usb`, `/usb2` and `/usb3` like those with FAT. AO OS reads their files, folders and links and never writes to them.
+- On a disk with several partitions the first one with FAT or ext4 is used, and the firmware's own only if there is no other.
+- One that Linux did not unmount cleanly is not mounted: its last changes may be in the journal only.
+- Tests: `make test-ext4`, and a new part `linux` in `make test-qemu-usb`.
+
 ## Unreleased - GPT
 
 - `install` puts AO OS into a partition of a GPT on the eMMC or NVMe drive, so that firmware which wants a table finds it; it starts on a BIOS and on UEFI.
