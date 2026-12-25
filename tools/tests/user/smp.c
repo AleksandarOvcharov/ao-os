@@ -40,6 +40,20 @@ static int together(int children, int rounds) {
     return good ? ao_uptime() - start : -1;
 }
 
+/* Two of these hand a number to each other, without the kernel. If they run at the same time that takes a moment; if they
+ * take turns, one does no more than one step before the other has to come. No clock could tell that on a busy computer. */
+#define STEPS 20000
+static int meet(int me) {
+    volatile int* number = ao_shared("smp-meet", 4096);
+    if ((long)number == -1) return 2;
+    int end = ao_uptime() + 1500;
+    while (*number < STEPS) {
+        for (int i = 0; i < 10000000 && *number < STEPS; i++) if (*number % 2 == me) ++*number;
+        if (ao_uptime() > end) return 1;
+    }
+    return 0;
+}
+
 /* A bit of everything that others do at the same time: files, memory, sleep, children. */
 static int busy(int n) {
     char name[] = "/tmp/smp0", data[600], back[600];
@@ -72,25 +86,28 @@ void _start(void) {
     int n = ao_argc() > 1 ? number(ao_argv(ao_argc() - 1)) : 1, status;
     if (ao_strcmp(what, "exit") == 0) ao_exit(n);
     if (ao_strcmp(what, "busy") == 0) ao_exit(busy(n));
+    if (ao_strcmp(what, "meet") == 0) ao_exit(meet(n));
     if (ao_strcmp(what, "work") == 0) { work(n); ao_exit((int)(work(1) & 63)); }
 
     /* Work that takes about a second alone */
     int start = ao_uptime(), rounds = 1;
     for (; ao_uptime() - start < 30; rounds++) work(1);
     rounds *= 3;
-    /* The shortest times: whatever else the real computer does only makes them longer */
-    int one = 0, all = 0, right = 1;
-    for (int i = 0; i < 8 && right && (i < 3 || (n > 1 && all * 4 >= one * n * 3)); i++) {
-        int a = together(1, rounds), b = together(n, rounds);
-        right = a > 0 && b > 0;
-        if (!i || a < one) one = a;
-        if (!i || b < all) all = b;
-    }
-    check("computing", right);
+    int one = together(1, rounds), all = together(n, rounds);
+    check("computing", one > 0 && all > 0);
     ao_print("ticks: 1 child "); ao_printint(one);
     ao_print(", all "); ao_printint(all); ao_print("\n");
 
     int good = 1;
+    if (n > 1) {
+        volatile int* number = ao_shared("smp-meet", 4096);
+        good = (long)number != -1 && spawn("meet", 0) > 0 && spawn("meet", 1) > 0;
+        for (int i = 0; i < 2; i++) good = ao_waitpid(-1, &status, 0) > 0 && status == 0 && good;
+        ao_print("steps: "); ao_printint(*number); ao_print("\n");
+        check("same time", good);
+    }
+
+    good = 1;
     for (int i = 0; i < 6; i++) good = spawn("busy", i) > 0 && good;
     for (int i = 0; i < 6; i++) {
         good = ao_waitpid(-1, &status, 0) > 0 && good;

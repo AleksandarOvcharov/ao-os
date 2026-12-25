@@ -40,8 +40,8 @@ def run(n):
         m = re.search(r"1 child (\d+), all (\d+)", text)
         if m:
             one, all_ = int(m.group(1)), int(m.group(2))
-            print("     %d at once: %.2f times as fast as one after the other" % (children, one * children / all_))
-            if n > 1: check("programs run at the same time", all_ < one * children * 0.75)
+            print("     %d at once: %.2f times as fast as one after the other, if this computer is not busy" % (children, one * children / all_))
+        if n > 1: check("programs run at the same time", "same time ok" in text)
         if not (done and "failures: 0" in text): print(text)
         def ticks(): return int(re.search(r":\s+(\d+)", q.cmd("xp /1dw 0x%x" % SYMS["system_ticks"])).group(1))
         since, before = time.time(), ticks(); time.sleep(3)
