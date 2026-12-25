@@ -195,6 +195,7 @@
   - TCP with sliding window and congestion control; HTTP/1.1 client
   - HTTPS: TLS 1.3 and 1.2 with certificate verification (see the README for limits)
   - TCP server side; TCP, UDP and TLS system calls for user programs (`examples/httpd.c`, `examples/fetch.c`), with poll, calls that do not wait, and timeouts
+  - Firewall: ordered rules by direction, protocol, port and address, for new connections, datagrams and pings; answers are let in
 
 ### Input
 - **Keyboard Driver**: PS/2 keyboard with interrupt-driven input (IRQ1)

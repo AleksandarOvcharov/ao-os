@@ -2,6 +2,12 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Firewall
+
+- `firewall` shows and changes rules for what may come in and go out, by protocol, port and address, for IPv4 and IPv6. Answers to what the computer itself started always come in. The rules are in `/etc/firewall.cfg`; if that file is wrong, nothing comes in. Without rules all is as before.
+- Fixed: over IPv6 the first answer to a neighbour that had been silent for a minute was lost.
+- Tests: the rules in `make test-net`, and a new part `firewall` in `make test-qemu-net`.
+
 ## Unreleased - Sockets
 
 - Programs can use many connections at once: `ao_poll` waits until one of up to 64 sockets has something to do, `ao_nonblocking` makes the calls on a socket return at once, `ao_connect_start` connects without waiting, and `ao_sock_option` sets how long receiving and sending may take. The README has a table of what they are called elsewhere.
