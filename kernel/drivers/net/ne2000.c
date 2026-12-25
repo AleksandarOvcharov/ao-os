@@ -28,9 +28,10 @@
 
 #define NE_TX_PAGE    0x40
 #define NE_RX_START   0x46
-#define NE_RX_STOP    0x80
+#define NE_RX_SMALL   0x80      /* the end with 16 KB of memory */
+#define NE_RX_LARGE   0xC0      /* and with 32 KB, as QEMU has */
 
-static uint8_t rx_boundary;
+static uint8_t rx_boundary, rx_stop;
 static uint8_t tx_frame[1536];
 
 static void ne2k_read_prom_mac(uint16_t io) {
@@ -54,6 +55,33 @@ static void ne2k_read_prom_mac(uint16_t io) {
     if (nonzero && !allff) memcpy(net_status.mac, mac, 6);
 }
 
+static void remote(uint16_t io, uint16_t addr, uint8_t command) {
+    outb(io + NE_RBCR0, 2);
+    outb(io + NE_RBCR0 + 1, 0);
+    outb(io + NE_RSAR0, (uint8_t)addr);
+    outb(io + NE_RSAR0 + 1, (uint8_t)(addr >> 8));
+    outb(io + NE_CR, command);
+}
+
+/* Is there memory of its own above the first 16 KB? The lower half is written last: it may show up there again.
+ * Several connections that answer at once fill the small one, and what does not fit is lost. */
+static int ne2k_large(uint16_t io) {
+    static const uint16_t at[] = { 0x8000, 0xBFFE, 0x4000, 0x7FFE };
+    uint16_t word;
+    outb(io + NE_CR, 0x22);
+    for (int i = 0; i < 4; i++) {
+        word = i < 2 ? 0xA55A : 0x1234;
+        remote(io, at[i], 0x12);
+        outsw(io + NE_DATA, &word, 1);
+    }
+    for (int i = 0; i < 2; i++) {
+        remote(io, at[i], 0x0A);
+        insw(io + NE_DATA, &word, 1);
+        if (word != 0xA55A) return 0;
+    }
+    return 1;
+}
+
 static void ne2k_setup(uint16_t io) {
     outb(io + NE_CR, 0x21);
     outb(io + NE_DCR, 0x49);
@@ -63,7 +91,7 @@ static void ne2k_setup(uint16_t io) {
     outb(io + NE_TCR, 0x02);
     rx_boundary = NE_RX_START;
     outb(io + NE_PSTART, NE_RX_START);
-    outb(io + NE_PSTOP, NE_RX_STOP);
+    outb(io + NE_PSTOP, rx_stop);
     outb(io + NE_BNRY, rx_boundary);
     outb(io + NE_ISR, 0xFF);
     outb(io + NE_IMR, 0x1F);
@@ -131,7 +159,7 @@ static int ne2k_receive(uint8_t* data, uint16_t* len) {
     outb(io + NE_CR, 0x22);
 
     uint8_t packet_page = (uint8_t)(rx_boundary + 1);
-    if (packet_page >= NE_RX_STOP) packet_page = NE_RX_START;
+    if (packet_page >= rx_stop) packet_page = NE_RX_START;
     if (packet_page == curr) { *len = 0; net_irq_restore(fl); return 0; }
 
     uint8_t hdr[4];
@@ -145,9 +173,9 @@ static int ne2k_receive(uint8_t* data, uint16_t* len) {
 
     uint8_t next_page = hdr[1];
     uint16_t count = (uint16_t)hdr[2] | ((uint16_t)hdr[3] << 8);
-    if (next_page < NE_RX_START || next_page >= NE_RX_STOP || count < 4 || count > 1600) {
+    if (next_page < NE_RX_START || next_page >= rx_stop || count < 4 || count > 1600) {
         net_status.rx_errors++;
-        rx_boundary = curr == NE_RX_START ? (NE_RX_STOP - 1) : (uint8_t)(curr - 1);
+        rx_boundary = curr == NE_RX_START ? (rx_stop - 1) : (uint8_t)(curr - 1);
         outb(io + NE_BNRY, rx_boundary);
         *len = 0;
         net_irq_restore(fl);
@@ -155,7 +183,7 @@ static int ne2k_receive(uint8_t* data, uint16_t* len) {
     }
 
     uint16_t payload_len = count - 4;
-    uint16_t first = (uint16_t)((NE_RX_STOP - packet_page) << 8);
+    uint16_t first = (uint16_t)((rx_stop - packet_page) << 8);
     if (first > count) first = count;
     uint16_t first_payload = first > 4 ? (uint16_t)(first - 4) : 0;
     if (first_payload > payload_len) first_payload = payload_len;
@@ -177,7 +205,7 @@ static int ne2k_receive(uint8_t* data, uint16_t* len) {
         insw(io + NE_DATA, data + first_payload, (rest + 1) / 2);
     }
 
-    rx_boundary = next_page == NE_RX_START ? (NE_RX_STOP - 1) : (uint8_t)(next_page - 1);
+    rx_boundary = next_page == NE_RX_START ? (rx_stop - 1) : (uint8_t)(next_page - 1);
     outb(io + NE_BNRY, rx_boundary);
     outb(io + NE_ISR, 0x01);
     *len = payload_len;
@@ -209,6 +237,7 @@ const nic_ops_t* ne2k_attach(const pci_device_t* dev) {
     net_status.io_base = dev->bar[0] & ~0x3U;
     uint16_t io = (uint16_t)net_status.io_base;
     ne2k_read_prom_mac(io);
+    rx_stop = ne2k_large(io) ? NE_RX_LARGE : NE_RX_SMALL;
     ne2k_setup(io);
     return &ops;
 }

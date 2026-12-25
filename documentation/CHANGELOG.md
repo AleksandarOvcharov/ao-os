@@ -7,6 +7,7 @@ All notable changes to AO OS will be documented in this file.
 - `netconf` can set a fixed IPv4 address with a gateway, the DNS server, and whether there is IPv6. The settings are in `/etc/network.cfg`; without that file all is as before.
 - The network starts after the file system, so that it can read them, and after the firewall's rules. With a fixed address nothing waits for DHCP.
 - The desktop says that the network is connected for a fixed address too.
+- Fixed: with the NE2000 card many connections that were answered at once could stall for a minute and more. The driver uses all of the card's memory now, if it has 32 KB.
 - Tests: the settings in `make test-net`, and a new part `config` in `make test-qemu-net`.
 
 ## Unreleased - Firewall
