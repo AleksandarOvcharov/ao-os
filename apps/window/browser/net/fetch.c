@@ -30,19 +30,19 @@ static int ask(const char* url, const char* from, const char* data, char* locati
     static uint8_t buf[16384];
     uint16_t port;
     int secure = 0, sock;
-    uint32_t ip;
+    ao_addr_t ip[2];
     if (parse_url(url, &secure, host, &port, path, sizeof path) != 0) { *why = "This is not a web address."; return -1; }
     if (secure) {
         sock = ao_tls_connect(host, port);
         if (sock < 0) {
             char* p = add(reason, "There is no secure connection: ");
             ao_tls_error(p, (uint32_t)(reason + sizeof reason - p));
-            *why = ao_resolve(host, &ip) != 0 ? "This site was not found." : reason;
+            *why = ao_lookup(host, ip) < 0 ? "This site was not found." : reason;
             return -1;
         }
     } else {
-        if (ao_resolve(host, &ip) != 0) { *why = "This site was not found."; return -1; }
-        sock = ao_connect(ip, port);
+        if (ao_lookup(host, ip) < 0) { *why = "This site was not found."; return -1; }
+        sock = ao_connect_host(host, port);
         if (sock < 0) { *why = "The server does not answer."; return -1; }
     }
 

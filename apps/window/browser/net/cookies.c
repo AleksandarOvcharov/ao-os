@@ -35,6 +35,7 @@ static int split(const char* url, place_t* p) {
 }
 
 static int is_number(const char* host) {
+    if (*host == '[') return 1;
     for (; *host; host++) if (*host != '.' && (*host < '0' || *host > '9')) return 0;
     return 1;
 }
