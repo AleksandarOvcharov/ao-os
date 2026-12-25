@@ -18,7 +18,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **IOMMU** (Intel VT-d): a device reaches only the memory its driver gives it, and nothing without a driver; `sysinfo` shows whether it is on and what it has stopped
 - **USB**: keyboards, mice, hubs, and sticks and disks that show up at `/usb` when plugged in (`lsusb`); needs a USB 3 (xHCI) controller
 - **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names, Cyrillic included
-- **ext2/ext3/ext4, for reading**: Linux disks on USB (`documentation/EXT4.md`)
+- **ext4**: Linux disks on USB, with the journal; ext2 and ext3 for reading (`documentation/EXT4.md`)
 - **AODE, an optional desktop**: windows, icons, a taskbar, a start menu with a search and a clipboard, with a file manager, a text editor, a drawing program, tables, a planner, the weather, games and more (`aode` starts it)
 - **A web browser**: pages as text with links, forms and cookies, over HTTPS (`browser`, or its icon on the desktop); no pictures or scripts
 - **Several terminals** on the desktop, each with its own shell, history, folder and running program
@@ -373,7 +373,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - NVMe: the first drive that works, with sectors of 512 bytes, up to 2 TB. A drive that does not answer for 10 seconds is off until the next start.
   One sector is written at a time, so installing on a large drive takes a while.
 - USB: only xHCI controllers (computers since about 2012). Sticks need FAT12/16/32, not exFAT or NTFS, and
-  512-byte sectors; only the first FAT or ext4 partition is used, in an MBR or a GPT. ext4 is read only, and not mounted if Linux did not unmount it cleanly. Pulling a stick out during a write can damage its files.
+  512-byte sectors; only the first FAT or ext4 partition is used, in an MBR or a GPT. ext4 survives that; ext2 and ext3 are read only. Pulling a stick out during a write can damage its files.
   It is slower than the hardware allows, and a hub works at USB 2 speed
 - When the computer's own disk has AO OS too, one started from a stick uses, and installs to, the computer's disk
 - Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)

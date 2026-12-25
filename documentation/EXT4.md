@@ -14,10 +14,16 @@ kernel/drivers/storage/  block_cache.c, partition.c (MBR and GPT), disk.c
 
 | File | What it does |
 |------|--------------|
-| `volume.c` | the superblock, which flags are accepted, where the inode tables are, reading bytes of a block |
+| `volume.c` | the superblock, which flags are accepted, reading and writing bytes of a block |
 | `inode.c` | an inode; which block of the disk holds block N of a file (extents, or the block lists of ext2 and ext3) |
 | `dir.c` | names, listing, the current directory, symbolic links |
 | `file.c` | reading files |
+| `write.c` | creating, writing, renaming, deleting: each as one or several changes |
+| `journal.c` | a change: collected in memory, written to the journal, then to its place; and finishing one after a power cut |
+| `alloc.c` | which blocks and inodes are free |
+| `node.c` | adding blocks to the end of a file and taking them away |
+| `entry.c` | putting names into directories and taking them out |
+| `checksum.c` | crc32c and crc16 of all that is written |
 
 `kernel/fs/removable.c` mounts a disk on USB at `/usb`, `/usb2` or `/usb3`: its first volume that is FAT or ext4, the EFI partition last.
 The computer's own drives are left alone.
@@ -26,21 +32,40 @@ The computer's own drives are left alone.
 
 - Nothing on the disk is trusted: every block number, length and count is checked before it is used, and every loop has an end.
 - A volume with a flag in `incompat` that the driver does not know is not mounted.
-- A volume that was not unmounted cleanly (`needs_recovery`) is not mounted: what is in its journal only would be missing.
+- After every change the volume is as if it had been unmounted: a stick can be pulled out at any time.
+- A volume that was not unmounted cleanly is finished from its journal, whether Linux or AO OS left it so. If that is not possible it is not mounted.
+- A volume with a flag that only matters for writing (`ro_compat`) and that the driver does not know is mounted for reading only.
 - Text is Windows-1251 inside AO OS and UTF-8 on the disk. A character that the page does not have is shown as `?`, and the file opens under that name.
 
 ## Steps
 
 1. **Reading** - done.
-2. **Writing, with the journal.** `journal.c`: read it after a crash, then write to it. A change to the file system (inode, bitmap, group,
-   directory) is collected in memory, written to the journal with its checksum, and only then to its place. `alloc.c`: blocks and inodes from the bitmaps.
-   Checksums (crc32c) of everything that is written. Needs a way to empty the drive's own cache. Tests cut the power after every single write
-   and let `e2fsck` look at the result.
+2. **Writing, with the journal** - done.
 3. **AO OS on ext4**: a small FAT partition for UEFI and the kernel, and ext4 for the rest.
 4. **Owners and permissions**, which need users first.
 
+## How a change is written
+
+1. Data goes into blocks that are free on the disk. Nothing refers to them yet. (Bytes inside a file that are replaced are written in place, as in Linux.)
+2. Everything else - inodes, maps of free blocks, groups, directories, the superblock - is changed in memory (`change()`), at most 60 blocks.
+3. `commit()`: the mark `needs_recovery` in the superblock; the start of the journal; the changed blocks and all but the first sectors of the descriptor and
+   the commit block; flush; those two sectors; flush. **From here on it has happened.** Then the blocks to their places, flush, the journal is empty, flush, the mark goes.
+
+A superblock is two sectors, and its checksum is in the second. AO OS writes only the first: four bytes that nobody reads (the end of the name of the last mount point)
+are chosen so that the checksum stays right. So a power cut cannot leave half a superblock.
+
+A new file, or the new contents of an old one, are made in an inode without a name. The superblock has its number (`s_last_orphan`) while it takes more than one change,
+so after a power cut it is found and given back. The last change gives it the name, or exchanges what is in the two inodes. Deleting is the same in the other direction.
+A file written with `ao_write` in many pieces is as long after a power cut as what had been written until then.
+
+`make test-ext4` cuts the power after every single write of ten kinds of change, also with the writes since the last flush in another order,
+and lets AO OS and `e2fsck` finish it: about 5000 cuts.
+
 ## Limits
 
-- Reading only. Blocks of 1 to 4 KB, volumes up to 2 TB, the first 4 GB of a file, 512 names in a listing (all can be opened).
-- No encrypted files, no data inside inodes (`inline_data`), no `meta_bg`.
-- Checksums are not checked.
+- ext2 (no journal) and ext3 (no extents) are for reading only, and so are volumes with `bigalloc`, quotas, `mmp`, `verity` or `casefold`, and one in which Linux crashed
+  while deleted files were still open.
+- Blocks of 1 to 4 KB, volumes up to 2 TB, files up to 4 GB for reading and 2 GB for writing, 512 names in a listing (all can be opened).
+- Holes in files are not filled. Files with extended attributes in a block of their own are not deleted. Linux's fast commits are not read.
+- A folder with an index (`dir_index`) loses it when a name is added; `e2fsck -D` makes it again. Not possible with those of tens of thousands of files.
+- No encrypted files, no data inside inodes (`inline_data`), no `meta_bg`. Checksums are checked before something is changed, not when reading.

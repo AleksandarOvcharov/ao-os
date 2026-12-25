@@ -159,7 +159,7 @@
 - **Clock**: the PIT, or the processor's own APIC timer when the PIT does not tick (`kernel/arch/x86_64/apic.c`)
 - **USB**: up to 4 xHCI controllers, hubs, devices that come and go while running (`kernel/drivers/usb/`)
   - Sticks and disks (bulk-only transport, SCSI) with FAT12/16/32, alone or in a partition (MBR or GPT), at `/usb`, `/usb2`, `/usb3`
-  - The same with ext2, ext3 and ext4 from Linux, for reading (`kernel/fs/ext4/`, `documentation/EXT4.md`)
+  - The same with ext4 from Linux, journal included, and ext2 and ext3 for reading (`kernel/fs/ext4/`, `documentation/EXT4.md`)
   - AO OS starts from a stick, keeps its files there, and installs to it
 - **RAM Filesystem (ramfs)**:
   - In-memory filesystem (data is lost on reboot)

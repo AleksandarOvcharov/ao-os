@@ -2,11 +2,12 @@
 
 All notable changes to AO OS will be documented in this file.
 
-## Unreleased - ext4, for reading
+## Unreleased - ext4
 
-- Sticks and disks on USB with ext2, ext3 or ext4 show up at `/usb`, `/usb2` and `/usb3` like those with FAT. AO OS reads their files, folders and links and never writes to them.
+- Sticks and disks on USB with ext4 show up at `/usb`, `/usb2` and `/usb3` like those with FAT, to read and to write. ext2 and ext3 are for reading only.
+- Every change goes through the journal: after a power cut, or when the stick is pulled out, a file has its old contents or its new ones. What Linux left unfinished in the journal is finished too.
 - On a disk with several partitions the first one with FAT or ext4 is used, and the firmware's own only if there is no other.
-- One that Linux did not unmount cleanly is not mounted: its last changes may be in the journal only.
+- What is written to a disk on USB is flushed out of the disk's own cache.
 - Tests: `make test-ext4`, and a new part `linux` in `make test-qemu-usb`.
 
 ## Unreleased - GPT
