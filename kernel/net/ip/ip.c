@@ -41,8 +41,9 @@ static int emit(const uint8_t* dst_mac, uint32_t src, uint32_t dst, uint8_t prot
 
 int ip_send(uint32_t dst, uint8_t proto, const void* payload, uint16_t len) {
     if (net_status.driver == NET_DRIVER_NONE) return -1;
+    if (dst == 0xFFFFFFFFu) return ip_send_broadcast(net_cfg.ip, proto, payload, len);
     uint8_t mac[6];
-    int r = arp_resolve(ip_next_hop(dst), mac);
+    int r = neigh_resolve(net_v4(ip_next_hop(dst)), mac);
     if (r != 0) return r == -1 ? -1 : -2;
     return emit(mac, net_cfg.ip, dst, proto, payload, len);
 }
@@ -86,8 +87,10 @@ void ip_input(const uint8_t* frame, uint16_t len) {
 
     switch (ip[9]) {
     case IP_PROTO_ICMP: icmp_input(ip, ihl, total); break;
-    case IP_PROTO_UDP:  udp_input(ip, ihl, total); break;
-    case IP_PROTO_TCP:  tcp_input(ip, ihl, total); break;
+    case IP_PROTO_UDP:  udp_input(net_v4(src), net_v4(dst), ip + ihl, (uint16_t)(total - ihl)); break;
+    case IP_PROTO_TCP:
+        if (net_cfg.configured) tcp_input(net_v4(src), net_v4(dst), ip + ihl, (uint16_t)(total - ihl));
+        break;
     default: break;
     }
 }
