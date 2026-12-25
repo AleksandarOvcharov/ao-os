@@ -70,10 +70,10 @@ static void ne2k_setup(uint16_t io) {
     outb(io + NE_CR, 0x61);
     outb(io + NE_CURR, NE_RX_START + 1);
     for (int i = 0; i < 6; i++) outb(io + 0x01 + i, net_status.mac[i]);
-    for (int i = 0; i < 8; i++) outb(io + 0x08 + i, 0);
+    for (int i = 0; i < 8; i++) outb(io + 0x08 + i, 0xFF);    /* every multicast group */
     outb(io + NE_CR, 0x22);
     outb(io + NE_TCR, 0x00);
-    outb(io + NE_RCR, 0x04);   /* accept unicast + broadcast */
+    outb(io + NE_RCR, 0x0C);   /* accept unicast + broadcast + multicast (IPv6) */
 }
 
 /* Receive ring overflowed: drop everything in the ring and restart it. */
