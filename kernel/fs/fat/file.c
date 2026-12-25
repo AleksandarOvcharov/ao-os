@@ -1,6 +1,23 @@
 /* Reading, writing, deleting and listing files. */
 #include "fat_internal.h"
 
+/* Moves bytes at pos in a cluster, in or out: the whole sectors up to its end at once, or a part of one. How many it moved,
+ * 0 on an error. fresh: what was there is not the file's. */
+static uint32_t move(uint32_t c, uint32_t pos, char* in, const char* out, uint32_t len, int fresh) {
+    uint32_t lba = cluster_sector(c) + pos / SECTOR_SIZE, at = pos % SECTOR_SIZE, n = bpb.sectors_per_cluster * SECTOR_SIZE - pos;
+    if (n > len) n = len;
+    if (!at && n >= SECTOR_SIZE) {
+        n -= n % SECTOR_SIZE;
+        return (in ? disk_read(lba, n / SECTOR_SIZE, (uint8_t*)in) : disk_write(lba, n / SECTOR_SIZE, (const uint8_t*)out)) == 0 ? n : 0;
+    }
+    uint8_t sec[SECTOR_SIZE] = { 0 };
+    if (n > SECTOR_SIZE - at) n = SECTOR_SIZE - at;
+    if (!(fresh && !at) && disk_read_sector(lba, sec) != 0) return 0;
+    if (in) { memcpy(in, sec + at, n); return n; }
+    memcpy(sec + at, out, n);
+    return disk_write_sector(lba, sec) == 0 ? n : 0;
+}
+
 int fat_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size) {
     fat_dir_entry_t e; if (!fat_available() || find_entry(current_cluster, name, &e, 0) || (e.attr & ATTR_DIRECTORY)) return -1;
     *size = e.size;                    /* tells the caller the file exists, even if reading fails */
@@ -9,11 +26,8 @@ int fat_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size) 
     uint32_t cycle_anchor = c, cycle_power = 1, cycle_length = 0;
     while (done < e.size) {
         if (!valid_data_cluster(c)) { *size = done; return -1; }
-        for (uint32_t s = 0; s < bpb.sectors_per_cluster && done < e.size; s++) {
-            uint8_t sec[SECTOR_SIZE]; if (disk_read_sector(cluster_sector(c) + s, sec) != 0) return -1;
-            uint32_t n = e.size - done; if (n > SECTOR_SIZE) n = SECTOR_SIZE;
-            memcpy(buffer + done, sec, n); done += n;
-        }
+        for (uint32_t pos = 0, n; pos < bpb.sectors_per_cluster * SECTOR_SIZE && done < e.size; pos += n, done += n)
+            if (!(n = move(c, pos, buffer + done, 0, e.size - done, 0))) return -1;
         if (done < e.size) {
             uint32_t next;
             int terminal;
@@ -57,11 +71,8 @@ int fat_read_at(const char* name, uint32_t offset, char* buffer, uint32_t len) {
             c = next; pos = 0;
         }
         if (!valid_data_cluster(c)) return done ? (int)done : -1;
-        uint8_t sec[SECTOR_SIZE];
-        if (disk_read_sector(cluster_sector(c) + pos / SECTOR_SIZE, sec) != 0) return done ? (int)done : -1;
-        uint32_t in_sec = pos % SECTOR_SIZE, n = SECTOR_SIZE - in_sec;
-        if (n > len - done) n = len - done;
-        memcpy(buffer + done, sec + in_sec, n);
+        uint32_t n = move(c, pos, buffer + done, 0, len - done, 0);
+        if (!n) return done ? (int)done : -1;
         done += n; pos += n;
     }
     return (int)done;
@@ -89,12 +100,8 @@ int fat_append(const char* name, const char* data, uint32_t len) {
             if (!next || fat_set(c, next) != 0) { result = -1; break; }
             c = next; pos = 0;
         }
-        uint8_t sec[SECTOR_SIZE];
-        uint32_t lba = cluster_sector(c) + pos / SECTOR_SIZE, in_sec = pos % SECTOR_SIZE, n = SECTOR_SIZE - in_sec;
-        if (n > len - done) n = len - done;
-        if (disk_read_sector(lba, sec) != 0) { result = -1; break; }
-        memcpy(sec + in_sec, data + done, n);
-        if (disk_write_sector(lba, sec) != 0) { result = -1; break; }
+        uint32_t n = move(c, pos, 0, data + done, len - done, 1);
+        if (!n) { result = -1; break; }
         done += n; pos += n;
     }
     if (first) set_entry_cluster(&e, first);
@@ -120,12 +127,8 @@ int fat_write_at(const char* name, uint32_t offset, const char* data, uint32_t l
             c = next; pos = 0;
         }
         if (!valid_data_cluster(c)) return -1;
-        uint8_t sec[SECTOR_SIZE];
-        uint32_t lba = cluster_sector(c) + pos / SECTOR_SIZE, in_sec = pos % SECTOR_SIZE, n = SECTOR_SIZE - in_sec;
-        if (n > over - done) n = over - done;
-        if (disk_read_sector(lba, sec) != 0) return -1;
-        memcpy(sec + in_sec, data + done, n);
-        if (disk_write_sector(lba, sec) != 0) return -1;
+        uint32_t n = move(c, pos, 0, data + done, over - done, 0);
+        if (!n) return -1;
         done += n; pos += n;
     }
     return len > over ? fat_append(name, data + over, len - over) : 0;
@@ -146,12 +149,8 @@ int fat_create(const char* name, const char* data, uint32_t size) {
         uint32_t c = alloc_cluster(); if (!c) { free_chain(first); return -1; }
         if (!first) first = c;
         if (prev && fat_set(prev, c) != 0) { free_chain(first); return -1; }
-        for (uint32_t s = 0; s < bpb.sectors_per_cluster && written < size; s++) {
-            uint8_t sec[SECTOR_SIZE]; memset(sec, 0, sizeof(sec));
-            uint32_t n = size - written; if (n > SECTOR_SIZE) n = SECTOR_SIZE;
-            memcpy(sec, data + written, n); if (disk_write_sector(cluster_sector(c) + s, sec) != 0) { free_chain(first); return -1; }
-            written += n;
-        }
+        for (uint32_t pos = 0, n; pos < bpb.sectors_per_cluster * SECTOR_SIZE && written < size; pos += n, written += n)
+            if (!(n = move(c, pos, 0, data + written, size - written, 1))) { free_chain(first); return -1; }
         prev = c;
     }
     set_entry_cluster(&e, first); e.size = size;

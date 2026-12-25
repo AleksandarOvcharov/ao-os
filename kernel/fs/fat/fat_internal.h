@@ -16,6 +16,10 @@
 
 #define disk_write_sector(lba, buffer) block_cache_write_sector(volume_start + (lba), buffer)
 
+#define disk_read(lba, count, buffer) block_cache_read(volume_start + (lba), count, buffer)
+
+#define disk_write(lba, count, buffer) block_cache_write(volume_start + (lba), count, buffer)
+
 #define SECTOR_SIZE 512
 
 #define DIR_ENTRY_SIZE 32
@@ -89,7 +93,8 @@ int checked_next(uint32_t c, uint32_t* next, int* terminal);
 uint32_t cluster_sector(uint32_t c);
 uint32_t fat_get(uint32_t cluster);
 int fat_set(uint32_t cluster, uint32_t value);
-uint32_t alloc_cluster(void);
+uint32_t alloc_cluster(void);        /* with what was in it before */
+int clear_cluster(uint32_t c);
 void free_chain(uint32_t c);
 int dir_read(uint32_t dir, int index, fat_dir_entry_t* e);
 int dir_write(uint32_t dir, int index, const fat_dir_entry_t* e);

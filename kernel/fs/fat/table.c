@@ -53,16 +53,22 @@ static void allocation_changed(int delta, uint32_t next_free) {
 }
 
 uint32_t alloc_cluster(void) {
-    uint8_t zero[SECTOR_SIZE]; memset(zero, 0, sizeof(zero));
     for (uint32_t c = next_free; c < cluster_count + 2; c++) {
         if (fat_get(c) == 0) {
             if (fat_set(c, variant->eoc) != 0) return 0;
-            for (uint32_t s = 0; s < bpb.sectors_per_cluster; s++)
-                if (disk_write_sector(cluster_sector(c) + s, zero) != 0) return 0;
             next_free = c + 1;
             allocation_changed(-1, c + 1);
             return c;
         }
+    }
+    return 0;
+}
+
+int clear_cluster(uint32_t c) {
+    static uint8_t zeros[8 * SECTOR_SIZE];      /* not const: that would be in the kernel's file */
+    for (uint32_t s = 0, n; s < bpb.sectors_per_cluster; s += n) {
+        n = bpb.sectors_per_cluster - s < 8 ? bpb.sectors_per_cluster - s : 8;
+        if (disk_write(cluster_sector(c) + s, n, zeros) != 0) return -1;
     }
     return 0;
 }

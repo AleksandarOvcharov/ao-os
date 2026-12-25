@@ -4,6 +4,7 @@
 int fat_mkdir(const char* name) {
     fat_dir_entry_t e; if (!name || !*name || find_entry(current_cluster, name, 0, 0) == 0) return -1;
     uint32_t c = alloc_cluster(); if (!c) return -1;
+    if (clear_cluster(c) != 0) { free_chain(c); return -1; }
     memset(&e, 0, sizeof(e)); e.attr = ATTR_DIRECTORY; set_entry_cluster(&e, c);
     fat_dir_entry_t dot; memset(&dot, 0, sizeof(dot)); memset(dot.name, ' ', 8); memset(dot.ext, ' ', 3); dot.name[0] = '.'; dot.attr = ATTR_DIRECTORY; set_entry_cluster(&dot, c); dir_write(c, 0, &dot);
     dot.name[1] = '.'; set_entry_cluster(&dot, current_cluster == root_cluster ? 0 : current_cluster); dir_write(c, 1, &dot);

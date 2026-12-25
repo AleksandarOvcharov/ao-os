@@ -59,7 +59,8 @@ int free_entries(uint32_t dir, int count) {
             uint32_t c = dir ? dir : root_cluster;
             while (1) { uint32_t next = fat_get(c); if (is_eoc(next)) break; if (next < 2) return -1; c = next; }
             uint32_t added = alloc_cluster();
-            if (!added || fat_set(c, added) != 0) return -1;
+            if (!added) return -1;
+            if (clear_cluster(added) != 0 || fat_set(c, added) != 0) { free_chain(added); return -1; }
             if (dir_read(dir, i, &e) != 0) return -1;
         }
         run = (uint8_t)e.name[0] == 0 || (uint8_t)e.name[0] == 0xE5 ? run + 1 : 0;
