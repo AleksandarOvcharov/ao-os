@@ -7,7 +7,28 @@
 
 // Network (TCP). Sockets are closed automatically when the program ends.
 #define AO_NET_ERR      (-1)
-#define AO_NET_TIMEOUT  (-2)    /* ao_accept, or ao_recv after 10 s of silence */
+#define AO_NET_TIMEOUT  (-2)    /* nothing happened within the time: 10 s for ao_recv, unless ao_sock_option says otherwise */
+
+/* How long the calls wait on this socket, in ticks (100 per second): 0 = never, AO_FOREVER. 0 = ok.
+ * AO_RECV_TIMEOUT: ao_recv, ao_recv_from, and ao_accept if it is called with 0. AO_NET_TIMEOUT when it is over.
+ * AO_SEND_TIMEOUT: ao_send, then returns how many bytes the socket took; it sends them by itself, also after ao_sockclose.
+ *                  With AO_FOREVER, as it is at first, it waits until the peer has all of them. TLS always does. */
+static inline int ao_sock_option(int sock, int option, uint32_t value) {
+    return syscall(SYS_SOCKOPTION, (uint64_t)sock, (uint64_t)option, value);
+}
+
+/* No call waits on this socket any more: ao_poll does. */
+static inline int ao_nonblocking(int sock) {
+    return ao_sock_option(sock, AO_RECV_TIMEOUT, 0) | ao_sock_option(sock, AO_SEND_TIMEOUT, 0);
+}
+
+/* Waits until one of n sockets (up to AO_POLL_MAX) can do what .want asks: AO_POLL_IN = something to receive or to
+ * accept, or the peer closed; AO_POLL_OUT = room to send, or connected. .ready says what it is, with AO_POLL_ERR (always
+ * wanted) for a connection that broke or did not come about, or a wrong socket. A negative .sock is skipped. Returns how many are ready, 0 = none within
+ * the time or a signal came, or AO_NET_ERR. timeout_ticks 0 = only look. */
+static inline int ao_poll(ao_poll_t* list, int n, uint32_t timeout_ticks) {
+    return syscall(SYS_POLL, (uintptr_t)list, (uint64_t)n, timeout_ticks);
+}
 
 /* A TCP connection to a name or an address, over IPv6 or IPv4, whichever works. A socket, or a negative error. */
 static inline int ao_connect_host(const char* host, uint16_t port) {
@@ -16,6 +37,11 @@ static inline int ao_connect_host(const char* host, uint16_t port) {
 
 /* An address of either kind, in network byte order; an IPv4 one is ::ffff:a.b.c.d. */
 typedef struct { uint8_t b[16]; } ao_addr_t;
+
+/* Like ao_connect, but does not wait: ao_poll says AO_POLL_OUT when it is connected, AO_POLL_ERR if it will not be. */
+static inline int ao_connect_start(const ao_addr_t* to, uint16_t port) {
+    return syscall(SYS_CONNECTSTART, (uintptr_t)to, port, 0);
+}
 
 /* The addresses of a name, the better one first: how many (1 or 2), or AO_NET_ERR. */
 static inline int ao_lookup(const char* name, ao_addr_t out[2]) {
@@ -42,7 +68,7 @@ static inline int ao_accept(int sock, uint32_t timeout_ticks) {
     return syscall(SYS_ACCEPT, (uint64_t)sock, timeout_ticks, 0);
 }
 
-/* Blocks until the peer has acknowledged the data; returns the bytes sent. */
+/* Waits until the peer has acknowledged the data (see AO_SEND_TIMEOUT); returns the bytes sent. */
 static inline int ao_send(int sock, const void* data, uint32_t len) {
     return syscall(SYS_SEND, (uint64_t)sock, (uintptr_t)data, len);
 }
@@ -95,7 +121,7 @@ static inline int ao_sendto(int sock, uint32_t ip, uint16_t port, const void* da
     return syscall(SYS_SENDTO, (uint64_t)sock, (uintptr_t)&msg, 0);
 }
 
-/* Bytes received and who sent them (ip 0: over IPv6), AO_NET_TIMEOUT after 10 s, or AO_NET_ERR. */
+/* Bytes received and who sent them (ip 0: over IPv6), AO_NET_TIMEOUT, or AO_NET_ERR. */
 static inline int ao_recvfrom(int sock, void* buf, uint16_t max, uint32_t* ip, uint16_t* port) {
     ao_udp_msg_t msg = { 0, 0, max, buf };
     int n = syscall(SYS_RECVFROM, (uint64_t)sock, (uintptr_t)&msg, 0);
