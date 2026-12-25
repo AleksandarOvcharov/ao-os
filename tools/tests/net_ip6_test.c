@@ -15,6 +15,8 @@ net_status_t net_status;
 net_config_t net_cfg;
 net_config6_t net_cfg6;
 
+int fw_in(int what, net_addr_t from, uint16_t port) { (void)from; (void)port; return !(fw_shut & what); }
+
 static uint32_t ticks;
 uint32_t timer_get_ticks(void) { return ++ticks / 4; }
 int net_poll(void) { return 0; }
@@ -222,6 +224,16 @@ int main(void) {
     CHECK(sent_icmp(129, &f) == 1 && memcmp(f + 58, ping + 4, 8) == 0 && net_l4_csum(me, her, IP_PROTO_ICMPV6, f + 54, 12) == 0);
     arrive(her, addr("ff02::1"), IP_PROTO_ICMPV6, 64, ping, 12);
     CHECK(sent_icmp(129, &f) == 2 && memcmp(f + 22, me.b, 16) == 0);
+    ticks += 4 * (TTL_TICKS + 1);                               /* her address is old: it is used, and asked for again */
+    count = 0;
+    arrive(her, me, IP_PROTO_ICMPV6, 64, ping, 12);
+    CHECK(sent_icmp(129, &f) == 1 && memcmp(f, her_mac, 6) == 0 && sent_icmp(135, &f) == 1);
+    neigh_learn(her, her_mac);
+    count = 0;
+    fw_shut = FW_PING;
+    arrive(her, me, IP_PROTO_ICMPV6, 64, ping, 12);
+    CHECK(sent_icmp(129, &f) == 0);
+    fw_shut = 0;
     ping[0] = 129;
     arrive(her, me, IP_PROTO_ICMPV6, 64, ping, 12);
     CHECK(answered == 5);

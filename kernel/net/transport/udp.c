@@ -83,6 +83,7 @@ void udp_input(net_addr_t src, net_addr_t dst, const uint8_t* udp, uint16_t tota
     uint16_t sport = net_bswap16(*(const uint16_t*)udp);
     uint16_t dport = net_bswap16(*(const uint16_t*)(udp + 2));
     uint16_t plen = (uint16_t)(udp_len - 8);
+    if (!fw_in_udp(dport, src, sport)) return;
 
     for (int i = 0; i < UDP_MAX_SOCKS; i++) {
         if (!socks[i].used || socks[i].port != dport) continue;
@@ -150,6 +151,7 @@ static int build_and_send(uint16_t sport, net_addr_t src, net_addr_t dst, uint16
 int udp_send_from(uint16_t sport, net_addr_t dst, uint16_t dport, const void* data, uint16_t len) {
     net_addr_t src;
     if (!net_source(dst, &src)) return -2;
+    if (!fw_out_udp(sport, dst, dport)) return -1;
     return build_and_send(sport, src, dst, dport, data, len, 0);
 }
 

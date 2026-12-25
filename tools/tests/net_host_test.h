@@ -31,4 +31,5 @@ __attribute__((unused)) static const char* t_strstr(const char* h, const char* n
     printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); } } while (0)
 #define REPORT(name) do { printf("%s %s (%d checks)\n", tests_failed ? "FAIL" : "PASS", name, tests_run); \
     return tests_failed ? 1 : 0; } while (0)
+__attribute__((unused)) static int fw_shut;       /* what the firewall refuses: FW_TCP, FW_UDP, FW_PING */
 #endif

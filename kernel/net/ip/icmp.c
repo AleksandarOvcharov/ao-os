@@ -16,7 +16,7 @@ void icmp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
 
     uint32_t src = net_bswap32(*(const uint32_t*)(ip + 12));
     if (icmp[0] == 8 && net_cfg.configured) {            /* echo request */
-        if (icmp_len > sizeof(reply_buf)) return;
+        if (icmp_len > sizeof(reply_buf) || !fw_in(FW_PING, net_v4(src), 0)) return;
         memcpy(reply_buf, icmp, icmp_len);
         reply_buf[0] = 0;
         reply_buf[2] = reply_buf[3] = 0;
@@ -36,7 +36,7 @@ void icmp_answered(net_addr_t from, uint16_t seq) {
 int net_ping_rtt(net_addr_t ip, uint32_t* rtt_ms) {
     if (net_status.driver == NET_DRIVER_NONE) return -1;
     net_addr_t src;
-    if (!net_source(ip, &src)) return 0;
+    if (!net_source(ip, &src) || !fw_out(FW_PING, ip, 0)) return 0;
     int v4 = net_is_v4(ip);
     uint8_t pkt[8 + 32];
     memset(pkt, 0, sizeof(pkt));

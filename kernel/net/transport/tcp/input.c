@@ -43,6 +43,7 @@ void tcp_input(net_addr_t src, net_addr_t dst, const uint8_t* tcp, uint16_t tcp_
             net_addr_eq(tcp_conns[i].remote, src)) { c = &tcp_conns[i]; break; }
     }
     if (!c) {
+        if (!fw_in(FW_TCP, src, dport)) return;        /* without a RST: that would tell there is a computer */
         if (tcp_listen_input(tcp, off, src, dst, sport, dport)) return;
         if (!(flags & TCP_FLAG_RST))
             tcp_send_rst_for(src, dst, sport, dport, seg_seq, seg_ack, flags,

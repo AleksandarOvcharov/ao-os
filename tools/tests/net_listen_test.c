@@ -20,6 +20,8 @@ static uint32_t ticks;
 uint32_t timer_get_ticks(void) { return ++ticks / 4; }
 int neigh_cached_or_request(net_addr_t ip) { (void)ip; return 1; }
 int neigh_cached(net_addr_t ip) { (void)ip; return 1; }
+int fw_in(int what, net_addr_t from, uint16_t port) { (void)from; (void)port; return !(fw_shut & what); }
+int fw_out(int what, net_addr_t to, uint16_t port) { (void)to; (void)port; return !(fw_shut & what); }
 net_addr_t net_next_hop(net_addr_t dst) { return dst; }
 int net_source(net_addr_t dst, net_addr_t* src) { (void)dst; *src = net_v4(net_cfg.ip); return 1; }
 
@@ -104,6 +106,23 @@ int main(void) {
     CHECK(out.flags & TCP_FLAG_RST);
 
     int l = net_tcp_listen(80, 7);
+
+    /* What the firewall refuses gets no answer at all, but a connection that is there goes on. */
+    fw_shut = FW_TCP;
+    memset(&out, 0, sizeof(out));
+    int quiet = sent;
+    inject(4000, 80, TCP_FLAG_SYN, 5000, 0, 0);
+    inject(4000, 81, TCP_FLAG_ACK, 5000, 0, 0);
+    CHECK(sent == quiet && !tcp_conns[0].in_use);
+    CHECK(net_tcp_start(net_v4(CLIENT_IP), 80, 7) == NET_TCP_ERR_DENIED && sent == quiet);
+    fw_shut = 0;
+    handshake(3999);
+    fw_shut = FW_TCP;
+    int old = net_tcp_accept(l, 5);
+    inject(3999, 80, TCP_FLAG_ACK, 5001, out.seq + 1, "on");
+    CHECK(net_tcp_read(old, buf, sizeof(buf), 5) == 2);
+    fw_shut = 0;
+    tcp_abort(&tcp_conns[old]);
     CHECK(l >= 0);
     CHECK(net_tcp_listen(80, 8) == NET_TCP_ERR_IN_USE);
     CHECK(net_tcp_accept(l, 5) == NET_TCP_ERR_TIMEOUT);

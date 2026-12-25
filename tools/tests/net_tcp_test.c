@@ -18,6 +18,8 @@ net_config_t net_cfg;
 int neigh_cached_or_request(net_addr_t ip) { (void)ip; return 1; }
 static int no_neighbour;
 int neigh_cached(net_addr_t ip) { (void)ip; return !no_neighbour; }
+int fw_in(int what, net_addr_t from, uint16_t port) { (void)from; (void)port; return !(fw_shut & what); }
+int fw_out(int what, net_addr_t to, uint16_t port) { (void)to; (void)port; return !(fw_shut & what); }
 net_addr_t net_next_hop(net_addr_t dst) { return dst; }
 int net_source(net_addr_t dst, net_addr_t* src) { (void)dst; *src = net_v4(net_cfg.ip); return 1; }
 

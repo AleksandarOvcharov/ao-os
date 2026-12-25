@@ -32,6 +32,7 @@ void tcp_free(tcp_conn_t* c) {
 static int start(net_addr_t ip, uint16_t port, uint64_t owner, int tries) {
     net_addr_t local;
     if (!net_source(ip, &local)) return NET_TCP_ERR_ROUTE;
+    if (!fw_out(FW_TCP, ip, port)) return NET_TCP_ERR_DENIED;
 
     int h = tcp_alloc(owner);
     if (h < 0) return NET_TCP_ERR_NO_SLOT;

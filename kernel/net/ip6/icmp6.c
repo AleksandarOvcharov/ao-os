@@ -35,7 +35,7 @@ void icmp6_input(net_addr_t src, net_addr_t dst, uint8_t hops, const uint8_t* ms
 
     switch (msg[0]) {
     case UNREACHABLE:       unreachable(msg, len); break;
-    case ECHO:              echo(src, dst, msg, len); break;
+    case ECHO:              if (fw_in(FW_PING, src, 0)) echo(src, dst, msg, len); break;
     case ECHO_REPLY:        icmp_answered(src, net_read16(msg + 6)); break;
     case MLD_QUERY:         mld_due = 1; break;
     case ROUTER_ADVERT:     if (near) router_advertised(src, msg, len); break;
