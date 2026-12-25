@@ -141,6 +141,7 @@ int net_ping_rtt(net_addr_t ip, uint32_t* rtt_ms);
 #define NET_TCP_ERR_TIMEOUT   (-4)
 #define NET_TCP_ERR_REFUSED   (-5)
 #define NET_TCP_ERR_IN_USE    (-6)  /* someone already listens there */
+#define NET_TCP_ERR_DENIED    (-7)  /* by the firewall */
 
 /* Tries the addresses in turn and leaves the one that answered in to->a[0]. A handle >= 0 or NET_TCP_ERR_*. */
 int  net_tcp_open(net_host_t* to, uint16_t port);

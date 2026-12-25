@@ -17,6 +17,7 @@
  *   dns.c       DNS resolver (+ cache)
  *   tcp.c       TCP (multi-connection client, retransmit, flow control)
  *   http.c      HTTP/1.1 GET client (chunked, redirects)
+ *   firewall/   what may come in and go out
  *   net.c       init, poll loop, status/formatting
  */
 
@@ -125,6 +126,15 @@ int  net_source(net_addr_t dst, net_addr_t* src);
 net_addr_t net_next_hop(net_addr_t dst);
 /* One packet of either kind. 0, -1 NIC error or too long, -2 unresolved next hop. */
 int  net_transmit(net_addr_t src, net_addr_t dst, uint8_t proto, const void* payload, uint16_t len);
+
+/* ── firewall/ ────────────────────────────────────────────────────────── */
+enum { FW_TCP = 1, FW_UDP = 2, FW_PING = 4 };
+#define FW_DHCP_PORT 68                          /* only the kernel has it, and without it there is no address */
+/* 1 = allowed. port: ours for what comes in, theirs for what goes out; 0 for a ping. */
+int  fw_in(int what, net_addr_t from, uint16_t port);
+int  fw_out(int what, net_addr_t to, uint16_t port);
+int  fw_out_udp(uint16_t port, net_addr_t to, uint16_t their_port);
+int  fw_in_udp(uint16_t port, net_addr_t from, uint16_t their_port);     /* also if it answers one of ours */
 
 /* ── ip.c ─────────────────────────────────────────────────────────────── */
 int  ip_on_link(uint32_t ip);
