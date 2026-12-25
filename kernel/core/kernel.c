@@ -20,6 +20,7 @@
 #include "crypto.h"
 #include "aob.h"
 #include "aode.h"
+#include "commands.h"
 #include "usb.h"
 #include "mmc.h"
 #include "nvme.h"
@@ -126,6 +127,7 @@ void kernel_main(void) {
     usb_start();
 
     shell_init();
+    firewall_start();
     if (fs_read_at("/etc/services.cfg", 0, 0, 0) == 0) aob_spawn(FS_BIN "service", "service run", 1, 0);
     login();
     if (aode_boot_wanted() && !stay_in_shell()) aode_start();
