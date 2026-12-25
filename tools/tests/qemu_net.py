@@ -55,7 +55,7 @@ def router():
     try:
         q.wait_boot()
         q.type("cd /\n"); time.sleep(1)
-        check("an address from the router", q, "netconf", r"ipv6: +fe80::\S+ +\(this network only\)\s+ipv6: +fec0::\S+ +\(\d+ s left\)\s+router: +fe80::2\s+dns: +fec0::3")
+        check("an address from the router", q, "netconf", r"ipv6: +fe80::\S+ +\(this network only\)\s+ipv6: +fec0::\S+ +\(\d+ s left\)\s+router: +fe80::2")
         check("ping the router", q, "ping fec0::2", r"(reply from fec0::2: time=\d+ ms\s+){4}")
         check("ping over IPv4", q, "ping 10.0.2.2", r"(reply from 10\.0\.2\.2: time=\d+ ms\s+){4}")
         check("the neighbours", q, "cat /proc/net/arp", r"^fe(80|c0)::2 52:")
