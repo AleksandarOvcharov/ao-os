@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The network under QEMU: IPv6 through a router (QEMU's own), between two computers without one, many connections at once, and the firewall.
+"""The network under QEMU: IPv6 through a router (QEMU's own), between two computers without one, many connections at once, the firewall, and the settings.
 
 Needs what qemu_files.py needs, and ::1 on this computer. Usage: python tools/tests/qemu_net.py [part ...]
 """
@@ -40,6 +40,11 @@ def check(what, q, command, text, seconds=30):
     print(("ok   " if found else "FAIL ") + what, flush=True)
     if not found: print(q.screen())
     return found
+
+def good(what, ok):
+    global failed
+    failed += not ok
+    print(("ok   " if ok else "FAIL ") + what, flush=True)
 
 def background(q, command):
     """Starts a server. What it does afterwards says whether it runs: its first words and the prompt can be mixed."""
@@ -89,6 +94,11 @@ def two():
             check("a page from the other computer", b, "fetch.aob " + here, r"HTTP/1\.\d 200")
             check("datagrams", b, "udpping.aob %s 7" % here, r"failures: 0 of udpping")
             check("nobody listens there", b, "tcp-connect %s 9" % here, r"tcp-connect timed out", 5)
+            check("an address by hand", a, "netconf ip 192.168.7.1/24", r"ip: +192\.168\.7\.1 +\(fixed\)\s+netmask: 255\.255\.255\.0\s+gateway: none")
+            check("and on the other", b, "netconf ip 192.168.7.2/24", r"ip: +192\.168\.7\.2 +\(fixed\)")
+            check("ping over IPv4", b, "ping 192.168.7.1", r"(reply from 192\.168\.7\.1: time=\d+ ms\s+){4}")
+            check("nobody gives addresses here", b, "netconf ip dhcp", r"no DHCP server answered")
+            check("so the old one stays", b, "netconf", r"ip: +192\.168\.7\.2 ")
             check("one lets nothing in", a, "firewall add deny in", r"^ 1 +deny in +used 0")
             check("no ping", b, "ping " + here, r"(request timed out.*\s+){4}")
             check("no page", b, "fetch.aob " + here, r"cannot connect|failed", 40)
@@ -109,11 +119,6 @@ def fetch(port, path="/"):
         got += more
 
 def sockets():
-    global failed
-    def good(what, ok):
-        global failed
-        failed += not ok
-        print(("ok   " if ok else "FAIL ") + what, flush=True)
     def serve(handle):
         s = socket.create_server(("127.0.0.1", 0), backlog=32)
         def loop():
@@ -203,7 +208,38 @@ def firewall():
         check("the shell answers", q, "echo still-here", r"^still-here")
     finally: q.close()
 
-PARTS = [router, two, sockets, firewall]
+def config():
+    web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    page = "wget http://10.0.2.2:%d/" % web.server_port
+    fixed = r"ip: +10\.0\.2\.50 +\(fixed\)\s+netmask: 255\.255\.255\.0\s+gateway: 10\.0\.2\.2\s+dns: +"
+    q = start("config", PORT + 8, ["-netdev", "user,id=n", "-device", "virtio-net-pci,netdev=n"])
+    try:
+        q.wait_boot(); q.type("cd /\n"); time.sleep(1)
+        check("by itself at first", q, "netconf", r"ip: +10\.0\.2\.15 +\(DHCP\)")
+        check("a gateway elsewhere", q, "netconf ip 10.0.2.50/24 10.0.3.2", r"^netconf: the gateway must be")
+        check("an address by hand", q, "netconf ip 10.0.2.50/24 10.0.2.2", fixed + "none")
+        check("a page", q, page, r"it came over the network\s+HTTP 200")
+        check("dhcp does not take it away", q, "dhcp", r"^The address is fixed")
+        check("a DNS server", q, "netconf dns 10.0.2.3", fixed + r"10\.0\.2\.3 +\(fixed\)")
+        check("no IPv6", q, "netconf ip6 off", r"ipv6: +off")
+        check("none at all", q, "ping fec0::2", r"(request timed out.*\s+){4}")
+        q.type("reboot\n"); time.sleep(4); q.wait_boot(); q.type("cd /\n"); time.sleep(1)
+        check("the same after a restart", q, "netconf", fixed + r"10\.0\.2\.3 +\(fixed\)\s+ipv6: +off")
+        check("a page again", q, page, r"it came over the network\s+HTTP 200")
+        check("IPv6 again", q, "netconf ip6 auto", r"ipv6: +fe80::")
+        time.sleep(8)
+        check("with a router", q, "netconf", r"ipv6: +fec0::\S+ +\(\d+ s left\)\s+router: +fe80::2")
+        check("DHCP again", q, "netconf ip dhcp", r"ip: +10\.0\.2\.15 +\(DHCP\)")
+        q.type("write /etc/network.cfg ip dhpc\n"); time.sleep(1)
+        check("a file that is wrong", q, "netconf reload", r"network\.cfg is wrong in line 1, and not used\s+eth0")
+        check("is not written over", q, "netconf ip6 off", r"put it right first")
+        q.type("reboot\n"); time.sleep(4); q.wait_boot()
+        good("it is said at the start too", "network.cfg is wrong in line 1" in q.screen())
+        check("and DHCP is used", q, "netconf", r"ip: +10\.0\.2\.15 +\(DHCP\)")
+    finally: q.close()
+
+PARTS = [router, two, sockets, firewall, config]
 
 def main():
     SYMS.update(qemu_files.kernel_symbols())
