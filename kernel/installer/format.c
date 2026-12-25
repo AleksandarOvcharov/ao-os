@@ -81,19 +81,21 @@ static int write_boot_sector(const fat_format_t* f) {
     return f->extra_sectors ? f->extra_sectors() : INSTALLER_OK;
 }
 
-static int write_zero(uint32_t lba) {
-    memset(sector_buffer, 0, sizeof(sector_buffer));
-    return volume_write(lba, sector_buffer) == 0 ? INSTALLER_OK : INSTALLER_WRITE_ERROR;
+static int write_zeros(uint32_t lba, uint32_t count) {
+    static uint8_t zeros[DISK_MOST * SECTOR_SIZE];           /* not const: that would be in the kernel's file */
+    for (uint32_t n; count; lba += n, count -= n) {
+        n = count < DISK_MOST ? count : DISK_MOST;
+        if (disk_write(start + lba, n, zeros) != 0) return INSTALLER_WRITE_ERROR;
+    }
+    return INSTALLER_OK;
 }
 
 static int initialize_fats(const fat_format_t* f) {
     for (uint32_t copy = 0; copy < 2; copy++) {
         uint32_t base = BOOT_RESERVED_SECTORS + copy * layout.fat_sectors;
-        for (uint32_t s = 0; s < layout.fat_sectors; s++) {
-            memset(sector_buffer, 0, sizeof(sector_buffer));
-            if (s == 0) f->first_entries(sector_buffer);
-            if (volume_write(base + s, sector_buffer) != 0) return INSTALLER_WRITE_ERROR;
-        }
+        memset(sector_buffer, 0, sizeof(sector_buffer));
+        f->first_entries(sector_buffer);
+        if (volume_write(base, sector_buffer) != 0 || write_zeros(base + 1, layout.fat_sectors - 1) != INSTALLER_OK) return INSTALLER_WRITE_ERROR;
     }
     return INSTALLER_OK;
 }
@@ -111,11 +113,8 @@ int format_volume(const fat_format_t* f) {
     terminal_writestring("Writing "); terminal_writestring(f->name); terminal_writestring(" filesystem...\n");
     if ((result = write_boot_sector(f)) != INSTALLER_OK) return result;
     if ((result = initialize_fats(f)) != INSTALLER_OK) return result;
-    for (uint32_t s = 0; s < layout.root_sectors; s++)
-        if (write_zero(root_area() + s) != INSTALLER_OK) return INSTALLER_WRITE_ERROR;
-    if (f->root_cluster)
-        for (uint32_t s = 0; s < layout.cluster_sectors; s++)
-            if (write_zero(layout.first_data_sector + s) != INSTALLER_OK) return INSTALLER_WRITE_ERROR;
+    if (write_zeros(root_area(), layout.root_sectors) != INSTALLER_OK ||
+        (f->root_cluster && write_zeros(layout.first_data_sector, layout.cluster_sectors) != INSTALLER_OK)) return INSTALLER_WRITE_ERROR;
     memset(sector_buffer, 0, sizeof(sector_buffer));            /* the volume's name, first in the root */
     memcpy(sector_buffer, "AO OS      \x08", 12);
     if (volume_write(f->root_cluster ? layout.first_data_sector : root_area(), sector_buffer) != 0) return INSTALLER_WRITE_ERROR;

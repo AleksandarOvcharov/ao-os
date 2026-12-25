@@ -69,12 +69,13 @@ int choose_place(place_t* target, int has_loader) {
 
 /* The boot loader and the kernel are in front of the volume, in sectors it counts as reserved. */
 int copy_boot_area(const place_t* target) {
-    static uint8_t sector[SECTOR_SIZE];
-    for (uint32_t s = 0; target->how != IN_PLACE && s < BOOT_RESERVED_SECTORS; s++) {
+    static uint8_t piece[DISK_MOST * SECTOR_SIZE];
+    _Static_assert(BOOT_RESERVED_SECTORS % DISK_MOST == 0, "whole pieces");
+    for (uint32_t s = 0; target->how != IN_PLACE && s < BOOT_RESERVED_SECTORS; s += DISK_MOST) {
         disk_select(source.disk);
-        if (disk_read_sector(source.start + s, sector) != 0) return INSTALLER_READ_ERROR;
+        if (disk_read(source.start + s, DISK_MOST, piece) != 0) return INSTALLER_READ_ERROR;
         disk_select(target->disk);
-        if (volume_write(s, sector) != 0) return INSTALLER_WRITE_ERROR;
+        if (disk_write(target->start + s, DISK_MOST, piece) != 0) return INSTALLER_WRITE_ERROR;
     }
     disk_select(target->disk);
     terminal_writestring("Preserving AO boot area... OK\n");
