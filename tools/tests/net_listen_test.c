@@ -6,6 +6,7 @@
 #include "../../kernel/net/transport/tcp/input.c"
 #include "../../kernel/net/transport/tcp/output.c"
 #include "../../kernel/net/transport/tcp/write.c"
+#include "../../kernel/net/transport/tcp/work.c"
 #include "../../kernel/net/transport/tcp/read.c"
 #include "../../kernel/net/transport/tcp/owner.c"
 
@@ -18,6 +19,7 @@ net_config_t net_cfg;
 static uint32_t ticks;
 uint32_t timer_get_ticks(void) { return ++ticks / 4; }
 int neigh_cached_or_request(net_addr_t ip) { (void)ip; return 1; }
+int neigh_cached(net_addr_t ip) { (void)ip; return 1; }
 net_addr_t net_next_hop(net_addr_t dst) { return dst; }
 int net_source(net_addr_t dst, net_addr_t* src) { (void)dst; *src = net_v4(net_cfg.ip); return 1; }
 
@@ -79,6 +81,11 @@ static uint32_t handshake(uint16_t sport) {
     return iss;
 }
 
+/* Time passes, with nobody in the kernel. */
+static void pass(int n) {
+    while (n--) { ticks += 4; net_poll(); tcp_tick(); }
+}
+
 static void reset_all(void) {
     memset(tcp_conns, 0, sizeof(tcp_conns));
     memset(tcp_listeners, 0, sizeof(tcp_listeners));
@@ -124,6 +131,10 @@ int main(void) {
     CHECK(net_tcp_read(h, buf, sizeof(buf), 5) == 3);           /* data before the FIN */
     CHECK(net_tcp_read(h, buf, sizeof(buf), 5) == -1);
     net_tcp_release(h);
+    CHECK(!net_tcp_owned(h, 7) && tcp_conns[h].state == TCP_LAST_ACK && out.flags & TCP_FLAG_FIN);
+    pass(120);                                                  /* nobody answers: once more, then enough */
+    CHECK(tcp_conns[h].in_use);
+    pass(100);
     CHECK(!tcp_conns[h].in_use);
 
     /* The backlog holds TCP_BACKLOG connections; accept takes the oldest. */
@@ -170,6 +181,10 @@ int main(void) {
     auto_ack = 1;
     ack_sport = 4000;
     net_tcp_release_owner(7, 1);
+    pass(2);
+    CHECK(tcp_conns[h].state == TCP_FIN_WAIT_2);
+    inject(4000, 80, TCP_FLAG_ACK | TCP_FLAG_FIN, 5001, tcp_conns[h].snd_nxt, 0);
+    pass(1);
     CHECK(!tcp_conns[h].in_use);
 
     /* A peer that waits for room for 1440 bytes hears of it, also if our own segments are smaller. */
@@ -182,6 +197,46 @@ int main(void) {
     before = sent;
     CHECK(net_tcp_read(h, buf, sizeof(buf), 5) == 64 && sent == before);
     CHECK(net_tcp_read(h, buf, sizeof(buf), 5) == 64 && sent == before + 1);
+
+    /* What a program that never waits sees. */
+    reset_all();
+    l = net_tcp_listen(80, 7);
+    CHECK(net_tcp_listener_ready(l) == 0 && net_tcp_listener_ready(l + 1) == NET_READY_ERR);
+    inject(4000, 80, TCP_FLAG_SYN, 5000, 0, 0);
+    CHECK(net_tcp_listener_ready(l) == 0);
+    inject(4000, 80, TCP_FLAG_ACK, 5001, out.seq + 1, 0);
+    CHECK(net_tcp_listener_ready(l) == NET_READY_IN);
+    h = net_tcp_accept(l, 5);
+    CHECK(net_tcp_listener_ready(l) == 0 && net_tcp_ready(h) == NET_READY_OUT);
+    static uint8_t big[TCP_TX_SIZE + 100];
+    for (int i = 0; i < (int)sizeof big; i++) big[i] = (uint8_t)(i * 7);
+    CHECK(net_tcp_queue(h, big, sizeof big) == TCP_TX_SIZE);    /* as much as there is room for */
+    CHECK(net_tcp_queue(h, big, 1) == 0 && net_tcp_ready(h) == 0);
+    auto_ack = 1;
+    pass(20);
+    CHECK(!tcp_conns[h].queued && net_tcp_ready(h) == NET_READY_OUT);
+    inject(4000, 80, TCP_FLAG_ACK, 5001, tcp_conns[h].snd_nxt, "hi");
+    CHECK(net_tcp_ready(h) == (NET_READY_IN | NET_READY_OUT));
+    CHECK(net_tcp_read(h, buf, sizeof(buf), 0) == 2 && net_tcp_read(h, buf, sizeof(buf), 0) == 0);
+
+    /* Closed with something queued: it goes out first, then the goodbye. */
+    auto_ack = 0;
+    CHECK(net_tcp_queue(h, "last", 4) == 4);
+    net_tcp_release(h);
+    CHECK(out.len == 4 && t_memcmp(out.data, "last", 4) == 0 && !(out.flags & TCP_FLAG_FIN));
+    auto_ack = 1;
+    net_poll();
+    CHECK(tcp_conns[h].state == TCP_FIN_WAIT_1 && !tcp_conns[h].queued);
+    CHECK(net_tcp_ready(TCP_MAX_CONNS) == NET_READY_ERR && net_tcp_queue(TCP_MAX_CONNS, "x", 1) == -1);
+
+    /* The peer is gone: the queue gives up, and says so. */
+    reset_all();
+    l = net_tcp_listen(80, 7);
+    handshake(4000);
+    h = net_tcp_accept(l, 5);
+    net_tcp_queue(h, "x", 1);
+    pass(6000);
+    CHECK(net_tcp_ready(h) == (NET_READY_IN | NET_READY_ERR) && net_tcp_queue(h, "x", 1) == -1);
 
     REPORT("net_listen");
 }

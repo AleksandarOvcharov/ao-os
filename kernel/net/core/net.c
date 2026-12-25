@@ -116,6 +116,7 @@ int net_poll(void) {
 void net_tick(void) {
     dhcp_tick();
     ip6_tick();
+    tcp_tick();
 }
 
 int net_format_device_stats(char* buffer, uint32_t* size, uint32_t max_size) {

@@ -79,6 +79,20 @@ int tcp_listen_input(const uint8_t* tcp, uint8_t off, net_addr_t src, net_addr_t
     return 1;
 }
 
+/* The connection that has waited longest for accept, or -1. */
+static int oldest(int l) {
+    int best = -1;
+    for (int i = 0; i < TCP_MAX_CONNS; i++) {
+        const tcp_conn_t* c = &tcp_conns[i];
+        if (!c->in_use || c->listener != l) continue;
+        if (c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT) continue;
+        if (best < 0 || net_time_before(c->created, tcp_conns[best].created)) best = i;
+    }
+    return best;
+}
+
+int net_tcp_listener_ready(int l) { return !listener_get(l) ? NET_READY_ERR : oldest(l) >= 0 ? NET_READY_IN : 0; }
+
 int net_tcp_accept(int l, uint32_t timeout_ticks) {
     if (!listener_get(l)) return -1;
     uint32_t end = timer_get_ticks() + timeout_ticks;
@@ -87,13 +101,7 @@ int net_tcp_accept(int l, uint32_t timeout_ticks) {
         if (!listener_get(l)) return -1;
         reap(l);
         uint64_t fl = net_irq_save();
-        int best = -1;                              /* the oldest one first */
-        for (int i = 0; i < TCP_MAX_CONNS; i++) {
-            const tcp_conn_t* c = &tcp_conns[i];
-            if (!c->in_use || c->listener != l) continue;
-            if (c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT) continue;
-            if (best < 0 || net_time_before(c->created, tcp_conns[best].created)) best = i;
-        }
+        int best = oldest(l);
         if (best >= 0) tcp_conns[best].listener = -1;
         net_irq_restore(fl);
         if (best >= 0) return best;

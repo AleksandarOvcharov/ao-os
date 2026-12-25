@@ -8,6 +8,7 @@
  *   input.c   segment reception and the state machine
  *   output.c  building segments, ACK and RST
  *   write.c   sliding-window sender
+ *   work.c    what goes on while nobody waits: connecting, sending what is queued, closing
  *   read.c    receive buffer
  *   owner.c   which process owns what
  *   shell.c   single-connection API of the tcp-* commands, status text */
@@ -21,10 +22,11 @@
 #define TCP_FLAG_PSH 0x08
 #define TCP_FLAG_ACK 0x10
 
-#define TCP_MAX_CONNS 8
+#define TCP_MAX_CONNS 16
 #define TCP_MAX_LISTENERS 4
-#define TCP_BACKLOG   4        /* connections a listener may hold before accept */
+#define TCP_BACKLOG   8        /* connections a listener may hold before accept */
 #define TCP_RX_SIZE   8192
+#define TCP_TX_SIZE   8192
 #define TCP_MSS       1460
 /* shortcut: IPv6 packets stay below the 1280 bytes that every path carries, so nobody has to find out how much
  * fits; listen to "packet too big" to send more in each. */
@@ -40,6 +42,17 @@ typedef enum {
     TCP_CLOSING,
     TCP_LAST_ACK
 } tcp_state_t;
+
+/* A piece of the stream on its way: write.c */
+typedef struct {
+    const uint8_t* bytes;
+    uint32_t base, end;          /* sequence numbers of the first byte and after the last */
+    uint32_t acked;              /* snd_una as last seen here */
+    uint32_t cwnd, ssthresh;
+    uint32_t recover;            /* no second fast retransmit before this */
+    uint32_t rto, deadline;
+    int timeouts;
+} tcp_sender_t;
 
 typedef struct {
     int in_use;
@@ -60,6 +73,17 @@ typedef struct {
     int reset;
     uint8_t rx[TCP_RX_SIZE];
     uint32_t rx_head, rx_tail, rx_count;
+
+    /* work.c */
+    int connecting, queued, closing;
+    int error;                   /* NET_TCP_ERR_*: why it did not open */
+    int tries, max_tries;        /* requests to connect, sent and to be sent */
+    uint32_t next;               /* tick of the next one, or of the next FIN */
+    uint32_t give_up;            /* closing: tick at which nobody waits for the peer any more */
+    int asked;                   /* how often for the address of the next hop, without an answer */
+    uint32_t ask_next;
+    tcp_sender_t send;           /* of what is in tx */
+    uint8_t tx[TCP_TX_SIZE];
 } tcp_conn_t;
 
 typedef struct {
@@ -76,7 +100,11 @@ static inline int seq_le(uint32_t a, uint32_t b) { return (int32_t)(a - b) <= 0;
 
 tcp_conn_t* tcp_get(int h);
 int  tcp_alloc(uint64_t owner);              /* a free, zeroed slot or -1 */
+void tcp_free(tcp_conn_t* c);
 void tcp_abort(tcp_conn_t* c);               /* RST, without waiting */
+void tcp_send_begin(const tcp_conn_t* c, tcp_sender_t* s, const uint8_t* bytes, uint32_t len);
+int  tcp_send_step(tcp_conn_t* c, tcp_sender_t* s);     /* 1 = goes on, 0 = all of it has arrived, -1 = failed */
+void tcp_work(tcp_conn_t* c);                /* never waits; with interrupts off */
 static inline uint16_t tcp_mss(net_addr_t remote) { return net_is_v4(remote) ? TCP_MSS : TCP_MSS6; }
 uint16_t tcp_parse_mss(const uint8_t* tcp, uint8_t off, uint16_t most);
 int  tcp_listen_input(const uint8_t* tcp, uint8_t off, net_addr_t src, net_addr_t dst, uint16_t sport, uint16_t dport);

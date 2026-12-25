@@ -24,12 +24,12 @@ int tcp_alloc(uint64_t owner) {
     return h;
 }
 
-static void free_conn(tcp_conn_t* c) {
+void tcp_free(tcp_conn_t* c) {
     c->in_use = 0;
     c->state = TCP_CLOSED;
 }
 
-static int open_one(net_addr_t ip, uint16_t port, uint64_t owner, int attempts) {
+static int start(net_addr_t ip, uint16_t port, uint64_t owner, int tries) {
     net_addr_t local;
     if (!net_source(ip, &local)) return NET_TCP_ERR_ROUTE;
 
@@ -53,21 +53,35 @@ static int open_one(net_addr_t ip, uint16_t port, uint64_t owner, int attempts) 
     c->snd_max = c->snd_nxt;
     c->mss = 536;
     c->state = TCP_SYN_SENT;
+    c->max_tries = tries;
+    c->next = timer_get_ticks();
+    uint64_t fl = net_irq_save();
+    c->connecting = 1;
+    tcp_work(c);
+    net_irq_restore(fl);
+    return h;
+}
 
-    for (int attempt = 0; attempt < attempts; attempt++) {
-        int r = tcp_send_seg(c, TCP_FLAG_SYN, c->iss, 0, 0);
-        if (r == -1) { free_conn(c); return NET_TCP_ERR_NO_NIC; }
-        if (r == -2) { free_conn(c); return NET_TCP_ERR_ROUTE; }
-        uint32_t end = timer_get_ticks() + (100u << attempt);   /* 1s, 2s, 4s, 8s */
-        while (net_time_before(timer_get_ticks(), end)) {
-            net_poll();
-            if (c->state == TCP_ESTABLISHED) return h;
-            if (c->reset) { free_conn(c); return NET_TCP_ERR_REFUSED; }
-            asm volatile("pause");
-        }
+int net_tcp_start(net_addr_t ip, uint16_t port, uint64_t owner) {
+    if (net_status.driver == NET_DRIVER_NONE) return NET_TCP_ERR_NO_NIC;
+    return start(ip, port, owner, 4);
+}
+
+static int open_one(net_addr_t ip, uint16_t port, uint64_t owner, int tries) {
+    int h = start(ip, port, owner, tries);
+    if (h < 0) return h;
+    tcp_conn_t* c = &tcp_conns[h];
+    while (c->state == TCP_SYN_SENT) {
+        net_poll();
+        uint64_t fl = net_irq_save();
+        tcp_work(c);
+        net_irq_restore(fl);
+        asm volatile("pause");
     }
-    free_conn(c);
-    return NET_TCP_ERR_TIMEOUT;
+    if (!c->reset) return h;                     /* it may have been closed again by now */
+    int error = c->error;
+    tcp_free(c);
+    return error ? error : NET_TCP_ERR_REFUSED;
 }
 
 int net_tcp_open(net_host_t* to, uint16_t port) { return net_tcp_open_for(to, port, 0); }
@@ -84,30 +98,15 @@ int net_tcp_open_for(net_host_t* to, uint16_t port, uint64_t owner) {
     return r;
 }
 
+/* Returns at once: work.c sends what is queued and says goodbye. */
 void net_tcp_release(int h) {
     tcp_conn_t* c = tcp_get(h);
     if (!c) return;
-    if (c->state == TCP_ESTABLISHED || c->state == TCP_CLOSE_WAIT) {
-        uint32_t fin_seq = c->snd_nxt;
-        c->snd_nxt++;
-        c->snd_max = c->snd_nxt;
-        c->state = (c->state == TCP_ESTABLISHED) ? TCP_FIN_WAIT_1 : TCP_LAST_ACK;
-        tcp_send_seg(c, TCP_FLAG_FIN | TCP_FLAG_ACK, fin_seq, 0, 0);
-        uint32_t end = timer_get_ticks() + 200;
-        uint32_t resend = timer_get_ticks() + 100;
-        while (net_time_before(timer_get_ticks(), end)) {
-            net_poll();
-            /* In FIN_WAIT_2 keep waiting for the peer's FIN: freeing early
-             * would answer it with a RST, which can discard what we sent. */
-            if (c->state == TCP_CLOSED) break;
-            if (c->state != TCP_FIN_WAIT_2 && !net_time_before(timer_get_ticks(), resend)) {
-                tcp_send_seg(c, TCP_FLAG_FIN | TCP_FLAG_ACK, fin_seq, 0, 0);
-                resend = end;
-            }
-            asm volatile("pause");
-        }
-    }
-    free_conn(c);
+    uint64_t fl = net_irq_save();
+    c->owner = 0;
+    c->closing = 1;
+    tcp_work(c);
+    net_irq_restore(fl);
 }
 
 /* Used when nobody can wait: a killed process, a listener going away. */
@@ -115,5 +114,5 @@ void tcp_abort(tcp_conn_t* c) {
     if (c->state != TCP_CLOSED && c->state != TCP_SYN_SENT &&
         neigh_cached_or_request(net_next_hop(c->remote)))
         tcp_send_seg(c, TCP_FLAG_RST | TCP_FLAG_ACK, c->snd_nxt, 0, 0);
-    free_conn(c);
+    tcp_free(c);
 }

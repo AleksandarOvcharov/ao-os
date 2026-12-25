@@ -6,6 +6,7 @@
 #include "../../kernel/net/transport/tcp/input.c"
 #include "../../kernel/net/transport/tcp/output.c"
 #include "../../kernel/net/transport/tcp/write.c"
+#include "../../kernel/net/transport/tcp/work.c"
 
 net_status_t net_status;
 net_config_t net_cfg;
@@ -15,6 +16,8 @@ net_config_t net_cfg;
 #define PEER_ISN 1000
 
 int neigh_cached_or_request(net_addr_t ip) { (void)ip; return 1; }
+static int no_neighbour;
+int neigh_cached(net_addr_t ip) { (void)ip; return !no_neighbour; }
 net_addr_t net_next_hop(net_addr_t dst) { return dst; }
 int net_source(net_addr_t dst, net_addr_t* src) { (void)dst; *src = net_v4(net_cfg.ip); return 1; }
 
@@ -96,6 +99,29 @@ static int transfer(uint32_t len, uint32_t window, int drop, int drop_ack) {
     return net_tcp_write(h, data, len);
 }
 
+/* The same without ever waiting: what is queued goes by itself, also after closing. */
+static int queued(uint32_t len, uint32_t window, int drop, int drop_ack) {
+    memset(tcp_conns, 0, sizeof(tcp_conns));
+    ack_head = ack_tail = segments = ack_count = max_flight = window_shut_until = 0;
+    peer_got = 0; peer_window = window; drop_every = drop; drop_ack_every = drop_ack;
+    int h = net_tcp_start(peer.a[0], 80, 5);
+    CHECK(h >= 0 && net_tcp_ready(h) == 0 && net_tcp_queue(h, data, 1) == 0);       /* not yet connected */
+    net_poll();
+    CHECK(net_tcp_ready(h) == NET_READY_OUT);
+    uint32_t done = 0;
+    for (int i = 0; done < len && i < 100000; i++) {
+        int n = net_tcp_queue(h, data + done, len - done < 3000 ? len - done : 3000);
+        if (n < 0) return -1;
+        done += (uint32_t)n;
+        net_poll();
+        ticks += 4;
+        tcp_tick();
+    }
+    net_tcp_release(h);
+    for (int i = 0; tcp_conns[h].in_use && i < 100000; i++) { ticks += 4; tcp_tick(); }
+    return tcp_conns[h].in_use ? -2 : (int)peer_got;
+}
+
 int main(void) {
     net_status.driver = NET_DRIVER_NE2000;
     net_cfg.configured = 1;
@@ -132,6 +158,31 @@ int main(void) {
 
     /* A peer that stops answering: give up, report it. */
     CHECK(transfer(20000, 65535, 1, 0) == -1);
+
+    CHECK(queued(TOTAL, 65535, 0, 0) == TOTAL && t_memcmp(received, data, TOTAL) == 0);
+    CHECK(max_flight > 3 * 1460 && max_flight <= TCP_TX_SIZE);
+    CHECK(queued(TOTAL, 65535, 13, 0) == TOTAL && t_memcmp(received, data, TOTAL) == 0);
+    CHECK(queued(TOTAL, 65535, 0, 3) == TOTAL && t_memcmp(received, data, TOTAL) == 0);
+    CHECK(queued(20000, 2000, 7, 5) == 20000 && t_memcmp(received, data, 20000) == 0);
+
+    /* Connecting without waiting, and nobody there: the next hop does not answer, or nobody behind it. */
+    for (int far = 0; far < 2; far++) {
+        memset(tcp_conns, 0, sizeof(tcp_conns));
+        ack_head = ack_tail = 0;
+        no_neighbour = !far;
+        CHECK(net_parse_addr("2001:db8::dead", &peer.a[0]));
+        dead = 1;
+        uint32_t began = ticks / 4;
+        int n = net_tcp_start(peer.a[0], 80, 5);
+        for (int i = 0; !net_tcp_ready(n) && i < 5000; i++) { ticks += 4; tcp_tick(); }
+        CHECK(net_tcp_ready(n) & NET_READY_ERR);
+        uint32_t took = ticks / 4 - began;
+        CHECK(far ? took >= 1500 && took < 1520 : took >= 150 && took < 170);
+        CHECK(tcp_conns[n].error == (far ? NET_TCP_ERR_TIMEOUT : NET_TCP_ERR_ROUTE));
+        net_tcp_release(n);
+        CHECK(!tcp_conns[n].in_use);
+    }
+    no_neighbour = dead = 0;
 
     /* Over IPv6 the segments are smaller. */
     CHECK(net_parse_addr("2001:db8::2", &peer.a[0]));

@@ -101,6 +101,7 @@ void tcp_input(net_addr_t src, net_addr_t dst, const uint8_t* tcp, uint16_t tcp_
             c->state = TCP_CLOSED;
             return;
         }
+        if (c->queued) tcp_work(c);
     }
 
     /* Data / FIN. Only meaningful while we can still receive. */
