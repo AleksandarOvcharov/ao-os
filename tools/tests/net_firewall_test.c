@@ -3,6 +3,7 @@
 #include "../../kernel/net/firewall/filter.c"
 #include "../../kernel/net/firewall/rule.c"
 #include "../../kernel/net/firewall/file.c"
+#include "../../kernel/net/core/lines.c"
 
 static uint32_t ticks;
 uint32_t timer_get_ticks(void) { return ticks; }

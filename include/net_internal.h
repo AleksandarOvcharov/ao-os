@@ -18,6 +18,8 @@
  *   tcp.c       TCP (multi-connection client, retransmit, flow control)
  *   http.c      HTTP/1.1 GET client (chunked, redirects)
  *   firewall/   what may come in and go out
+ *   config/     the user's settings
+ *   lines.c     reading the settings files of these two
  *   net.c       init, poll loop, status/formatting
  */
 
@@ -127,6 +129,16 @@ net_addr_t net_next_hop(net_addr_t dst);
 /* One packet of either kind. 0, -1 NIC error or too long, -2 unresolved next hop. */
 int  net_transmit(net_addr_t src, net_addr_t dst, uint8_t proto, const void* payload, uint16_t len);
 
+/* ── lines.c ──────────────────────────────────────────────────────────── */
+#define NET_WORD 48
+/* The next word of *s; empty at the end. A longer one is cut: none that we know is so long. */
+void net_word(const char** s, char out[NET_WORD]);
+/* Digits up to `end`. -1 = it is no number, or more than most. */
+int  net_number(const char* s, const char* end, int most);
+/* Gives the lines of a file to take(), which says what is wrong with one; not the empty ones and those with #.
+ * 0 (also without a file), the number of the line that is wrong, or -1: it cannot be read, or is longer than max - 1. */
+int  net_read_lines(const char* path, char* text, int max, const char* (*take)(const char* line));
+
 /* ── firewall/ ────────────────────────────────────────────────────────── */
 enum { FW_TCP = 1, FW_UDP = 2, FW_PING = 4 };
 #define FW_DHCP_PORT 68                          /* only the kernel has it, and without it there is no address */
@@ -148,6 +160,7 @@ void ip_input(const uint8_t* frame, uint16_t len);
 
 /* ── ip6/ ─────────────────────────────────────────────────────────────── */
 void ip6_start(void);
+void ip6_stop(void);                             /* from now on there is no IPv6 */
 void ip6_tick(void);                             /* TIMER_HZ times a second, must not wait */
 void ip6_input(const uint8_t* frame, uint16_t len);
 int  ip6_source(net_addr_t dst, net_addr_t* src);
@@ -178,6 +191,10 @@ int  udp_send_broadcast(uint16_t sport, uint16_t dport, const void* data, uint16
 
 /* ── dhcp/ ────────────────────────────────────────────────────────────── */
 void dhcp_tick(void);
+void dhcp_stop(void);                            /* no more renewing; the address is no longer DHCP's business */
+
+/* ── dns/ ─────────────────────────────────────────────────────────────── */
+void net_dns_forget(void);                       /* the answers that are remembered */
 
 /* ── tcp.c ────────────────────────────────────────────────────────────── */
 void tcp_tick(void);                             /* TIMER_HZ times a second, must not wait */

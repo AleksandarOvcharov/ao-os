@@ -13,34 +13,17 @@ static void use_next(void) {
     net_irq_restore(fl);
 }
 
-/* 0, or the number of the line that is wrong. */
-static int parse(char* s) {
-    for (int number = 1; *s; number++) {
-        char* line = s;
-        while (*s && *s != '\n') s++;
-        if (*s) *s++ = '\0';
-        size_t n = strlen(line);
-        if (n && line[n - 1] == '\r') line[n - 1] = '\0';
-        while (*line == ' ' || *line == '\t') line++;
-        if (!*line || *line == '#') continue;
-        if (next.n == FIREWALL_RULES || fw_parse(line, &next.rule[next.n])) return number;
-        next.n++;
-    }
-    return 0;
+static const char* take(const char* line) {
+    if (next.n == FIREWALL_RULES) return "too many";
+    const char* why = fw_parse(line, &next.rule[next.n]);
+    if (!why) next.n++;
+    return why;
 }
 
 int firewall_load(void) {
     fs_lock();
     memset(&next, 0, sizeof next);
-    int wrong = 0, n = 0;
-    if (fs_read_at(CONFIG_FILE, 0, 0, 0) == 0) {
-        n = fs_read_at(CONFIG_FILE, 0, text, sizeof text);
-        if (n < 0 || n == (int)sizeof text) wrong = -1;
-        else {
-            text[n] = '\0';
-            wrong = (int)strlen(text) != n ? -1 : parse(text);
-        }
-    }
+    int wrong = net_read_lines(CONFIG_FILE, text, sizeof text, take);
     next.broken = wrong != 0;
     use_next();
     fs_unlock();
