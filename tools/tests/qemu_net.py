@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The network under QEMU: IPv6 through a router (QEMU's own), and between two computers without one.
+"""The network under QEMU: IPv6 through a router (QEMU's own), between two computers without one, and many connections at once.
 
 Needs what qemu_files.py needs, and ::1 on this computer. Usage: python tools/tests/qemu_net.py [part ...]
 """
@@ -88,12 +88,66 @@ def two():
         finally: b.close()
     finally: a.close()
 
-PARTS = [router, two]
+def fetch(port, path="/"):
+    """What the server inside answers, over a connection of its own."""
+    s = socket.create_connection(("127.0.0.1", port), 20)
+    s.sendall(("GET %s HTTP/1.0\r\n\r\n" % path).encode())
+    got = b""
+    while True:
+        more = s.recv(65536)
+        if not more: return got
+        got += more
+
+def sockets():
+    global failed
+    def good(what, ok):
+        global failed
+        failed += not ok
+        print(("ok   " if ok else "FAIL ") + what, flush=True)
+    def serve(handle):
+        s = socket.create_server(("127.0.0.1", 0), backlog=32)
+        def loop():
+            while True: threading.Thread(target=handle, args=(s.accept()[0],), daemon=True).start()
+        threading.Thread(target=loop, daemon=True).start()
+        return s.getsockname()[1]
+    def echo(c):
+        time.sleep(0.3)                        # so that all are open before the first is done
+        while True:
+            data = c.recv(3000)
+            if not data: return
+            c.sendall(data); time.sleep(0.01)
+    kept = []
+    with socket.socket() as s: s.bind(("127.0.0.1", 0)); closed = s.getsockname()[1]
+    outside = PORT + 200
+    q = start("sockets", PORT + 4, ["-netdev", "user,id=n,hostfwd=tcp:127.0.0.1:%d-:80" % outside, "-device", "ne2k_pci,netdev=n"])
+    try:
+        q.wait_boot(); q.type("cd /\n"); time.sleep(1)
+        check("a program with many sockets", q, "sockets.aob 10.0.2.2 %d %d %d" % (serve(echo), serve(kept.append), closed), r"^failures: 0 of sockets", 90)
+        check("a server", q, "httpd.aob &", r"listening on port 80")
+        slow = [socket.create_connection(("127.0.0.1", outside), 20) for _ in range(3)]
+        for s in slow: s.sendall(b"GET /lo")                  # and then nothing for a while
+        lazy = socket.socket(); lazy.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096); lazy.connect(("127.0.0.1", outside))
+        lazy.sendall(b"GET /long.txt HTTP/1.0\r\n\r\n"); time.sleep(1)
+        began = time.time(); body = fetch(outside); took = time.time() - began
+        good("nobody waits for the slow ones (%.1f s)" % took, b"Served by AO OS" in body and took < 5)
+        answers = []
+        many = [threading.Thread(target=lambda: answers.append(fetch(outside, "/long.txt"))) for _ in range(4)]
+        for t in many: t.start()
+        for t in many: t.join(60)
+        good("four files at once", len(answers) == 4 and all(a.endswith(b"\r\n\r\n" + LONG) for a in answers))
+        for s in slow: s.sendall(b"ng.txt HTTP/1.0\r\n\r\n")
+        good("the slow ones are served too", all(s.recv(12) == b"HTTP/1.1 200" for s in slow))
+        for s in slow + [lazy]: s.close()
+        good("and it goes on", all(b"Served by AO OS" in fetch(outside) for _ in range(20)))
+        check("the shell answers", q, "echo still-here", r"^still-here")
+    finally: q.close()
+
+PARTS = [router, two, sockets]
 
 def main():
     SYMS.update(qemu_files.kernel_symbols())
     qemu_files.OUT = os.path.join(ROOT, "build", "qemu-net" + "-".join([""] + sys.argv[1:]))
-    files = {"UDPPING AOB": program("udpping")}
+    files = {"UDPPING AOB": program("udpping"), "SOCKETS AOB": program("sockets"), "LONG    TXT": LONG}
     files.update({n.upper().ljust(8) + "AOB": program("../../../examples/" + n, called=n) for n in ("fetch", "httpd", "udpecho")})
     wanted = [p for p in PARTS if p.__name__ in sys.argv[1:] or len(sys.argv) == 1]
     qemu_files.make_disk(os.path.join(qemu_files.OUT, "user.img"), files)
