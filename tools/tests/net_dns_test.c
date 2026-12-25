@@ -59,6 +59,9 @@ int udp_recv(int s, void* out, uint16_t m, net_addr_t* a, uint16_t* p, uint32_t 
     return n;
 }
 
+static net_addr_t fixed;
+int net_dns_fixed(net_addr_t* out) { *out = fixed; return !net_addr_none(fixed); }
+
 static void both_kinds(void) {
     net_host_t h;
     net_status.driver = NET_DRIVER_NE2000;
@@ -84,8 +87,19 @@ static void both_kinds(void) {
     net_cfg6.dns = (net_addr_t){{0x20, [15] = 0x53}};
     net_cfg6.dns_left = 60;
     CHECK(net_dns_resolve("a.seven", &h) == 1 && net_to_v4(to) == 0x0A000203);
-    net_cfg.dhcp = 0;
+    net_cfg.guessed = 1;
     CHECK(net_dns_resolve("a.eight", &h) == 1 && to.b[15] == 0x53);
+    net_cfg = (net_config_t){ .configured = 1 };                 /* a fixed address, and no server set */
+    CHECK(net_dns_resolve("a.nine", &h) == 1 && to.b[15] == 0x53);
+    fixed = net_v4(0x01010101);                                 /* the user's goes before all others */
+    CHECK(net_dns_resolve("a.ten", &h) == 1 && net_to_v4(to) == 0x01010101);
+    queries = 0;
+    CHECK(net_dns_resolve("a.ten", &h) == 1 && queries == 0);
+    net_dns_forget();
+    CHECK(net_dns_resolve("a.ten", &h) == 1 && queries > 0);
+    fixed = (net_addr_t){{0}};
+    net_cfg6.dns_left = 0;
+    CHECK(net_dns_resolve("a.eleven", &h) == 0);
 }
 
 int main(void) {

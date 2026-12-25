@@ -1,5 +1,6 @@
 /* DNS stub resolver: A and AAAA records over UDP, small cache. */
 #include "dns_internal.h"
+#include "netconfig.h"
 
 #define DNS_PORT_BASE 40000
 #define DNS_CACHE     8
@@ -33,9 +34,10 @@ static int name_eq(const char* a, const char* b) {
     return 1;
 }
 
-/* The IPv4 server unless it is only guessed (no DHCP) and a router named one. */
+/* The one that the user set. Else the IPv4 server unless it is only guessed and a router named one. */
 static int server(net_addr_t* out) {
-    if (net_cfg6.dns_left && !(net_cfg.configured && net_cfg.dhcp && net_cfg.dns)) *out = net_cfg6.dns;
+    if (net_dns_fixed(out)) return 1;
+    if (net_cfg6.dns_left && !(net_cfg.configured && !net_cfg.guessed && net_cfg.dns)) *out = net_cfg6.dns;
     else *out = net_v4(net_cfg.dns);
     return net_cfg6.dns_left || net_cfg.dns;
 }
@@ -73,6 +75,10 @@ static void ask(int sock, uint16_t sport, net_addr_t to, const char* name, quest
         }
         if (q[0].found || q[1].found) return;
     }
+}
+
+void net_dns_forget(void) {
+    for (int i = 0; i < DNS_CACHE; i++) cache[i].valid = 0;
 }
 
 int net_dns_resolve(const char* name, net_host_t* out) { return net_dns_resolve_for(name, out, 0); }
