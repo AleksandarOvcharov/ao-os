@@ -17,7 +17,7 @@
 const char* fatfs_name(void);
 void ramfs_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb);
 extern vfs_ops_t fat_ops[FAT_VOLUMES];
-extern const vfs_ops_t ext4_ops[EXT4_VOLUMES];
+extern vfs_ops_t ext4_ops[EXT4_VOLUMES];
 void removable_init(void);
 void removable_update(void);          /* inside fs_lock(): mounts the disks that came, unmounts those that left */
 extern const vfs_ops_t ramfs_ops;

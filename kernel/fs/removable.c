@@ -21,7 +21,7 @@ static const vfs_ops_t* ops;
 
 static int mount_any(uint32_t disk, uint32_t start, int kind) {
     if (fat_mount(slot, disk, start, kind) == 0) { fat_ops[slot].name = fatfs_name(); ops = &fat_ops[slot]; }
-    else if (ext4_mount(slot, disk, start, kind) == 0) ops = &ext4_ops[slot];
+    else if (ext4_mount(slot, disk, start, kind) == 0) { ext4_ops[slot].name = ext4_name(); ops = &ext4_ops[slot]; }
     else return -1;
     return 0;
 }
