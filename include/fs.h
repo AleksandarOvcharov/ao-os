@@ -7,6 +7,7 @@
 #define FS_MAX_FILESIZE 16384  // 32 clusters * 512 bytes
 
 #define FS_BIN  "/bin/"         /* the programs that come with AO OS */
+#define FS_BOOT "/boot"         /* the volume that UEFI starts from, if it is not / */
 #define FS_HOME "/user"         /* where a shell starts: the user's own files */
 
 typedef struct {

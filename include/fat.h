@@ -17,6 +17,7 @@ void fat_init(void);                            /* finds volume 0 and uses it */
 int fat_mount(int volume, uint32_t disk, uint32_t start, int kind);      /* what partition_find() offers. 0 or -1 */
 void fat_use(int volume);
 uint32_t fat_disk(void);                        /* the disk of the volume in use */
+uint32_t fat_sectors(void);                     /* and how much of it the volume takes */
 int fat_available(void);
 fat_type_t fat_get_type(void);
 int fat_create(const char* name, const char* data, uint32_t size);

@@ -52,6 +52,8 @@ int fat_available(void) { return type != FAT_TYPE_NONE; }
 
 fat_type_t fat_get_type(void) { return type; }
 
+uint32_t fat_sectors(void) { return total_sectors; }
+
 uint32_t fat_disk(void) { return mounted_disk; }
 
 void fat_get_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb) {

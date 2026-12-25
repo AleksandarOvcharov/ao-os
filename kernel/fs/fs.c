@@ -1,6 +1,8 @@
 /* The fs_* interface: chooses the root filesystem and forwards to the VFS. */
 #include "fs_internal.h"
+#include "disk.h"
 #include "entropy.h"
+#include "partition.h"
 #include "thread.h"
 
 /* One caller in the filesystem at a time: programs are preempted in the middle
@@ -43,6 +45,23 @@ void fs_unlock(void) {
     arch_irq_restore(flags);
 }
 
+static const vfs_ops_t* root = &ramfs_ops;
+
+/* AO OS on ext4: the FAT volume it starts from is a small one, and the other begins right after it, in the same partition.
+ * What is after the partition belongs to somebody else. */
+static int mount_ext4_root(void) {
+    uint32_t start, sectors, disk = fat_disk(), fat = fat_sectors();
+    if (disk != disk_boot()) return -1;
+    disk_boot_volume(&start, &sectors);
+    if (fat >= sectors || ext4_mount(0, disk, start + fat, PARTITION_NONE) != 0) return -1;
+    ext4_ops[0].name = ext4_name();
+    root = &ext4_ops[0];
+    vfs_mount_root(root);
+    fat_ops[0].shown = 1;
+    vfs_mount(FS_BOOT, &fat_ops[0]);
+    return 0;
+}
+
 void fs_init(void) {
     klog_info("Initializing VFS and filesystem layer...");
 
@@ -52,13 +71,19 @@ void fs_init(void) {
 
     if (fat_available()) {
         fat_ops[0].name = fatfs_name();
-        vfs_mount_root(&fat_ops[0]);
+        if (mount_ext4_root() != 0) {
+            fat_use(0);
+            root = &fat_ops[0];
+            fat_ops[0].shown = 0;
+            vfs_mount_root(root);
+        }
         ramfs_init();
         vfs_mount("/tmp", &ramfs_ops);
-        klog_info("VFS mounted FAT root filesystem");
+        klog_info(root == &fat_ops[0] ? "VFS mounted FAT root filesystem" : "VFS mounted ext4 root filesystem");
     } else {
         ramfs_init();
-        vfs_mount_root(&ramfs_ops);
+        root = &ramfs_ops;
+        vfs_mount_root(root);
         klog_info("VFS mounted ramfs root filesystem");
     }
     vfs_mount("/dev", &dev_ops);
@@ -171,10 +196,7 @@ static int mount_locked(const char* type, const char* path) {
     if (strcmp(type, "proc") == 0 || strcmp(type, "procfs") == 0) return vfs_mount(path, &proc_ops);
     if (strcmp(type, "dev") == 0 || strcmp(type, "devfs") == 0) return vfs_mount(path, &dev_ops);
     if (strcmp(type, "ramfs") == 0) return vfs_mount(path, &ramfs_ops);
-    if (strcmp(type, "root") == 0) {
-        fat_use(0);
-        return vfs_mount(path, fat_available() ? &fat_ops[0] : &ramfs_ops);
-    }
+    if (strcmp(type, "root") == 0) return vfs_mount(path, root);
     return -1;
 }
 
