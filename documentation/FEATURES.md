@@ -149,11 +149,12 @@
 - **ATA PIO Driver**: Primary ATA controller support
   - Read/write sectors using PIO mode
   - LBA28 addressing (up to 128GB disks)
-  - Waits up to 10 seconds of real time for a slow disk, then gives up
+  - Waits up to 10 seconds of real time for a slow disk, then gives up; other programs run meanwhile (`kernel/drivers/storage/pause.c`)
+  - Up to 64 KB in one command, 16 sectors after each wait
   - Error detection and status checking
   - Graceful fallback when no disk is attached
 - **IOMMU**: Intel VT-d (`kernel/drivers/iommu/`), found through the ACPI table DMAR; every device with a driver has page tables of its own, `dma_alloc` gives it memory and `dma_free` takes it back
-- **eMMC**: the storage of small laptops, behind an SDHCI controller (`kernel/drivers/storage/mmc.c`)
+- **eMMC**: the storage of small laptops, behind an SDHCI controller, with DMA (`kernel/drivers/storage/mmc.c`)
 - **NVMe**: the SSD of newer computers (`kernel/drivers/storage/nvme.c`), also with an IOMMU before it. AO OS starts from it on a BIOS and on UEFI
 - **GPT**: reads the table or, if it is damaged, its copy; makes one, or adds a partition to one that is whole (`kernel/drivers/storage/gpt.c`)
 - **Clock**: the PIT, or the processor's own APIC timer when the PIT does not tick (`kernel/arch/x86_64/apic.c`)
@@ -303,7 +304,7 @@
 
 ### Medium Term
 - [ ] Several terminals without the desktop
-- [ ] DMA for disk I/O
+- [ ] DMA for ATA disks
 - [ ] Persistent multi-disk mount configuration
 - [ ] More complete UDP sockets and multi-listener dispatch
 

@@ -65,6 +65,7 @@ make test-ramfs # RAM filesystem unit tests
 make test-kernel test-aode # Paths, strings and memory; the desktop's windows, menu, taskbar and settings
 make test-browser         # The browser's addresses, pages and search results
 make test-apps            # What the programs work out: sums, tables, pictures, days, games
+make test-qemu-disk # Large files on each kind of disk, how fast, and whether others can work meanwhile, in QEMU
 make test-qemu # File, memory and process calls, UTF-8 files and a slow disk, in QEMU
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make test-qemu-usb # USB keyboard, mouse, sticks and hubs in QEMU, and starting from a stick
@@ -373,7 +374,8 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - UEFI: 64-bit firmware without Secure Boot, a screen with 32-bit color, and no boot menu (`install` in the shell does the same).
 - `install` makes a GPT on an eMMC or NVMe drive. The disk or stick AO OS was started from stays as it is, without a table if it had none.
 - NVMe: the first drive that works, with sectors of 512 bytes, up to 2 TB. A drive that does not answer for 10 seconds is off until the next start.
-  One sector is written at a time, so installing on a large drive takes a while.
+- Disks are asked whether they are done, there are no interrupts for it: while other programs are busy, a slow disk moves at most 6 MB a second.
+  One command runs at a time, and only one program at a time is in the file system
 - USB: only xHCI controllers (computers since about 2012). Sticks need FAT12/16/32, not exFAT or NTFS, and
   512-byte sectors; only the first FAT or ext4 partition is used, in an MBR or a GPT. ext4 survives that; ext2 and ext3 are read only. Pulling a stick out during a write can damage its files.
   It is slower than the hardware allows, and a hub works at USB 2 speed

@@ -2,6 +2,14 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Faster disks
+
+- Up to 64 KB go to or from a disk in one command, on ATA, USB, eMMC and NVMe, instead of 512 bytes. Reading and writing large files and `install` are several times faster.
+- Other programs run while a disk works; before, everything stood still until each command had ended.
+- The controller of an eMMC copies the data itself (DMA), if it can.
+- `cp` copies files of more than 64 KB in pieces of 64 KB; smaller ones are there whole or not at all (that was 16 KB).
+- Tests: `make test-qemu-disk`.
+
 ## Unreleased - ext4
 
 - Sticks and disks on USB with ext4 show up at `/usb`, `/usb2` and `/usb3` like those with FAT, to read and to write. ext2 and ext3 are for reading only.
