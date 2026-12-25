@@ -49,24 +49,14 @@ static int name_matches(span_t name, const char* host) {
     return name.n == hlen && same_text(name.p, host, hlen);
 }
 
-int tls_parse_ipv4(const char* s, uint8_t out[4]) {
-    for (int part = 0; part < 4; part++) {
-        unsigned v = 0, digits = 0;
-        while (*s >= '0' && *s <= '9' && digits < 3) { v = v * 10 + (unsigned)(*s++ - '0'); digits++; }
-        if (!digits || v > 255 || *s != (part < 3 ? '.' : '\0')) return 0;
-        out[part] = (uint8_t)v;
-        if (part < 3) s++;
-    }
-    return 1;
-}
-
 int tls_host_matches(const cert_t* cert, const char* host) {
     span_t names = cert->alt_names, name;
-    uint8_t tag, ip[4];
-    int literal = tls_parse_ipv4(host, ip);
+    uint8_t tag;
+    net_addr_t ip;
+    int literal = net_parse_addr(host, &ip), v4 = literal && net_to_v4(ip);
     while (names.n) {
         if (der_next(&names, &tag, &name, 0)) return 0;
-        if (literal && tag == 0x87 && span_is(name, ip, 4)) return 1;       /* iPAddress */
+        if (literal && tag == 0x87 && span_is(name, ip.b + (v4 ? 12 : 0), v4 ? 4 : 16)) return 1;       /* iPAddress */
         if (!literal && tag == 0x82 && name_matches(name, host)) return 1;  /* dNSName */
     }
     return 0;

@@ -39,13 +39,15 @@ void rtc_read(rtc_time_t* t) {
     t->weekday = (uint8_t)g->tm_wday;
 }
 
-int net_tcp_open_for(uint32_t ip, uint16_t port, uint64_t owner) {
+static net_host_t here = { .a = {{{0,0,0,0,0,0,0,0,0,0,0xFF,0xFF,127,0,0,1}}}, .n = 1 };
+
+int net_tcp_open_for(net_host_t* to, uint16_t port, uint64_t owner) {
     (void)owner;
     int s = (int)socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in a = {0};
     a.sin_family = AF_INET;
     a.sin_port = htons(port);
-    a.sin_addr.s_addr = htonl(ip);
+    a.sin_addr.s_addr = htonl(net_to_v4(to->a[0]));
     return s >= 0 && connect(s, (struct sockaddr*)&a, sizeof(a)) == 0 ? s : -1;
 }
 
@@ -218,7 +220,7 @@ static int verify(char** argv) {
 static int get(const char* host, int port, const char* path, const char* out) {
     char request[512];
     static uint8_t buf[4096];
-    int h = tls_open(host, 0x7f000001u, (uint16_t)port);
+    int h = tls_open(host, &here, (uint16_t)port);
     if (h < 0) {
         printf("%s\n", tls_error());
         return 1;
@@ -245,10 +247,10 @@ static int many(const char* host, int port, const char* path) {
     char request[512];
     int n = snprintf(request, sizeof(request), "GET %s HTTP/1.0\r\nHost: %s\r\n\r\n", path, host);
     for (int i = 0; i < TLS_MAX_CONNS; i++) {
-        h[i] = tls_open(host, 0x7f000001u, (uint16_t)port);
+        h[i] = tls_open(host, &here, (uint16_t)port);
         if (h[i] < 0 || tls_write(h[i], request, (uint32_t)n)) { printf("connection %d: %s\n", i, tls_error()); return 1; }
     }
-    if (tls_open(host, 0x7f000001u, (uint16_t)port) != -1 || strcmp(tls_error(), "too many TLS connections")) {
+    if (tls_open(host, &here, (uint16_t)port) != -1 || strcmp(tls_error(), "too many TLS connections")) {
         printf("FAIL: a connection too many was accepted\n");
         return 1;
     }

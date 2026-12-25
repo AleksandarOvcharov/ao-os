@@ -88,7 +88,6 @@ int x509_parse_key(span_t spki, pubkey_t* out);
 /* 0 if sig is key's signature (scheme alg) over data. */
 int tls_check_signature(const pubkey_t* key, uint16_t alg, const uint8_t* data, size_t len, span_t sig);
 /* 1 if s is a dotted IPv4 address. */
-int tls_parse_ipv4(const char* s, uint8_t out[4]);
 int tls_host_matches(const cert_t* cert, const char* host);
 #define TLS_MAX_CERTS 8
 /* certs[0] is the server's own certificate; the rest may help to reach a

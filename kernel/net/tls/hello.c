@@ -34,8 +34,8 @@ uint32_t tls_client_hello(uint8_t* out, const char* host, const tls_keys_t* k) {
 
     uint8_t* ext_len = p;
     p += 2;
-    uint8_t address[4];
-    if (!tls_parse_ipv4(host, address)) {            /* server_name: names only */
+    net_addr_t address;
+    if (!net_parse_addr(host, &address)) {            /* server_name: names only */
         if (hlen && host[hlen - 1] == '.') hlen--;
         p = put16(p, 0);
         p = put16(p, (uint32_t)hlen + 5);

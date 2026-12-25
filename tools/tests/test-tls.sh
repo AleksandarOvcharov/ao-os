@@ -36,7 +36,7 @@ subjectAltName=DNS:ao.test
 [leaf]
 basicConstraints=CA:FALSE
 extendedKeyUsage=serverAuth
-subjectAltName=DNS:ao.test,DNS:*.wild.ao.test,IP:127.0.0.1
+subjectAltName=DNS:ao.test,DNS:*.wild.ao.test,IP:127.0.0.1,IP:::1
 EOF
 
 selfsigned() { # name
@@ -66,7 +66,7 @@ ec nosign prime256v1; issue nosign root encipher sha256 -days 10
 # ── Build ────────────────────────────────────────────────────────────────
 SOCKETS=
 case "$(uname -s)" in MINGW*|MSYS*) SOCKETS=-lws2_32 ;; esac
-SOURCES="$ROOT/tools/tests/tls_test.c roots.c"
+SOURCES="$ROOT/tools/tests/tls_test.c roots.c $ROOT/kernel/net/core/util.c $ROOT/kernel/net/core/addr.c"
 for f in "$ROOT"/kernel/crypto/*.c "$ROOT"/kernel/crypto/*/*.c "$ROOT"/kernel/net/tls/*.c; do
     case "$f" in */net/tls/roots.c) ;; *) SOURCES="$SOURCES $f" ;; esac
 done
@@ -134,6 +134,8 @@ serve leafrsa -ciphersuites TLS_CHACHA20_POLY1305_SHA256
 page ao.test "RSA chain, ChaCha20" TLS_CHACHA20_POLY1305_SHA256
 page a.wild.ao.test "wildcard name"
 page 127.0.0.1 "IP address name"
+page "[::1]" "IPv6 address name"
+refused "[::2]" "different host" "wrong IPv6 address"
 refused other.test "different host" "wrong host name"
 refused a.b.wild.ao.test "different host" "wildcard over two labels"
 

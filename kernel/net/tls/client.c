@@ -75,9 +75,9 @@ static void end_turn(void) {
     hs_busy = 0;
 }
 
-int tls_open(const char* host, uint32_t ip, uint16_t port) { return tls_open_for(host, ip, port, 0); }
+int tls_open(const char* host, net_host_t* to, uint16_t port) { return tls_open_for(host, to, port, 0); }
 
-int tls_open_for(const char* host, uint32_t ip, uint16_t port, uint64_t owner) {
+int tls_open_for(const char* host, net_host_t* to, uint16_t port, uint64_t owner) {
     note(owner, 0);
     int h = claim_slot(owner);
     if (h < 0) { note(owner, "too many TLS connections"); return -1; }
@@ -89,7 +89,7 @@ int tls_open_for(const char* host, uint32_t ip, uint16_t port, uint64_t owner) {
     }
     tls_hs = c;
     /* Connect only now: the server would not wait through someone's turn. */
-    c->tcp = net_tcp_open_for(ip, port, TLS_TCP_OWNER(owner));
+    c->tcp = net_tcp_open_for(to, port, TLS_TCP_OWNER(owner));
     int ok = c->tcp >= 0;
     if (!ok) tls_fail("could not connect");
     else if (tls_handshake(host) != 0) {

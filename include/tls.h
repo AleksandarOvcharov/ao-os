@@ -6,6 +6,7 @@
  * Every connection has an owner: a pid, or 0 for the kernel. */
 
 #include <stdint.h>
+#include "net.h"
 
 #define TLS_MAX_CONNS 4
 
@@ -13,10 +14,10 @@
  * connection: not the pid, so the process cannot reach it as a plain socket. */
 #define TLS_TCP_OWNER(pid) ((pid) ? (pid) | (1ULL << 63) : 0)
 
-/* Connects to ip:port and performs the handshake, checking that the server's
+/* Connects (net_tcp_open) and performs the handshake, checking that the server's
  * certificate chains to a built-in root and is valid for host right now.
  * A handle >= 0, or -1 - tls_error() says why. */
-int tls_open(const char* host, uint32_t ip, uint16_t port);
+int tls_open(const char* host, net_host_t* to, uint16_t port);
 /* 0 when everything was sent, -1 on error. */
 int tls_write(int h, const void* data, uint32_t len);
 /* >0 bytes read, 0 = nothing within timeout_ticks, -1 = the server closed the
@@ -27,7 +28,7 @@ void tls_close(int h);
 const char* tls_error(void);
 
 /* The same for processes. */
-int tls_open_for(const char* host, uint32_t ip, uint16_t port, uint64_t owner);
+int tls_open_for(const char* host, net_host_t* to, uint16_t port, uint64_t owner);
 int tls_owned(int h, uint64_t owner);
 const char* tls_error_for(uint64_t owner);
 /* Ends everything a process holds. graceful = 0 sends nothing and never
