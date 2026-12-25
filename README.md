@@ -59,14 +59,14 @@ make run      # Run in QEMU (with serial console output)
 make run-disk # Run with a second FAT12 floppy disk
 make test-fat # FAT12/16/32 boundary, multi-cluster, reuse and corruption tests
 make test-ext4 # ext2/3/4 images made by Linux, intact and damaged
-make test-net # Host unit tests for checksums, DNS, HTTP, DHCP, TCP, IPv6 and the firewall
+make test-net # Host unit tests for checksums, DNS, HTTP, DHCP, TCP, IPv6, the firewall and the settings
 make test-tls # Crypto test vectors and TLS handshakes against openssl
 make test-ramfs # RAM filesystem unit tests
 make test-kernel test-aode # Paths, strings and memory; the desktop's windows, menu, taskbar and settings
 make test-browser         # The browser's addresses, pages and search results
 make test-apps            # What the programs work out: sums, tables, pictures, days, games
 make test-qemu-disk # Large files on each kind of disk, how fast, and whether others can work meanwhile, in QEMU
-make test-qemu-net # IPv6, many connections at once and the firewall, in QEMU
+make test-qemu-net # IPv6, many connections at once, the firewall and the settings, in QEMU
 make test-qemu # File, memory and process calls, UTF-8 files and a slow disk, in QEMU
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make test-qemu-usb # USB keyboard, mouse, sticks and hubs in QEMU, and starting from a stick
@@ -133,7 +133,7 @@ ao-os/
 │   ├── fs/              # VFS, FAT12/16/32 (fat/), ext4, RAM fs, /proc and /dev, system files (system.c)
 │   ├── drivers/         # display, input, storage, usb, pci, iommu, serial, time, net
 │   ├── net/             # core, link, ip, transport (udp, tcp/), dhcp, dns,
-│   │                    # http/, tls/, firewall/
+│   │                    # http/, tls/, firewall/, config/
 │   ├── crypto/          # Hashes, HKDF, AEAD ciphers, X25519, RSA, ECDSA
 │   ├── shell/           # core/ (line editing, dispatch, pipes) and commands/
 │   ├── aob/             # AOB loader
@@ -283,6 +283,26 @@ comments, which `firewall add` and `del` do not keep. If the file is wrong, noth
   names too, unless `allow out udp port 53` stands before it.
 - The rules are for the whole computer, not for one program; what a program may do is in `AO_NEEDS`.
 
+## Network settings
+
+The network sets itself up: IPv4 from DHCP, IPv6 from the router. `netconf` shows the result, and root can decide otherwise:
+
+```
+netconf ip 192.168.1.5/24 192.168.1.1   # this address and gateway; without the gateway, only this network
+netconf dns 1.1.1.1                     # for names, instead of the server that DHCP or the router gave
+netconf ip6 off
+netconf ip dhcp                         # by itself again; so do dns auto and ip6 auto
+```
+
+It works at once and stays after a restart. The settings are the lines of `/etc/network.cfg` without the word `netconf`,
+read at the start and by `netconf reload`; lines with `#` are comments, which `netconf` does not keep when it changes
+something. If the file is wrong it is not used: at the start the network then sets itself up.
+
+- With a fixed address DHCP is not asked, so there is no DNS server from it: set one with `netconf dns`.
+- Nothing checks whether another computer has the fixed address already.
+- Open connections do not move to a new address: they end after a while.
+- One network card, one IPv4 address and one gateway. A fixed IPv6 address and routes of your own cannot be set.
+
 ## Services
 
 A service is a program that runs in the background from the start. Make `/etc/services.cfg`, with a name and a command on each
@@ -326,7 +346,7 @@ version's. The folders and the programs that come with AO OS cannot be deleted, 
 - `ping <host|address>` - Ask a computer to answer, over IPv4 or IPv6
 - `udp-send <ip> <port> <text>` / `udp-listen` - Send UDP text and display the last received UDP packet
 - `firewall` - Show or change what may come in and go out
-- `netconf` / `dhcp` - Show the network settings, or ask for them again
+- `netconf` / `dhcp` - Show or change the network settings, or ask DHCP again
 - `nslookup <host>` - Look a name up
 - `wget <url> [file]` - Fetch over HTTP or HTTPS
 - `tcp-connect <ip> <port>`, `tcp-send <text>`, `tcp-recv`, `tcp-status`, `tcp-close` - Try a TCP connection by hand

@@ -2,6 +2,13 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Network settings
+
+- `netconf` can set a fixed IPv4 address with a gateway, the DNS server, and whether there is IPv6. The settings are in `/etc/network.cfg`; without that file all is as before.
+- The network starts after the file system, so that it can read them, and after the firewall's rules. With a fixed address nothing waits for DHCP.
+- The desktop says that the network is connected for a fixed address too.
+- Tests: the settings in `make test-net`, and a new part `config` in `make test-qemu-net`.
+
 ## Unreleased - Firewall
 
 - `firewall` shows and changes rules for what may come in and go out, by protocol, port and address, for IPv4 and IPv6. Answers to what the computer itself started always come in. The rules are in `/etc/firewall.cfg`; if that file is wrong, nothing comes in. Without rules all is as before.
