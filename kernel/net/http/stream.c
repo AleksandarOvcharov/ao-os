@@ -2,13 +2,13 @@
 #include "http_internal.h"
 #include "tls.h"
 
-int stream_open(stream_t* s, int secure, const char* host, uint32_t ip, uint16_t port) {
+int stream_open(stream_t* s, int secure, const char* host, net_host_t* to, uint16_t port) {
     s->secure = secure;
     if (secure) {
-        s->tcp = tls_open(host, ip, port);          /* the TLS handle */
+        s->tcp = tls_open(host, to, port);          /* the TLS handle */
         return s->tcp < 0 ? NET_HTTP_ERR_TLS : 0;
     }
-    s->tcp = net_tcp_open(ip, port);
+    s->tcp = net_tcp_open(to, port);
     return s->tcp < 0 ? NET_HTTP_ERR_CONNECT : 0;
 }
 

@@ -16,7 +16,7 @@
 /* stream.c */
 typedef struct { int secure; int tcp; } stream_t;
 /* 0 or a NET_HTTP_ERR_* code. */
-int stream_open(stream_t* s, int secure, const char* host, uint32_t ip, uint16_t port);
+int stream_open(stream_t* s, int secure, const char* host, net_host_t* to, uint16_t port);
 int stream_write(stream_t* s, const void* data, uint32_t len);      /* 0 or -1 */
 /* >0 bytes, 0 = nothing yet, -1 = closed properly, -2 = cut off. */
 int stream_read(stream_t* s, void* buf, uint32_t max, uint32_t timeout_ticks);

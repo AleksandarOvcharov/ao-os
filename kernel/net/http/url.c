@@ -7,12 +7,14 @@ int parse_url(const char* url, int* secure, char* host, uint16_t* port, char* pa
     for (const char* p = url; *p; p++) if ((unsigned char)*p <= 0x20) return -1;
 
     int hl = 0;
-    while (*url && *url != '/' && *url != ':') {
+    int literal = *url == '[';              /* [fe80::1]: its colons are no port */
+    while (*url && *url != '/' && (literal || *url != ':')) {
         if (hl >= HOST_MAX - 1) return -1;
+        if (*url == ']') literal = 0;
         host[hl++] = *url++;
     }
     host[hl] = '\0';
-    if (hl == 0) return -1;
+    if (hl == 0 || literal) return -1;
 
     *port = *secure ? 443 : 80;
     if (*url == ':') {

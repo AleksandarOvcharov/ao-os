@@ -10,7 +10,7 @@
 net_status_t net_status;
 net_config_t net_cfg;
 uint32_t timer_get_ticks(void) { static uint32_t t; return t += 7; }
-int net_dns_resolve(const char* n, uint32_t* ip) { if (!strcmp(n, "nohost")) return 0; *ip = 0x01020304; return 1; }
+int net_dns_resolve(const char* n, net_host_t* to) { if (!strcmp(n, "nohost")) return 0; to->a[0] = net_v4(0x01020304); to->n = 1; return 1; }
 
 /* ── Fake server: one scripted response per connection ───────────────── */
 #define MAX_RESP 8
@@ -26,8 +26,8 @@ static void script(int n, ...) {
 }
 static void set(int i, const char* r) { responses[i] = r; }
 
-int net_tcp_open(uint32_t ip, uint16_t port) {
-    (void)ip; (void)port; opens++;
+int net_tcp_open(net_host_t* to, uint16_t port) {
+    (void)to; (void)port; opens++;
     if (conn_no >= resp_count) return NET_TCP_ERR_REFUSED;
     cur = responses[conn_no++]; cur_pos = 0; cur_len = (uint32_t)strlen(cur);
     return 0;
@@ -49,10 +49,10 @@ void net_tcp_release(int h) { (void)h; }
 /* TLS is the same fake server; only the calls are counted. */
 static int tls_opens, tls_fails;
 static char tls_host[HOST_MAX]; static uint16_t tls_port;
-int tls_open(const char* host, uint32_t ip, uint16_t port) {
+int tls_open(const char* host, net_host_t* to, uint16_t port) {
     if (tls_fails) return -1;
     tls_opens++; strcpy(tls_host, host); tls_port = port;
-    return net_tcp_open(ip, port) < 0 ? -1 : 0;
+    return net_tcp_open(to, port) < 0 ? -1 : 0;
 }
 int tls_write(int h, const void* d, uint32_t l) { (void)h; return net_tcp_write(0, d, l) == (int)l ? 0 : -1; }
 static int tls_end = -1;                           /* -2: cut off without close_notify */
@@ -188,6 +188,11 @@ int main(void) {
     CHECK(get(url, &r) == NET_HTTP_ERR_URL);
     snprintf(url, sizeof(url), "http://h/%s", big);
     CHECK(get(url, &r) == NET_HTTP_ERR_URL);
+
+    /* An IPv6 address as host, with its brackets, and without its end. */
+    set(0, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"); script(1);
+    CHECK(get("http://[fe80::1]:8080/x", &r) == 200 && t_strstr(last_request, "Host: [fe80::1]:8080\r\n"));
+    CHECK(get("http://[fe80::1", &r) == NET_HTTP_ERR_URL && get("http://[fe80::1/", &r) == NET_HTTP_ERR_URL);
 
     REPORT("net_http");
 }

@@ -13,12 +13,12 @@ static void put(char* b, int* n, int max, const char* s) {
 static int fetch_once(int secure, const char* host, uint16_t port, const char* path,
                       net_http_sink_t sink, void* ctx, net_http_result_t* res,
                       char* location, int loc_max) {
-    uint32_t ip = 0;
-    if (net_dns_resolve(host, &ip) != 1) return NET_HTTP_ERR_DNS;
-    res->server_ip = ip;
+    net_host_t to;
+    if (net_dns_resolve(host, &to) != 1) return NET_HTTP_ERR_DNS;
 
     stream_t stream;
-    int opened = stream_open(&stream, secure, host, ip, port);
+    int opened = stream_open(&stream, secure, host, &to, port);
+    res->server = to.a[0];
     if (opened != 0) return opened;
 
     char req[512];
