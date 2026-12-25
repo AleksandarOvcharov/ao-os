@@ -1,4 +1,4 @@
-/* Keeping the lease: net_tick(), called from the timer interrupt, never blocks.
+/* Keeping the lease: dhcp_tick(), called from the timer interrupt, never blocks.
  * BOUND -> (T1) RENEWING -> (T2) REBINDING -> (expiry) drop and DISCOVER again. */
 #include "dhcp_internal.h"
 
@@ -79,8 +79,9 @@ static void send_renew(void) {
     if (ls.state == L_RENEWING) {
         /* ip_send() would wait for ARP, which cannot happen in an interrupt:
          * if the next hop is unknown, ask now and send a second later. */
-        if (!arp_cached_or_request(ip_next_hop(ls.server))) { ls.next_send = ls.age + 1; return; }
-        udp_send_from(DHCP_CLIENT_PORT, ls.server, DHCP_SERVER_PORT, pkt, n);
+        net_addr_t server = net_v4(ls.server);
+        if (!neigh_cached_or_request(net_next_hop(server))) { ls.next_send = ls.age + 1; return; }
+        udp_send_from(DHCP_CLIENT_PORT, server, DHCP_SERVER_PORT, pkt, n);
         ls.next_send = retry_at(ls.t2);
     } else {
         udp_send_broadcast(DHCP_CLIENT_PORT, DHCP_SERVER_PORT, pkt, n);
@@ -144,7 +145,7 @@ static void lease_receive(void) {
 }
 
 /* Timer interrupt, TIMER_HZ times a second. Must never block. */
-void net_tick(void) {
+void dhcp_tick(void) {
     if (manual || ls.state == L_NONE) return;
     if (ls.sock >= 0) lease_receive();
     if (++ls.ticks < TIMER_HZ) return;

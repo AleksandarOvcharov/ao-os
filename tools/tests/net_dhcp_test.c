@@ -17,7 +17,7 @@ uint32_t timer_get_ticks(void) { return ticks; }
 void klog_warn(const char* m) { (void)m; }
 int udp_bind(uint16_t port) { (void)port; if (bound) return -1; bound = 1; return 0; }
 void udp_unbind(int s) { (void)s; bound = 0; }
-int udp_recv(int s, void* buf, uint16_t max, uint32_t* ip, uint16_t* port, uint32_t t) {
+int udp_recv(int s, void* buf, uint16_t max, net_addr_t* ip, uint16_t* port, uint32_t t) {
     (void)s; (void)max; (void)ip; (void)port; (void)t;
     ticks++;
     int n = reply_len;
@@ -25,15 +25,15 @@ int udp_recv(int s, void* buf, uint16_t max, uint32_t* ip, uint16_t* port, uint3
     reply_len = 0;
     return n;
 }
-int udp_send_from(uint16_t sp, uint32_t dst, uint16_t dp, const void* d, uint16_t len) {
+int udp_send_from(uint16_t sp, net_addr_t dst, uint16_t dp, const void* d, uint16_t len) {
     (void)sp; (void)dst; (void)dp; memcpy(sent, d, len); unicasts++; return 0;
 }
 int udp_send_broadcast(uint16_t sp, uint16_t dp, const void* d, uint16_t len) {
     (void)sp; (void)dp; memcpy(sent, d, len); broadcasts++; return 0;
 }
 void arp_send_announce(void) { announces++; }
-int arp_cached_or_request(uint32_t ip) { (void)ip; return arp_known; }
-uint32_t ip_next_hop(uint32_t dst) { return dst; }
+int neigh_cached_or_request(net_addr_t ip) { (void)ip; return arp_known; }
+net_addr_t net_next_hop(net_addr_t dst) { return dst; }
 
 static uint8_t* opt32(uint8_t* p, uint8_t code, uint32_t v) {
     v = net_bswap32(v);
@@ -56,7 +56,7 @@ static void answer(uint8_t type, uint32_t ip, uint32_t lease) {
 }
 
 static void seconds(int n) {
-    for (int i = 0; i < n * TIMER_HZ; i++) net_tick();
+    for (int i = 0; i < n * TIMER_HZ; i++) dhcp_tick();
 }
 
 static void start(uint32_t lease) {
@@ -89,7 +89,7 @@ int main(void) {
 
     /* The ACK restarts the clock and releases the port. */
     answer(DHCP_ACK, 0x0A00020F, 100);
-    net_tick();
+    dhcp_tick();
     CHECK(ls.state == L_BOUND && net_cfg.lease_left == 100 && !bound);
     CHECK(announces == 1);
 
@@ -108,17 +108,17 @@ int main(void) {
     seconds(DISCOVER_S);
     CHECK(broadcasts == before + 2);
     answer(DHCP_OFFER, 0x0A000210, 100);
-    net_tick();
+    dhcp_tick();
     CHECK(ls.state == L_REQUESTING && sent[242] == DHCP_REQUEST);
     answer(DHCP_ACK, 0x0A000210, 100);
-    net_tick();
+    dhcp_tick();
     CHECK(ls.state == L_BOUND && net_cfg.configured && net_cfg.ip == 0x0A000210);
 
     /* A NAK while renewing drops the address at once. */
     start(100);
     seconds(50);
     answer(DHCP_NAK, 0, 0);
-    net_tick();
+    dhcp_tick();
     CHECK(!net_cfg.configured && ls.state == L_SELECTING);
 
     /* A reply with the wrong transaction id is ignored. */
@@ -126,7 +126,7 @@ int main(void) {
     seconds(50);
     answer(DHCP_ACK, 0x0A00020F, 100);
     reply[7] ^= 0x55;
-    net_tick();
+    dhcp_tick();
     CHECK(ls.state == L_RENEWING);
 
     /* Unknown next hop: nothing is sent, and it is retried a second later. */
