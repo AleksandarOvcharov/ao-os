@@ -136,12 +136,17 @@ int usb_control(usb_device_t* d, uint8_t type, uint8_t request, uint16_t value, 
 int usb_bulk(usb_device_t* d, usb_endpoint_t* ep, void* data, uint32_t len, int ms) {
     uint8_t* bounce = ep->page + PAGE_SIZE;
     int in = ep->address & 0x80;
-    if (len > PAGE_SIZE) return -1;
-    if (!in) memcpy(bounce, data, len);
-    if (run(d, ep, ring_put(&ep->ring, (uintptr_t)bounce, len, TRB_TYPE(TRB_NORMAL) | TRB_EVENT | TRB_SHORT_EVENT), ms) != 0) return -1;
-    uint32_t got = ep->left < len ? len - ep->left : 0;
-    if (in) memcpy(data, bounce, got);
-    return (int)got;
+    uint32_t done = 0;
+    while (done < len) {
+        uint32_t n = len - done < PAGE_SIZE ? len - done : PAGE_SIZE;
+        if (!in) memcpy(bounce, (uint8_t*)data + done, n);
+        if (run(d, ep, ring_put(&ep->ring, (uintptr_t)bounce, n, TRB_TYPE(TRB_NORMAL) | TRB_EVENT | TRB_SHORT_EVENT), ms) != 0) return -1;
+        uint32_t got = ep->left < n ? n - ep->left : 0;
+        if (in) memcpy((uint8_t*)data + done, bounce, got);
+        done += got;
+        if (got < n) break;                     /* it has no more to say */
+    }
+    return (int)done;
 }
 
 int usb_unhalt(usb_device_t* d, usb_endpoint_t* ep) {

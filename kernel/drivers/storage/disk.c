@@ -19,17 +19,25 @@ void disk_select(uint32_t disk) { selected = disk; if (disk < 2) ata_select_driv
 uint32_t disk_selected(void) { return selected; }
 uint32_t disk_get_sector_count(void) { return sectors_of(selected); }
 
-int disk_read_sector(uint32_t lba, uint8_t* buffer) {
-    if (selected < 2) return ata_read_sector(lba, buffer);
-    return selected == DISK_MMC ? mmc_read(lba, buffer) : selected == DISK_NVME ? nvme_read(lba, buffer) : usb_disk_read(selected, lba, buffer);
+static int transfer(uint32_t lba, uint32_t count, uint8_t* in, const uint8_t* out) {
+    uint32_t end = selected < 2 ? 1u << 28 : sectors_of(selected);      /* ATA: as far as a command reaches. Only the first drive's size is known */
+    if (count > end || lba > end - count) return -1;
+    for (uint32_t n; count; lba += n, count -= n) {
+        n = count < DISK_MOST ? count : DISK_MOST;
+        int r = selected < 2 ? ata_transfer(lba, n, in, out) : selected == DISK_MMC ? mmc_transfer(lba, n, in, out) :
+                selected == DISK_NVME ? nvme_transfer(lba, n, in, out) : usb_disk_transfer(selected, lba, n, in, out);
+        if (r != 0) return -1;
+        if (in) in += n * 512; else out += n * 512;
+    }
+    return 0;
 }
 
-int disk_write_sector(uint32_t lba, const uint8_t* buffer) {
-    if (selected < 2) return ata_write_sector(lba, (uint8_t*)(uintptr_t)buffer);
-    return selected == DISK_MMC ? mmc_write(lba, buffer) : selected == DISK_NVME ? nvme_write(lba, buffer) : usb_disk_write(selected, lba, buffer);
-}
+int disk_read(uint32_t lba, uint32_t count, uint8_t* buffer) { return transfer(lba, count, buffer, 0); }
+int disk_write(uint32_t lba, uint32_t count, const uint8_t* buffer) { return transfer(lba, count, 0, buffer); }
+int disk_read_sector(uint32_t lba, uint8_t* buffer) { return disk_read(lba, 1, buffer); }
+int disk_write_sector(uint32_t lba, const uint8_t* buffer) { return disk_write(lba, 1, buffer); }
 
-/* The other drivers do it with every sector. */
+/* The other drivers do it with every write. */
 int disk_flush(void) { return selected >= 2 && selected != DISK_MMC && selected != DISK_NVME ? usb_disk_flush(selected) : 0; }
 
 static int kernel_at(uint32_t start) {

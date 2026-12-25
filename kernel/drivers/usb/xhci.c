@@ -2,6 +2,7 @@
  *
  * It is polled, from the timer and while waiting, so nothing depends on how its interrupt is wired. */
 #include "usb_internal.h"
+#include "disk.h"
 #include "io.h"
 #include "klog.h"
 #include "pci.h"
@@ -126,11 +127,11 @@ int xhci_unplugged(xhci_t* hc, int port) {
 
 int xhci_wait(xhci_t* hc, volatile int* flag, int ms, int port) {
     stopwatch_t t = stopwatch_start();
-    while (stopwatch_ms(&t) <= ms && !hc->dead) {
+    do {
         xhci_poll(hc);
         if (*flag) return 0;
-        if (port && xhci_unplugged(hc, port)) return -1;
-    }
+        if (hc->dead || (port && xhci_unplugged(hc, port))) return -1;
+    } while (disk_pause(&t, ms) == 0);
     return -1;
 }
 

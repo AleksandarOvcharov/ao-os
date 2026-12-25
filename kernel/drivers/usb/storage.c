@@ -1,7 +1,7 @@
-/* Sticks and disks: SCSI commands over two bulk endpoints ("bulk-only transport").
- * shortcut: one sector in a command; ask for several when large files are too slow. */
+/* Sticks and disks: SCSI commands over two bulk endpoints ("bulk-only transport"). */
 #include "usb_internal.h"
 #include "klog.h"
+#include "kmutex.h"
 
 #define SECTOR 512
 #define DISKS 4
@@ -15,6 +15,7 @@ typedef struct {
 
 static disk_t disks[DISKS];
 static uint32_t last_number = 1, changes;
+static kmutex_t in_use;
 
 static int transport(disk_t* k, const uint8_t* command, int command_len, void* data, uint32_t len, int in) {
     uint8_t cbw[31] = { 'U', 'S', 'B', 'C' }, csw[13];
@@ -96,13 +97,13 @@ int storage_attach(usb_device_t* d) {
 }
 
 void storage_detach(usb_device_t* d) {
-    uint64_t flags = arch_irq_save();
+    kmutex_lock(&in_use);
     for (int i = 0; i < DISKS; i++) {
         if (disks[i].dev != d) continue;
         if (disks[i].number) changes++;
         memset(&disks[i], 0, sizeof disks[i]);
     }
-    arch_irq_restore(flags);
+    kmutex_unlock(&in_use);
 }
 
 static disk_t* find(uint32_t number) {
@@ -124,19 +125,19 @@ uint32_t usb_disk_sectors(uint32_t number) {
 
 uint32_t usb_disk_changes(void) { return changes; }
 
-/* Interrupts are off for a whole command, as in ata.c: two that mix would break both. */
-static int transfer(uint32_t number, uint32_t lba, uint8_t* buffer, int in) {
-    uint8_t command[10] = { in ? 0x28 : 0x2A, 0, (uint8_t)(lba >> 24), (uint8_t)(lba >> 16), (uint8_t)(lba >> 8), (uint8_t)lba, 0, 0, 1 };
+/* One at a time, as in ata.c; and the disk stays until the command has ended, also when it is pulled out. */
+int usb_disk_transfer(uint32_t number, uint32_t lba, uint32_t count, uint8_t* in, const uint8_t* out) {
+    uint8_t command[10] = { in ? 0x28 : 0x2A, 0, (uint8_t)(lba >> 24), (uint8_t)(lba >> 16), (uint8_t)(lba >> 8), (uint8_t)lba, 0, 0, (uint8_t)count };
     int r = -1;
-    uint64_t flags = arch_irq_save();
+    kmutex_lock(&in_use);
     entropy_event(ENTROPY_DISK);
     disk_t* k = find(number);
-    for (int i = 0; k && lba < k->sectors && r != 0 && i < 3; i++) {
-        r = scsi(k, command, sizeof command, buffer, SECTOR, in);
+    for (int i = 0; k && r != 0 && i < 3; i++) {
+        r = scsi(k, command, sizeof command, in ? in : (uint8_t*)(uintptr_t)out, count * SECTOR, in != 0);
         if (r > 0) sense(k);                    /* it refuses everything until it was asked why */
         else if (r < 0 && xhci_unplugged(k->dev->hc, k->dev->root_port)) break;
     }
-    arch_irq_restore(flags);
+    kmutex_unlock(&in_use);
     return r == 0 ? 0 : -1;
 }
 
@@ -144,16 +145,13 @@ static int transfer(uint32_t number, uint32_t lba, uint8_t* buffer, int in) {
 int usb_disk_flush(uint32_t number) {
     static const uint8_t command[10] = { 0x35 };
     int r = -1;
-    uint64_t flags = arch_irq_save();
+    kmutex_lock(&in_use);
     disk_t* k = find(number);
     for (int i = 0; k && r != 0 && i < 3; i++) {
         r = scsi(k, command, sizeof command, 0, 0, 0);
         if (r > 0 && sense(k) >> 8 == 5) r = 0;                     /* an unknown command */
         else if (r < 0 && xhci_unplugged(k->dev->hc, k->dev->root_port)) break;
     }
-    arch_irq_restore(flags);
+    kmutex_unlock(&in_use);
     return r == 0 ? 0 : -1;
 }
-
-int usb_disk_read(uint32_t disk, uint32_t lba, uint8_t* buffer) { return transfer(disk, lba, buffer, 1); }
-int usb_disk_write(uint32_t disk, uint32_t lba, const uint8_t* buffer) { return transfer(disk, lba, (uint8_t*)(uintptr_t)buffer, 0); }

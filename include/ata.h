@@ -19,6 +19,9 @@
 
 #define ATA_CMD_READ_PIO    0x20
 #define ATA_CMD_WRITE_PIO   0x30
+#define ATA_CMD_READ_MANY   0xC4        /* as many sectors at once as ATA_CMD_SET_MANY said */
+#define ATA_CMD_WRITE_MANY  0xC5
+#define ATA_CMD_SET_MANY    0xC6
 #define ATA_CMD_IDENTIFY    0xEC
 
 #define ATA_STATUS_BSY      0x80
@@ -29,8 +32,7 @@
 void ata_init(void);
 void ata_select_drive(int slave);
 int ata_get_drive(void);   /* currently selected: 0 = master, 1 = slave */
-int ata_read_sector(uint32_t lba, uint8_t* buffer);
-int ata_write_sector(uint32_t lba, uint8_t* buffer);
+int ata_transfer(uint32_t lba, uint32_t count, uint8_t* in, const uint8_t* out);     /* up to DISK_MOST sectors, in or out. The same for the others */
 int ata_is_available(void);
 uint32_t ata_get_sector_count(void);
 

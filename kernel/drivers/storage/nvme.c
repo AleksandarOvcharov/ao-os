@@ -1,10 +1,10 @@
 /* An SSD behind an NVMe controller on PCI. Commands go into a queue in memory and answers come back in another.
- * shortcut: one command of one sector at a time, without interrupts; give it more of the queue if it is too slow.
+ * shortcut: one command at a time, without interrupts; give it more of the queue if it is too slow.
  * shortcut: the first drive that works, its first namespace, sectors of 512 bytes, 2 TB; look further when a computer needs it. */
 #include "nvme.h"
+#include "disk.h"
 #include "entropy.h"
 #include "iommu.h"
-#include "keyboard.h"
 #include "klog.h"
 #include "pmm.h"
 #include "string.h"
@@ -24,6 +24,7 @@
 #define ENABLE       (6u << 16 | 4u << 20 | 1)  /* commands of 2^6 bytes, answers of 2^4 */
 #define ENTRIES      2                          /* the least there can be: one is always free */
 #define TIMEOUT_MS   10000
+#define DATA_PAGES   (DISK_MOST * 512 / PAGE_SIZE)
 
 #define ADMIN        0                          /* queues */
 #define DISK         1
@@ -43,8 +44,9 @@ typedef struct { command_t* commands; volatile answer_t* answers; uint32_t at, p
 
 static volatile uint8_t* base;
 static queue_t queues[2];
-static uint8_t* data;                           /* a page that the drive reads and writes */
-static uint32_t sectors, stride;
+static uint8_t* data;                           /* the pages that the drive reads and writes, */
+static uint64_t* list;                          /* and where they are, from the second on */
+static uint32_t sectors, stride, most;          /* most: sectors in a command */
 
 static uint32_t rd(uint32_t r) { return *(volatile uint32_t*)(base + r); }
 static void wr(uint32_t r, uint32_t v) { *(volatile uint32_t*)(base + r) = v; }
@@ -56,23 +58,22 @@ static int wait_ready(uint32_t ready, int ms) {
     return 0;
 }
 
-/* Gives a command and waits for the answer. page: what the drive reads or writes. */
-static int run(int queue, uint32_t what, uint32_t space, const volatile void* page, uint64_t arg, uint32_t arg2) {
+/* Gives a command and waits for the answer. page: what the drive reads or writes; more: the second page, or the list of them. */
+static int run(int queue, uint32_t what, uint32_t space, const volatile void* page, uint64_t more, uint64_t arg, uint32_t arg2) {
     queue_t* q = &queues[queue];
     volatile answer_t* a = &q->answers[q->at];
-    q->commands[q->at] = (command_t){ .what = what, .space = space, .data = (uintptr_t)page, .arg = { (uint32_t)arg, (uint32_t)(arg >> 32), arg2 } };
+    q->commands[q->at] = (command_t){ .what = what, .space = space, .data = (uintptr_t)page, .data2 = more, .arg = { (uint32_t)arg, (uint32_t)(arg >> 32), arg2 } };
     q->at = (q->at + 1) % ENTRIES;
     asm volatile("" : : : "memory");
     wr(R_DOORBELLS + 2 * (uint32_t)queue * stride, q->at);
     stopwatch_t t = stopwatch_start();
     while ((a->status >> 16 & 1) != q->phase) {
-        if (stopwatch_ms(&t) > TIMEOUT_MS) {    /* it may still write into the page: no more commands */
+        if (disk_pause(&t, TIMEOUT_MS) != 0) {  /* it may still write into the page: no more commands */
             wr(R_CONTROL, 0);
             sectors = 0;
             klog_error("The NVMe drive does not answer and is switched off");
             return -1;
         }
-        ps2_poll();
     }
     asm volatile("" : : : "memory");
     uint32_t error = a->status >> 17 & 0x7FF;
@@ -89,16 +90,21 @@ static int start(const pci_device_t* dev) {
     wr(R_CONTROL, 0);                           /* the firmware may have used it */
     if (wait_ready(0, patience) != 0) return -1;
 
-    uint64_t memory = dma_alloc(dev, 5);
+    uint64_t memory = dma_alloc(dev, 5 + DATA_PAGES);
     if (!memory) return -1;
     for (int i = 0; i < 2; i++) queues[i] = (queue_t){ (command_t*)(uintptr_t)(memory + 2 * i * PAGE_SIZE), (answer_t*)(uintptr_t)(memory + (2 * i + 1) * PAGE_SIZE), 0, 1 };
-    data = (uint8_t*)(uintptr_t)(memory + 4 * PAGE_SIZE);
+    list = (uint64_t*)(uintptr_t)(memory + 4 * PAGE_SIZE);
+    data = (uint8_t*)(uintptr_t)(memory + 5 * PAGE_SIZE);
+    for (uint32_t i = 1; i < DATA_PAGES; i++) list[i - 1] = (uintptr_t)data + i * PAGE_SIZE;
     wr(R_MASK, 0xFFFFFFFF);
     wr(R_SIZES, (ENTRIES - 1) << 16 | (ENTRIES - 1));
     wr64(R_COMMANDS, (uintptr_t)queues[ADMIN].commands);
     wr64(R_ANSWERS, (uintptr_t)queues[ADMIN].answers);
     wr(R_CONTROL, ENABLE);
-    if (wait_ready(1, patience) != 0 || run(ADMIN, IDENTIFY, 1, data, 0, 0) != 0) goto off;
+    if (wait_ready(1, patience) != 0 || run(ADMIN, IDENTIFY, 0, data, 0, 1, 0) != 0) goto off;
+    most = data[77] && data[77] < 5 ? 8u << data[77] : DISK_MOST;      /* 2^n pages; 0: any number */
+    if (most > DISK_MOST) most = DISK_MOST;
+    if (run(ADMIN, IDENTIFY, 1, data, 0, 0, 0) != 0) goto off;
 
     uint64_t size;
     uint32_t format;
@@ -109,13 +115,13 @@ static int start(const pci_device_t* dev) {
         goto off;
     }
     uint32_t queue = (ENTRIES - 1) << 16 | DISK;
-    if (!size || run(ADMIN, MAKE_ANSWERS, 0, queues[DISK].answers, queue | 1ull << 32, 0) != 0 ||
-        run(ADMIN, MAKE_COMMANDS, 0, queues[DISK].commands, queue | (uint64_t)(DISK << 16 | 1) << 32, 0) != 0) goto off;
+    if (!size || run(ADMIN, MAKE_ANSWERS, 0, queues[DISK].answers, 0, queue | 1ull << 32, 0) != 0 ||
+        run(ADMIN, MAKE_COMMANDS, 0, queues[DISK].commands, 0, queue | (uint64_t)(DISK << 16 | 1) << 32, 0) != 0) goto off;
     sectors = size > 0xFFFFFFFF ? 0xFFFFFFFF : (uint32_t)size;
     return 0;
 off:
     wr(R_CONTROL, 0);
-    if (wait_ready(0, patience) == 0) dma_free(dev, memory, 5);
+    if (wait_ready(0, patience) == 0) dma_free(dev, memory, 5 + DATA_PAGES);
     return -1;
 }
 
@@ -138,17 +144,16 @@ void nvme_init(void) {
 
 uint32_t nvme_sectors(void) { return sectors; }
 
-/* Interrupts are off for a whole command, as in ata.c: there is one page for the data. */
-static int sector(uint32_t what, uint32_t lba, uint8_t* in, const uint8_t* out) {
-    if (lba >= sectors) return -1;
-    uint64_t flags = arch_irq_save();
+/* One at a time, as in ata.c: there is one place for the data. */
+int nvme_transfer(uint32_t lba, uint32_t count, uint8_t* in, const uint8_t* out) {
+    int r = 0;
     entropy_event(ENTROPY_DISK);
-    if (out) memcpy(data, out, 512);
-    int r = run(DISK, what, 1, data, lba, out ? TO_THE_DISK : 0);
-    if (r == 0 && in) memcpy(in, data, 512);
-    arch_irq_restore(flags);
+    for (uint32_t n; count && r == 0; lba += n, count -= n) {
+        n = count < most ? count : most;
+        uint64_t more = n > 16 ? (uintptr_t)list : n > 8 ? list[0] : 0;
+        if (out) { memcpy(data, out, n * 512); out += n * 512; }
+        r = sectors ? run(DISK, out ? WRITE : READ, 1, data, more, lba, (out ? TO_THE_DISK : 0) | (n - 1)) : -1;
+        if (r == 0 && in) { memcpy(in, data, n * 512); in += n * 512; }
+    }
     return r;
 }
-
-int nvme_read(uint32_t lba, uint8_t* buffer) { return sector(READ, lba, buffer, 0); }
-int nvme_write(uint32_t lba, const uint8_t* buffer) { return sector(WRITE, lba, 0, buffer); }

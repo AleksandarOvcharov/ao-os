@@ -14,8 +14,7 @@ int usb_describe(int n, char* line, int max);
 uint32_t usb_disk_next(uint32_t after);         /* the next one with a higher number, or 0 */
 uint32_t usb_disk_sectors(uint32_t disk);       /* 0: it is gone */
 uint32_t usb_disk_changes(void);                /* counts those that came and went */
-int usb_disk_read(uint32_t disk, uint32_t lba, uint8_t* buffer);
-int usb_disk_write(uint32_t disk, uint32_t lba, const uint8_t* buffer);
+int usb_disk_transfer(uint32_t disk, uint32_t lba, uint32_t count, uint8_t* in, const uint8_t* out);
 int usb_disk_flush(uint32_t disk);
 
 #endif
