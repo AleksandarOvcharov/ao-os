@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """USB under QEMU: keyboard and mouse, sticks that come and go, hubs, and AO OS started from a stick.
 
-Needs what qemu_files.py needs, without the cross compiler.
+Needs what qemu_files.py needs, without the cross compiler, and mke2fs (e2fsprogs).
 Usage: python tools/tests/qemu_usb.py [part]        all parts at once without one
 """
 import os, shutil, struct, subprocess, sys, time, uuid, zlib
@@ -156,6 +156,39 @@ def hub(here):
         return q.failed
     finally: q.close()
 
+def linux(here):
+    """A disk with Linux on it: the firmware's partition first, then ext4."""
+    a, volume, files = (os.path.join(here, n) for n in ("a.img", "ext4.img", "files"))
+    make_stick(a, {"HELLO   TXT": b"in the firmware's partition\n"}); efi = open(a, "rb").read()
+    shutil.rmtree(files, ignore_errors=True)
+    os.makedirs(os.path.join(files, "home", "ana"))
+    open(os.path.join(files, "hello.txt"), "w").write("hello from Linux\n")
+    open(os.path.join(files, "home", "ana", "note.txt"), "w").write("deep in ext4\n")
+    shutil.copy(os.path.join(ROOT, "build", "apps", "snake.aob"), files)
+    os.symlink("home/ana", os.path.join(files, "me"))
+    open(volume, "wb").truncate(16 << 20)
+    subprocess.check_call(["mke2fs", "-q", "-F", "-t", "ext4", "-d", files, volume], env=dict(os.environ, PATH=os.environ["PATH"] + ":/usr/sbin:/sbin"))
+    write_gpt(a, 40960, [(EFI, 2048, 4096, efi), ("0fc63daf-8483-4772-8e79-3d69d8477de4", 6144, 32768, open(volume, "rb").read())])
+    before = open(a, "rb").read()
+    b = os.path.join(here, "b.img"); make_stick(b, {"OTHER   TXT": b"a FAT stick\n"})
+    q = start(here, XHCI + stick("a", a, port="1") + stick("b", b, port="2"))
+    try:
+        q.wait_boot()
+        q.say("mounts", "/usb ext4")
+        q.say("cat /usb/hello.txt", "hello from Linux")
+        q.type("cd /usb/me\n"); time.sleep(0.5)
+        q.say("cat note.txt", "deep in ext4")
+        q.type("write new.txt x\n"); q.type("rm note.txt\n"); q.type("mkdir sub\n"); q.type("mv note.txt other.txt\n"); time.sleep(1)
+        q.type("clear\n"); q.say("ls", "note.txt"); q.check("nothing can be changed there", not any(n in q.screen() for n in ("new.txt", "sub", "other.txt")))
+        q.type("cp /usb/snake.aob /usb2/back.aob\n"); time.sleep(1.5)
+        q.type("cd /usb2\n"); q.say("ls", "back.aob"); q.type("cd /\n")
+        q.cmd("device_del da"); time.sleep(2)
+        q.type("clear\n"); q.say("mounts", "/usb2 FAT"); q.check("it leaves when it is pulled out", "ext4" not in q.screen())
+    finally: q.close()
+    q.check("the disk is as it was", open(a, "rb").read() == before)
+    q.check("a program was copied from it whole", open(os.path.join(files, "snake.aob"), "rb").read() in open(b, "rb").read())
+    return q.failed
+
 def boot(here):
     image, blank = os.path.join(here, "stick.img"), os.path.join(here, "ide.img")
     shutil.copy(os.path.join(ROOT, "ao-os.iso"), image)
@@ -178,7 +211,7 @@ def boot(here):
     q.check("the other disk was left alone", not any(open(blank, "rb").read()))
     return q.failed
 
-PARTS = [input_devices, sticks, hub, boot]
+PARTS = [input_devices, sticks, hub, linux, boot]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
