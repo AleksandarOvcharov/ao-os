@@ -27,7 +27,7 @@ static void expire(void) {
 void neigh_learn(net_addr_t ip, const uint8_t* mac) {
     int slot = -1, oldest = 0;
     for (int i = 0; i < SLOTS; i++) {
-        if (cache[i].valid && net_addr_eq(cache[i].ip, ip)) { slot = i; break; }
+        if (net_addr_eq(cache[i].ip, ip)) { slot = i; break; }
         if (!cache[i].valid && slot < 0) slot = i;
         if (cache[i].valid && (uint32_t)(cache[i].updated - cache[oldest].updated) > 0x80000000u) oldest = i;
     }
@@ -43,6 +43,13 @@ static neighbour_t* lookup(net_addr_t ip) {
     expire();
     for (int i = 0; i < SLOTS; i++)
         if (cache[i].valid && net_addr_eq(cache[i].ip, ip)) return &cache[i];
+    return 0;
+}
+
+/* Also one whose time is over. */
+static neighbour_t* remembered(net_addr_t ip) {
+    for (int i = 0; i < SLOTS; i++)
+        if (net_addr_eq(cache[i].ip, ip)) return &cache[i];
     return 0;
 }
 
@@ -64,7 +71,10 @@ int neigh_resolve(net_addr_t ip, uint8_t mac_out[6]) {
     }
     for (int attempt = 0; attempt < 3 && !e; attempt++) {
         if (ask(ip) != 0) return -1;
-        if (net_in_poll()) return -2;   /* can't wait inside the RX loop; caller drops the packet */
+        if (net_in_poll()) {            /* it can't wait inside the RX loop: until the answer the old address will do */
+            e = remembered(ip);
+            break;
+        }
         uint32_t end = timer_get_ticks() + 50;
         while (net_time_before(timer_get_ticks(), end)) {
             net_poll();
