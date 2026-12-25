@@ -89,7 +89,8 @@ class Desktop(Qemu):
         while time.time() < end:
             self.key("ret"); time.sleep(1)
             try:
-                if "AO-OS:/user>" in self.screen(): break
+                there = self.screen()               # the old one stays in memory until the kernel starts again
+                if "AO-OS:/user>" in there and "Rebooting" not in there: break
             except Exception: pass
         time.sleep(1)
         self.type("echo warmup\n"); time.sleep(1); self.type("\n"); time.sleep(0.5)     # the first keys may get lost

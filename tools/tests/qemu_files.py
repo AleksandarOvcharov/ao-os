@@ -130,7 +130,8 @@ class Qemu:
         for _ in range(40):
             self.type("\n"); time.sleep(1)
             try:
-                if "AO-OS:/user>" in self.screen(): break
+                there = self.screen()               # the old one stays in memory until the kernel starts again
+                if "AO-OS:/user>" in there and "Rebooting" not in there: break
             except AttributeError: pass         # the monitor gave no answer yet
     def close(self):
         try: self.cmd("quit", 0.1)
