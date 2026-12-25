@@ -23,6 +23,7 @@ int tls_write(int h, const void* data, uint32_t len);
 /* >0 bytes read, 0 = nothing within timeout_ticks, -1 = the server closed the
  * connection properly, -2 = error or the connection was cut off. */
 int tls_read(int h, void* buf, uint32_t max, uint32_t timeout_ticks);
+int tls_ready(int h);           /* NET_READY_*; the data may turn out to be no more than a part of a record */
 void tls_close(int h);
 /* Why the kernel's last call failed. */
 const char* tls_error(void);

@@ -117,6 +117,7 @@ int  neigh_resolve(net_addr_t ip, uint8_t mac_out[6]);
 /* Non-blocking: 1 if ip is in the cache, otherwise sends a request and
  * returns 0. For callers that may not wait (timer interrupt). */
 int  neigh_cached_or_request(net_addr_t ip);
+int  neigh_cached(net_addr_t ip);
 
 /* ── route.c ──────────────────────────────────────────────────────────── */
 /* Our address for talking to dst. 0 = there is no way to dst. */
@@ -161,6 +162,7 @@ void udp_release_owner(uint64_t owner);
 /* Blocks up to timeout_ticks. Returns datagram length, 0 on timeout. */
 int  udp_recv(int sock, void* buf, uint16_t max, net_addr_t* src, uint16_t* src_port,
               uint32_t timeout_ticks);
+int  udp_waiting(int sock);                      /* datagrams that arrived */
 int  udp_send_from(uint16_t sport, net_addr_t dst, uint16_t dport, const void* data, uint16_t len);
 int  udp_send_broadcast(uint16_t sport, uint16_t dport, const void* data, uint16_t len);
 
@@ -168,6 +170,7 @@ int  udp_send_broadcast(uint16_t sport, uint16_t dport, const void* data, uint16
 void dhcp_tick(void);
 
 /* ── tcp.c ────────────────────────────────────────────────────────────── */
+void tcp_tick(void);                             /* TIMER_HZ times a second, must not wait */
 void tcp_input(net_addr_t src, net_addr_t dst, const uint8_t* tcp, uint16_t tcp_len);
 /* A router says that segments from our port to dst do not get there. */
 void tcp_unreachable(net_addr_t dst, uint16_t port, uint16_t dport, uint32_t seq);

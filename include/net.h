@@ -129,6 +129,8 @@ int  net_udp_sendto(int sock, net_addr_t ip, uint16_t port, const void* data, ui
 int  net_udp_recvfrom(int sock, void* buf, uint16_t max, net_addr_t* ip, uint16_t* port,
                       uint32_t timeout_ticks);
 
+int  net_udp_ready(int sock);       /* NET_READY_* */
+
 /* Pings ip: 1 = answered (round-trip time in milliseconds), 0 = no answer, -1 = no NIC. */
 int net_ping_rtt(net_addr_t ip, uint32_t* rtt_ms);
 
@@ -147,12 +149,24 @@ int  net_tcp_write(int h, const void* data, uint32_t len);
 /* >0 bytes read, 0 = nothing arrived within timeout_ticks, -1 = peer closed
  * and the buffer is drained (or the connection was reset). */
 int  net_tcp_read(int h, void* buf, uint32_t max, uint32_t timeout_ticks);
-void net_tcp_release(int h);                                /* graceful close + free */
+/* Closes: what is queued still goes out. Never waits; the handle is gone at once. */
+void net_tcp_release(int h);
+
+/* The same without waiting. */
+#define NET_READY_IN   1
+#define NET_READY_OUT  2
+#define NET_READY_ERR  4
+/* A handle that is still connecting: NET_READY_OUT follows, or NET_READY_ERR. */
+int  net_tcp_start(net_addr_t ip, uint16_t port, uint64_t owner);
+/* How many of the bytes are taken; they are sent by themselves. 0 = no room yet, -1 = not connected. */
+int  net_tcp_queue(int h, const void* data, uint32_t len);
+int  net_tcp_ready(int h);                                  /* NET_READY_* */
+int  net_tcp_listener_ready(int listener);
 
 /* Connections and listeners made for a process carry its pid as owner. */
 int  net_tcp_open_for(net_host_t* to, uint16_t port, uint64_t owner);
 int  net_tcp_listen(uint16_t port, uint64_t owner);          /* listener >= 0 or NET_TCP_ERR_* */
-/* A connection handle, NET_TCP_ERR_TIMEOUT, or -1. timeout_ticks 0 = wait forever. */
+/* A connection handle, NET_TCP_ERR_TIMEOUT, or -1. timeout_ticks 0 = wait forever; see net_tcp_listener_ready. */
 int  net_tcp_accept(int listener, uint32_t timeout_ticks);
 void net_tcp_unlisten(int listener);
 int  net_tcp_owned(int h, uint64_t owner);
