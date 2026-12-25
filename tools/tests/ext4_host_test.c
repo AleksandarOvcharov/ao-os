@@ -17,6 +17,7 @@
 #include "ext4.h"
 #include "klog.h"
 #include "partition.h"
+#include "rtc.h"
 
 static uint8_t* image;
 static uint64_t sectors, reads;
@@ -26,6 +27,10 @@ static int checks;
 
 void disk_select(uint32_t disk) { (void)disk; }
 void klog_warn(const char* text) { (void)text; }
+void klog_info(const char* text) { (void)text; }
+void rtc_read(rtc_time_t* t) { memset(t, 0, sizeof *t); }
+int disk_flush(void) { return 0; }
+int block_cache_write_sector(uint32_t lba, const uint8_t* in) { (void)lba; (void)in; return -1; }        /* ext4_write_test.c does that */
 int block_cache_read_sector(uint32_t lba, uint8_t* out) {
     reads++;
     if (lba >= sectors) return -1;
