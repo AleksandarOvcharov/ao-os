@@ -14,7 +14,7 @@ typedef enum {
  * the one that fat_use() named last. */
 #define FAT_VOLUMES 4
 void fat_init(void);                            /* finds volume 0 and uses it */
-int fat_mount(int volume, uint32_t disk);       /* a disk's only volume or its first FAT partition. 0 or -1 */
+int fat_mount(int volume, uint32_t disk, uint32_t start, int kind);      /* what partition_find() offers. 0 or -1 */
 void fat_use(int volume);
 uint32_t fat_disk(void);                        /* the disk of the volume in use */
 int fat_available(void);

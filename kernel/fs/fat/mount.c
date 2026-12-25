@@ -1,6 +1,6 @@
 /* Finding and mounting a FAT volume. */
 #include "fat_internal.h"
-#include "gpt.h"
+#include "partition.h"
 
 /* The volume that starts at this sector of the disk. */
 static int mount_at(uint32_t disk, uint32_t start) {
@@ -27,25 +27,11 @@ static int mount_at(uint32_t disk, uint32_t start) {
     mounted_disk = disk; cwd[0] = '/'; cwd[1] = 0; return 0;
 }
 
-int fat_mount(int volume, uint32_t disk) {
-    uint8_t sector[SECTOR_SIZE];
+int fat_mount(int volume, uint32_t disk, uint32_t start, int kind) {
     fat_use(volume);
-    if (mount_at(disk, 0) == 0) return 0;
-    volume_start = 0;                        /* no volume in the first sector: a partition table? */
-    if (disk_read_sector(0, sector) != 0 || sector[510] != 0x55 || sector[511] != 0xAA) return -1;
-    for (const uint8_t* p = sector + 446; p < sector + 510; p += 16) {
-        uint32_t start;
-        memcpy(&start, p + 8, 4);
-        int fat = p[4] == 0x01 || p[4] == 0x04 || p[4] == 0x06 || p[4] == 0x0B || p[4] == 0x0C || p[4] == 0x0E;
-        if (fat && start && mount_at(disk, start) == 0) return 0;
-    }
-    int n = gpt_open();
-    for (int efi = 0; efi < 2; efi++)            /* the firmware's own partition, which is often the first, only if there is no other */
-        for (int i = 0; i < n; i++) {
-            uint32_t start, sectors;
-            if (gpt_is_efi(i) == efi && gpt_partition(i, &start, &sectors) == 0 && mount_at(disk, start) == 0) return 0;
-        }
-    return -1;
+    type = FAT_TYPE_NONE;
+    int fat = kind == PARTITION_NONE || kind == PARTITION_GPT || kind == 0x01 || kind == 0x04 || kind == 0x06 || kind == 0x0B || kind == 0x0C || kind == 0x0E;
+    return fat ? mount_at(disk, start) : -1;
 }
 
 void fat_init(void) {
