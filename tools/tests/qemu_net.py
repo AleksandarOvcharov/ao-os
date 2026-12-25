@@ -41,6 +41,10 @@ def check(what, q, command, text, seconds=30):
     if not found: print(q.screen())
     return found
 
+def background(q, command):
+    """Starts a server. What it does afterwards says whether it runs: its first words and the prompt can be mixed."""
+    q.type("clear\n"); q.type(command + "\n"); time.sleep(2)
+
 def router():
     global failed
     six, four = Server6(("::1", 0), Page), http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
@@ -79,8 +83,8 @@ def two():
             for q in (a, b): q.wait_boot(); q.type("cd /\n")
             here, there = [check("%s has an address" % name, q, "netconf", r"ipv6: +(fe80::\S+) +\(this").group(1) for name, q in (("one", a), ("the other", b))]
             check("they differ", a, "ping " + there, r"(reply from %s: time=\d+ ms\s+){4}" % there)
-            check("a server", a, "httpd.aob &", r"started pid \d+")
-            check("an echo", a, "udpecho.aob &", r"started pid \d+")
+            background(a, "httpd.aob &")
+            background(a, "udpecho.aob &")
             check("ping the other way", b, "ping " + here, r"(reply from %s: time=\d+ ms\s+){4}" % here)
             check("a page from the other computer", b, "fetch.aob " + here, r"HTTP/1\.\d 200")
             check("datagrams", b, "udpping.aob %s 7" % here, r"failures: 0 of udpping")
@@ -129,7 +133,7 @@ def sockets():
     try:
         q.wait_boot(); q.type("cd /\n"); time.sleep(1)
         check("a program with many sockets", q, "sockets.aob 10.0.2.2 %d %d %d" % (serve(echo), serve(kept.append), closed), r"^failures: 0 of sockets", 90)
-        check("a server", q, "httpd.aob &", r"listening on port 80")
+        background(q, "httpd.aob &")
         slow = [socket.create_connection(("127.0.0.1", outside), 20) for _ in range(3)]
         for s in slow: s.sendall(b"GET /lo")                  # and then nothing for a while
         lazy = socket.socket(); lazy.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096); lazy.connect(("127.0.0.1", outside))
@@ -173,7 +177,7 @@ def firewall():
     try:
         q.wait_boot(); q.type("cd /\n"); time.sleep(1)
         check("no rules at first", q, "firewall", r"^ +everything else is allowed +used \d+")
-        check("a server", q, "httpd.aob &", r"listening on port 80")
+        background(q, "httpd.aob &")
         good("everyone may come in", b"Served by AO OS" in fetch(one))
         check("a rule that makes no sense", q, "firewall add deny in port 0", r"^firewall: a port is a number")
         check("nothing may come in", q, "firewall add deny in", r"^ 1 +deny in +used 0")
@@ -189,8 +193,8 @@ def firewall():
         check("a page again", q, page, r"it came over the network\s+HTTP 200")
         q.type("reboot\n"); time.sleep(4); q.wait_boot(); q.type("cd /\n"); time.sleep(1)
         check("the rules are there after a restart", q, "firewall", r"^ 1 +allow in tcp port 80 from 10\.0\.2\.0/24 +used \d+\s+2 +deny in")
-        check("two servers", q, "httpd.aob &", r"listening on port 80")
-        check("on two ports", q, "httpd.aob 81 &", r"listening on port 81")
+        background(q, "httpd.aob &")
+        background(q, "httpd.aob 81 &")
         good("one is open, the other is not", b"Served by AO OS" in fetch(one) and shut(other))
         q.type("write /etc/firewall.cfg alow in\n"); time.sleep(1)
         check("a file that is wrong", q, "firewall reload", r"firewall\.cfg is wrong in line 1: nothing comes in")
