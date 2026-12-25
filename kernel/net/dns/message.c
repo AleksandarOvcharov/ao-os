@@ -73,7 +73,8 @@ int build_query(uint8_t* q, uint16_t id, const char* name, uint16_t type) {
     *(uint16_t*)(q + 4) = net_bswap16(1);
     int n = encode_name(name, q + 12, 256);
     if (n < 0) return -1;
-    *(uint16_t*)(q + 12 + n) = net_bswap16(type);
-    *(uint16_t*)(q + 14 + n) = net_bswap16(1);        /* IN */
+    uint8_t* end = q + 12 + n;                        /* at any address */
+    end[0] = (uint8_t)(type >> 8); end[1] = (uint8_t)type;
+    end[2] = 0; end[3] = 1;                           /* IN */
     return 16 + n;
 }
