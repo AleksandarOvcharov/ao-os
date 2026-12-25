@@ -46,7 +46,7 @@ void ip6_input(const uint8_t* frame, uint16_t len) {
     memcpy(dst.b, ip + 24, 16);
     /* An IPv4 address in here would pass for a sender on the IPv4 side. */
     if (ip6_multicast(src) || net_is_v4(src)) { net_status.dropped++; return; }
-    if (!ip6_ours(dst)) return;
+    if (!net_cfg6.addr[0].state || !ip6_ours(dst)) return;      /* the first: IPv6 is off */
 
     /* Options for each hop (0), for the end (60) and a used-up route (43) say nothing we need.
      * No reassembly: a fragment (44) ends up below and is dropped. */

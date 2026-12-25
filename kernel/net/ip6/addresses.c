@@ -18,6 +18,13 @@ void ip6_start(void) {
     a6[0].on_link = 1;
     a6[0].preferred = a6[0].valid = NET6_FOREVER;
     renumber(0);
+    router_start();
+}
+
+void ip6_stop(void) {
+    uint64_t fl = net_irq_save();
+    memset(&net_cfg6, 0, sizeof net_cfg6);
+    net_irq_restore(fl);
 }
 
 int ip6_slot(net_addr_t ip) {

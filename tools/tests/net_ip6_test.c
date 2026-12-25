@@ -291,5 +291,16 @@ int main(void) {
     }
     CHECK(ip6_link_local(net_cfg6.addr[0].ip));
 
+    /* Off: nothing is sent, answered or learnt from a router. And on again: a new address, and a router is asked for. */
+    ip6_stop();
+    count = 0;
+    announce("fe80::9", 1800, "2001:db8:1::", 0xC0, 7200, 7200, 255);
+    seconds(20);
+    CHECK(count == 0 && !net_cfg6.addr[0].state && !net_cfg6.addr[1].state && !net_cfg6.router_left);
+    CHECK(!ip6_source(addr("fe80::9"), &src));
+    ip6_start();
+    seconds(3);
+    CHECK(net_cfg6.addr[0].state == NET6_READY && sent_icmp(133, &f) == 1);
+
     REPORT("net_ip6");
 }

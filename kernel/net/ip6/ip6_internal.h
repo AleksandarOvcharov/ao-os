@@ -38,6 +38,7 @@ const uint8_t* nd_option(const uint8_t* msg, uint16_t len, uint16_t at, uint8_t 
 
 /* router.c */
 void router_advertised(net_addr_t src, const uint8_t* msg, uint16_t len);
+void router_start(void);
 void router_second(void);
 
 #endif
