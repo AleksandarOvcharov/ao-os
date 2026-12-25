@@ -81,15 +81,16 @@ int copy_boot_area(const place_t* target) {
     return INSTALLER_OK;
 }
 
-static void make_id(uint8_t id[16]) {
-    if (random_bytes(id, 16) != 0) for (int i = 0; i < 2; i++) ((uint64_t*)id)[i] = arch_cycles() * 0x9E3779B97F4A7C15ull;     /* only has to differ from others */
+void make_id(uint8_t id[16]) {
+    if (random_bytes(id, 16) != 0)
+        for (int i = 0; i < 16; i++) id[i] = (uint8_t)(arch_cycles() * 0x9E3779B97F4A7C15ull >> 56);     /* only has to differ from others */
     id[7] = (id[7] & 0x0F) | 0x40;
     id[8] = (id[8] & 0x3F) | 0x80;
 }
 
 /* The volume becomes a partition, once it is there. */
 int write_table(const place_t* target) {
-    uint8_t sector[SECTOR_SIZE], id[16] __attribute__((aligned(8)));
+    uint8_t sector[SECTOR_SIZE], id[16];
     if (target->how == IN_PLACE) return INSTALLER_OK;
     make_id(id);
     if (target->how == WHOLE_DISK) gpt_new(id);

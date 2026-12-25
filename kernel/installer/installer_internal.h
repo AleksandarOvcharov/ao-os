@@ -22,6 +22,7 @@ unsigned char installer_choose(char from, char to);      /* waits for one of the
 int choose_place(place_t* target, int has_loader);
 int copy_boot_area(const place_t* target);
 int write_table(const place_t* target);
+void make_id(uint8_t id[16]);
 
 typedef struct {
     uint32_t cluster_sectors, volume_sectors, fat_sectors, root_sectors, first_data_sector;
