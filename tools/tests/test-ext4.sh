@@ -81,6 +81,12 @@ for i in ext2 ext4 ext4-small; do timeout 100 "$BIN" "$OUT/$i.img" damage 1500 &
 wait_all "a damaged volume: crashed or did not end"
 
 # ── Writing ──
+# Volumes that AO OS makes, with one group and with many, and with a last group that is too small to be one
+for size in 16M 48M 129M 300M 40G; do
+    truncate -s "$size" "$OUT/made.img"
+    "$ROOT/build/ext4-write-test" "$OUT/made.img" format
+    : > "$OUT/made.img"
+done
 new() {             # name, size, mke2fs options
     image="$OUT/$1.img"; size=$2; shift 2
     truncate -s "$size" "$image"
@@ -91,6 +97,7 @@ new empty 16M; new empty-old 16M -b 4096 $OLD; new full 16M; new full-4k 24M -b 
 cp "$OUT/ext4.img" "$OUT/linux.img"; cp "$OUT/ext4-small.img" "$OUT/linux-small.img"; cp "$OUT/ext4-old.img" "$OUT/linux-old.img"
 for i in empty empty-old linux linux-small linux-old; do "$WRITE" "$OUT/$i.img" all & pids="$pids $!"; done
 wait_all "writing"
+new made 48M; "$WRITE" "$OUT/made.img" format; "$WRITE" "$OUT/made.img" all
 for i in full full-4k; do "$WRITE" "$OUT/$i.img" full & pids="$pids $!"; done
 for i in ext4 ext4-small; do timeout 100 "$WRITE" "$OUT/$i.img" damage 1000 & pids="$pids $!"; done
 wait_all "a full or a damaged volume"

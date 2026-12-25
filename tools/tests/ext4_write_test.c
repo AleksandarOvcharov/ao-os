@@ -4,6 +4,7 @@
  *   ext4-write-test IMAGE power PART OF         cuts the power after every single write of each kind of change. After it, the driver
  *                                       must find the old contents or the new, and e2fsck nothing wrong. PART of OF of the cuts.
  *   ext4-write-test IMAGE show NAME...  reads these files, after what is in the journal; IMAGE is changed
+ *   ext4-write-test IMAGE format        makes a volume of the size of IMAGE in it
  *   ext4-write-test IMAGE damage N      N rounds with random damage: anything may fail, but nothing may crash or hang */
 #include <fcntl.h>
 #include <stdio.h>
@@ -300,6 +301,11 @@ int main(int argc, char** argv) {
     image = mmap(0, (size_t)s.st_size, PROT_READ | PROT_WRITE, !strcmp(argv[2], "damage") ? MAP_PRIVATE : MAP_SHARED, fd, 0);
     if (image == MAP_FAILED) return 2;
     if (!strcmp(argv[2], "all")) all();
+    else if (!strcmp(argv[2], "format")) {
+        uint8_t id[16] = "a random number";
+        id[6] = 0x4F; id[8] = 0x80;
+        CHECK(ext4_format(1, 0, (uint32_t)sectors, id) == 0 && mount() == 0 && writable() && sound(0));
+    }
     else if (!strcmp(argv[2], "full")) full();
     else if (!strcmp(argv[2], "power")) power(atoi(argv[3]), atoi(argv[4]));
     else if (!strcmp(argv[2], "damage")) damage(atoi(argv[3]));
