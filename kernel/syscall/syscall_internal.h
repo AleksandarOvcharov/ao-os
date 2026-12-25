@@ -74,7 +74,7 @@ int sys_end_process(int pid);
 /* thread.c */
 int sys_thread_join(int tid, uint64_t code_addr);
 
-/* net.c - sockets */
+/* net/ - sockets */
 int net_socket_use(int sock, int alone);
 int sys_resolve(uint64_t name_addr, uint64_t ip_addr);
 int sys_connect(uint32_t ip, uint32_t port);
@@ -92,6 +92,9 @@ int sys_sendto(int sock, uint64_t msg_addr);
 int sys_recvfrom(int sock, uint64_t msg_addr);
 int sys_tlsconnect(uint64_t host_addr, uint32_t port);
 int sys_tlserror(uint64_t addr, uint32_t len);
+int sys_connectstart(uint64_t ip_addr, uint32_t port);
+int sys_sockoption(int sock, int option, uint32_t value);
+int sys_poll(uint64_t list_addr, uint32_t n, uint32_t timeout_ticks);
 void sys_net_exit(void);
 
 #endif

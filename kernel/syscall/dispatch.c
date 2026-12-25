@@ -119,6 +119,15 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         case SYS_RECVFROMADDR:
             return sys_recvfromaddr((int)arg1, arg2);
 
+        case SYS_CONNECTSTART:
+            return sys_connectstart(arg1, (uint32_t)arg2);
+
+        case SYS_SOCKOPTION:
+            return sys_sockoption((int)arg1, (int)arg2, (uint32_t)arg3);
+
+        case SYS_POLL:
+            return sys_poll(arg1, (uint32_t)arg2, (uint32_t)arg3);
+
         case SYS_TLSCONNECT:
             return sys_tlsconnect(arg1, (uint32_t)arg2);
 

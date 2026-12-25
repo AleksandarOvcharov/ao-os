@@ -82,6 +82,25 @@
 #define SYS_CONNECTHOST 77
 #define SYS_SENDTOADDR  78
 #define SYS_RECVFROMADDR 79
+#define SYS_CONNECTSTART 80
+#define SYS_SOCKOPTION  81
+#define SYS_POLL        82
+
+#define AO_FOREVER      0xFFFFFFFFu     /* instead of a number of ticks */
+
+/* SYS_SOCKOPTION options (rcx) */
+#define AO_RECV_TIMEOUT 1
+#define AO_SEND_TIMEOUT 2
+
+/* SYS_POLL reads sock and want, and fills in ready */
+#define AO_POLL_IN      1
+#define AO_POLL_OUT     2
+#define AO_POLL_ERR     4
+#define AO_POLL_MAX     64
+typedef struct {
+    int32_t sock;
+    uint16_t want, ready;
+} ao_poll_t;
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0

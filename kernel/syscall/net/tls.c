@@ -1,0 +1,23 @@
+/* TLS for user programs. */
+#include "sockets.h"
+
+int sys_tlsconnect(uint64_t host_addr, uint32_t port) {
+    uint64_t pid = sock_pid();
+    char host[128];
+    if (!pid || !port || port > 0xFFFF || user_str_copy(host, host_addr, sizeof host) <= 0) return SOCK_ERR;
+    net_host_t to;
+    if (net_dns_resolve_for(host, &to, pid) != 1) return SOCK_ERR;
+    int h = tls_open_for(host, &to, (uint16_t)port, pid);
+    return h < 0 ? SOCK_ERR : sock_opened(SOCK_TLS + h);
+}
+
+/* Why the last TLS call failed. */
+int sys_tlserror(uint64_t addr, uint32_t len) {
+    if (!len || len > 0x1000 || !user_out_ok(addr, len)) return SOCK_ERR;
+    char* out = (char*)(uintptr_t)addr;
+    const char* why = tls_error_for(sock_pid());
+    uint32_t i = 0;
+    for (; why[i] && i + 1 < len; i++) out[i] = why[i];
+    out[i] = '\0';
+    return (int)i;
+}
