@@ -29,6 +29,9 @@ int disk_write_sector(uint32_t lba, const uint8_t* buffer) {
     return selected == DISK_MMC ? mmc_write(lba, buffer) : selected == DISK_NVME ? nvme_write(lba, buffer) : usb_disk_write(selected, lba, buffer);
 }
 
+/* The other drivers do it with every sector. */
+int disk_flush(void) { return selected >= 2 && selected != DISK_MMC && selected != DISK_NVME ? usb_disk_flush(selected) : 0; }
+
 static int kernel_at(uint32_t start) {
     extern const uint8_t _kernel_start[];       /* code: the same in memory as on the disk */
     uint8_t sector[512];

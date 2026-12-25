@@ -16,5 +16,6 @@ uint32_t usb_disk_sectors(uint32_t disk);       /* 0: it is gone */
 uint32_t usb_disk_changes(void);                /* counts those that came and went */
 int usb_disk_read(uint32_t disk, uint32_t lba, uint8_t* buffer);
 int usb_disk_write(uint32_t disk, uint32_t lba, const uint8_t* buffer);
+int usb_disk_flush(uint32_t disk);
 
 #endif

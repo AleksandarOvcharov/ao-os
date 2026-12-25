@@ -140,5 +140,20 @@ static int transfer(uint32_t number, uint32_t lba, uint8_t* buffer, int in) {
     return r == 0 ? 0 : -1;
 }
 
+/* Out of the disk's own cache. Many sticks have none, and refuse the command. */
+int usb_disk_flush(uint32_t number) {
+    static const uint8_t command[10] = { 0x35 };
+    int r = -1;
+    uint64_t flags = arch_irq_save();
+    disk_t* k = find(number);
+    for (int i = 0; k && r != 0 && i < 3; i++) {
+        r = scsi(k, command, sizeof command, 0, 0, 0);
+        if (r > 0 && sense(k) >> 8 == 5) r = 0;                     /* an unknown command */
+        else if (r < 0 && xhci_unplugged(k->dev->hc, k->dev->root_port)) break;
+    }
+    arch_irq_restore(flags);
+    return r == 0 ? 0 : -1;
+}
+
 int usb_disk_read(uint32_t disk, uint32_t lba, uint8_t* buffer) { return transfer(disk, lba, buffer, 1); }
 int usb_disk_write(uint32_t disk, uint32_t lba, const uint8_t* buffer) { return transfer(disk, lba, (uint8_t*)(uintptr_t)buffer, 0); }
