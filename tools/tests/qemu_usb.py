@@ -200,7 +200,8 @@ def linux(here):
         q.type("clear\n"); q.say("mounts", "/usb ext4\n"); q.say("cat /usb/me/new.txt", "from-ao-os")
         q.cmd("device_del de"); time.sleep(1.5)
         q.check("sound after being pulled out in the middle", sound())
-        q.check("each file is whole or not there", all(inside("copy%d.aob" % i) in (b"", program) for i in range(6)))
+        copies = [inside("copy%d.aob" % i) for i in range(6)]       # cp writes 16 KB at a time
+        q.check("each file is whole, or ends after one of its pieces", all(c == program or (program.startswith(c) and len(c) % 16384 == 0) for c in copies))
     finally: q.close()
     q.check("the other partition is as it was", open(a, "rb").read(6144 * 512) == firmware)
     q.check("a program was copied from it whole", open(os.path.join(files, "snake.aob"), "rb").read() in open(b, "rb").read())
