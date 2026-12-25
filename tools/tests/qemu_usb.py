@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """USB under QEMU: keyboard and mouse, sticks that come and go, hubs, and AO OS started from a stick.
 
-Needs what qemu_files.py needs, without the cross compiler, and mke2fs (e2fsprogs).
+Needs what qemu_files.py needs, without the cross compiler, and e2fsprogs.
 Usage: python tools/tests/qemu_usb.py [part]        all parts at once without one
 """
 import os, shutil, struct, subprocess, sys, time, uuid, zlib
@@ -167,9 +167,10 @@ def linux(here):
     shutil.copy(os.path.join(ROOT, "build", "apps", "snake.aob"), files)
     os.symlink("home/ana", os.path.join(files, "me"))
     open(volume, "wb").truncate(16 << 20)
-    subprocess.check_call(["mke2fs", "-q", "-F", "-t", "ext4", "-d", files, volume], env=dict(os.environ, PATH=os.environ["PATH"] + ":/usr/sbin:/sbin"))
+    os.environ["PATH"] += ":/usr/sbin:/sbin"
+    subprocess.check_call(["mke2fs", "-q", "-F", "-t", "ext4", "-d", files, volume])
     write_gpt(a, 40960, [(EFI, 2048, 4096, efi), ("0fc63daf-8483-4772-8e79-3d69d8477de4", 6144, 32768, open(volume, "rb").read())])
-    before = open(a, "rb").read()
+    firmware = open(a, "rb").read(6144 * 512)
     b = os.path.join(here, "b.img"); make_stick(b, {"OTHER   TXT": b"a FAT stick\n"})
     q = start(here, XHCI + stick("a", a, port="1") + stick("b", b, port="2"))
     try:
@@ -178,14 +179,30 @@ def linux(here):
         q.say("cat /usb/hello.txt", "hello from Linux")
         q.type("cd /usb/me\n"); time.sleep(0.5)
         q.say("cat note.txt", "deep in ext4")
-        q.type("write new.txt x\n"); q.type("rm note.txt\n"); q.type("mkdir sub\n"); q.type("mv note.txt other.txt\n"); time.sleep(1)
-        q.type("clear\n"); q.say("ls", "note.txt"); q.check("nothing can be changed there", not any(n in q.screen() for n in ("new.txt", "sub", "other.txt")))
+        q.type("write new.txt from-ao-os\n"); q.type("mkdir sub\n"); q.type("mv note.txt other.txt\n"); q.type("cp /bin/paint.aob sub/paint.aob\n"); q.type("rm ../hello.txt\n"); time.sleep(2)
+        q.type("clear\n"); q.say("ls", "other.txt"); q.check("files can be made and renamed there", "new.txt" in q.screen() and "sub" in q.screen() and "note.txt" not in q.screen())
         q.type("cp /usb/snake.aob /usb2/back.aob\n"); time.sleep(1.5)
         q.type("cd /usb2\n"); q.say("ls", "back.aob"); q.type("cd /\n")
         q.cmd("device_del da"); time.sleep(2)
         q.type("clear\n"); q.say("mounts", "/usb2 FAT"); q.check("it leaves when it is pulled out", "ext4" not in q.screen())
+        def partition():
+            open(volume, "wb").write(open(a, "rb").read()[6144 * 512:(6144 + 32768) * 512])
+            return volume
+        def sound(): return subprocess.run(["e2fsck", "-fn", partition()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+        def inside(name): return subprocess.run(["debugfs", "-R", "cat " + name, volume], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+        program = open(os.path.join(ROOT, "build", "apps", "paint.aob"), "rb").read()
+        q.check("e2fsck finds nothing wrong", sound())
+        q.check("and what was written is there", inside("home/ana/new.txt").strip() == b"from-ao-os" and inside("home/ana/other.txt") == b"deep in ext4\n" and inside("home/ana/sub/paint.aob") == program and not inside("hello.txt"))
+        for i in range(6):                                  # pulled out while it is written to
+            q.cmd("drive_add 0 if=none,id=e,format=raw,file=" + a.replace("\\", "/")); q.cmd("device_add usb-storage,id=de,drive=e,bus=x.0,port=1"); time.sleep(2)
+            q.type("cp /bin/paint.aob /usb/copy%d.aob\n" % i); time.sleep(0.05 + i * 0.12); q.cmd("device_del de"); time.sleep(1.5)
+        q.cmd("drive_add 0 if=none,id=e,format=raw,file=" + a.replace("\\", "/")); q.cmd("device_add usb-storage,id=de,drive=e,bus=x.0,port=1"); time.sleep(2.5)
+        q.type("clear\n"); q.say("mounts", "/usb ext4\n"); q.say("cat /usb/me/new.txt", "from-ao-os")
+        q.cmd("device_del de"); time.sleep(1.5)
+        q.check("sound after being pulled out in the middle", sound())
+        q.check("each file is whole or not there", all(inside("copy%d.aob" % i) in (b"", program) for i in range(6)))
     finally: q.close()
-    q.check("the disk is as it was", open(a, "rb").read() == before)
+    q.check("the other partition is as it was", open(a, "rb").read(6144 * 512) == firmware)
     q.check("a program was copied from it whole", open(os.path.join(files, "snake.aob"), "rb").read() in open(b, "rb").read())
     return q.failed
 
