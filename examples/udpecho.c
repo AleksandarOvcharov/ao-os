@@ -20,10 +20,10 @@ void _start(void) {
 
     static char buf[1472];
     for (;;) {
-        uint32_t ip;
+        ao_addr_t ip;
         uint16_t from;
-        int n = ao_recvfrom(sock, buf, sizeof(buf), &ip, &from);
-        if (n > 0) ao_sendto(sock, ip, from, buf, (uint16_t)n);
+        int n = ao_recv_from(sock, buf, sizeof(buf), &ip, &from);
+        if (n > 0) ao_send_to(sock, &ip, from, buf, (uint16_t)n);
         else if (n != AO_NET_TIMEOUT) ao_exit(1);
     }
 }

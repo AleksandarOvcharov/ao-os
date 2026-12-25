@@ -31,12 +31,7 @@ void _start(void) {
             ao_exit(1);
         }
     } else {
-        uint32_t ip = 0;
-        if (ao_resolve(host, &ip) != 0) {
-            ao_println("fetch: cannot resolve the host");
-            ao_exit(1);
-        }
-        sock = ao_connect(ip, (uint16_t)port);
+        sock = ao_connect_host(host, (uint16_t)port);
         if (sock < 0) {
             ao_println("fetch: cannot connect");
             ao_exit(1);
