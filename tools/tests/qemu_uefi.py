@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Starts AO OS from ao-os-usb.img with UEFI firmware under QEMU, on computers like the laptops of 2016 and later.
 
-Needs what qemu_aode.py needs, ao-os-usb.img (make usb), and edk2 for x86-64: it comes with QEMU, or as OVMF.
+Needs what qemu_aode.py needs, e2fsprogs, ao-os-usb.img (make usb), and edk2 for x86-64: it comes with QEMU, or as OVMF.
 The eMMC and the NVMe drive of the last parts are files of 4 GB in build/qemu-uefi, which the next run uses again.
-Usage: python tools/tests/qemu_uefi.py [stick|no_pit|emmc|nvme|beside|bad_drives]
+Usage: python tools/tests/qemu_uefi.py [stick|no_pit|emmc|nvme|beside|bad_drives|ext4|ext4_disk]
 """
 import os, shutil, subprocess, sys, time
 import qemu_aode, qemu_files, qemu_usb
@@ -197,7 +197,85 @@ def bad_drives(here):
     finally: q.close()
     return q.failed
 
-PARTS = [stick, no_pit, emmc, nvme, beside, bad_drives]
+def ext4_sound(disk, partition, sectors):
+    """What is behind the 16 MB of the small FAT volume."""
+    volume = disk + ".ext4"
+    with open(disk, "rb") as f, open(volume, "wb") as v:
+        f.seek((partition + 32768) * 512)
+        for _ in range((sectors - 32768) // 2048):
+            data = f.read(1 << 20)
+            if any(data): v.write(data)
+            else: v.seek(1 << 20, 1)
+        v.truncate((sectors - 32768) * 512)
+    env = dict(os.environ, PATH=os.environ["PATH"] + ":/usr/sbin:/sbin")
+    r = subprocess.run(["e2fsck", "-fn", volume], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    if r.returncode: print(r.stdout.decode(errors="ignore"))
+    return r.returncode == 0
+
+def ext4(here):
+    """AO OS on ext4 on an NVMe drive, started by a BIOS and by UEFI, with the power cut in the middle of writing."""
+    disk, sectors = os.path.join(here, "disk.img"), 1 << 20
+    with open(disk, "wb") as f: f.truncate(sectors * 512)
+    drive = ["-drive", "if=none,id=m,format=raw,file=" + disk, "-device", "nvme,serial=1,drive=m"]
+    failed = 0
+    for again in (False, True):
+        q = Laptop(here, drive if again else usb_stick(here) + drive)
+        try:
+            q.check("UEFI starts AO OS", q.wait_shell())
+            if again: q.say("mounts", "/ ext4\n"); q.say("mounts", "/boot FAT16"); q.type("write old.txt x\n")
+            q.type("clear\n"); q.type("install\n")
+            for answer in "y4n" if again else "2y4n": time.sleep(1); q.type(answer)
+            done = q.wait_for("Installation complete", 100)
+            q.check("it installs", done)
+            if not done: print(q.screen()); return q.failed
+        finally: q.close()
+        q.check("both volumes are whole", whole(disk, 2048) and ext4_sound(disk, 2048, sectors - 4096))
+        failed += q.failed
+    program = open(os.path.join(ROOT, "build", "apps", "paint.aob"), "rb").read()
+    for i in range(4):
+        q = Desktop(["-m", "256", "-net", "none"] + drive)
+        q.dir = here
+        try:
+            q.wait_boot()
+            if i == 0: q.say("cat welcome.txt", "This folder is yours"); q.say("checkfs", "Persistent"); q.type("clear\n"); q.type("ls /\n"); time.sleep(1); q.check("it is new", "old.txt" not in q.screen() and "boot" in q.screen())
+            else: q.say("cat kept%d.txt" % (i - 1), "it-is-here")
+            q.type("write kept%d.txt it-is-here\n" % i); time.sleep(1.5)
+            q.type("cp /bin/paint.aob copy%d.aob\n" % i); time.sleep(0.1 + 0.15 * i)
+        finally: q.close()                      # it is killed
+        failed += q.failed
+    q = Laptop(here, drive)
+    try:
+        q.check("UEFI starts it after four power cuts", q.wait_shell())
+        for i in range(4): q.say("cat kept%d.txt" % i, "it-is-here")
+        q.type("rm copy0.aob\n"); time.sleep(1)
+    finally: q.close()
+    q.check("both volumes are still whole", whole(disk, 2048) and ext4_sound(disk, 2048, sectors - 4096))
+    return failed + q.failed
+
+def ext4_disk(here):
+    """The same over the disk that AO OS started from, without a table."""
+    disk = os.path.join(here, "ao-os.iso")
+    shutil.copy(os.path.join(ROOT, "ao-os.iso"), disk)
+    q = Desktop(["-drive", "file=%s,format=raw,index=0,media=disk" % disk])
+    q.dir = here
+    try:
+        q.wait_boot()
+        q.type("install\n")
+        for answer in "y4n": time.sleep(1); q.type(answer)
+        q.check("it installs", q.wait_for("Installation complete", 100))
+        time.sleep(5); q.wait_boot()
+        q.say("mounts", "/ ext4\n"); q.say("cat welcome.txt", "This folder is yours")
+        q.type("write kept.txt it-is-here\n"); time.sleep(1); q.type("reboot\n"); time.sleep(2); q.wait_boot()
+        q.say("cat /user/kept.txt", "it-is-here")
+        q.type("clear\n"); q.type("install\n")
+        for answer in "y2n": time.sleep(1); q.type(answer)
+        q.check("and FAT again over it", q.wait_for("Installation complete", 100))
+        time.sleep(5); q.wait_boot()
+        q.say("mounts", "/ FAT16")
+    finally: q.close()
+    return q.failed
+
+PARTS = [stick, no_pit, emmc, nvme, beside, bad_drives, ext4, ext4_disk]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
