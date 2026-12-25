@@ -6,7 +6,7 @@
 static uint16_t ports[64];          /* the local port of each socket number */
 
 int net_udp_open(uint16_t port, uint64_t owner) {
-    if (net_status.driver == NET_DRIVER_NONE || !net_cfg.configured) return NET_TCP_ERR_NO_NIC;
+    if (net_status.driver == NET_DRIVER_NONE) return NET_TCP_ERR_NO_NIC;
     if (port == DHCP_CLIENT_PORT) return NET_TCP_ERR_IN_USE;     /* the lease needs it */
 
     int sock = -1;
@@ -28,12 +28,12 @@ int net_udp_owned(int sock, uint64_t owner) { return udp_owned(sock, owner); }
 
 void net_udp_close(int sock) { udp_unbind(sock); }
 
-int net_udp_sendto(int sock, uint32_t ip, uint16_t port, const void* data, uint16_t len) {
-    if (sock < 0 || sock >= 64 || !ip || !port || len > UDP_DGRAM_MAX) return -1;
+int net_udp_sendto(int sock, net_addr_t ip, uint16_t port, const void* data, uint16_t len) {
+    if (sock < 0 || sock >= 64 || net_addr_eq(ip, net_v4(0)) || net_addr_none(ip) || !port || len > (net_is_v4(ip) ? UDP_DGRAM_MAX : UDP6_SEND_MAX)) return -1;
     return udp_send_from(ports[sock], ip, port, data, len) == 0 ? 0 : -1;
 }
 
-int net_udp_recvfrom(int sock, void* buf, uint16_t max, uint32_t* ip, uint16_t* port,
+int net_udp_recvfrom(int sock, void* buf, uint16_t max, net_addr_t* ip, uint16_t* port,
                      uint32_t timeout_ticks) {
     return udp_recv(sock, buf, max, ip, port, timeout_ticks);
 }

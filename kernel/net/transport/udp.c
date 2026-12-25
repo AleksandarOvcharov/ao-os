@@ -7,7 +7,7 @@
 #define UDP_QUEUE     4
 
 typedef struct {
-    uint32_t src_ip;
+    net_addr_t src;
     uint16_t src_port;
     uint16_t len;
     uint8_t data[UDP_DGRAM_MAX];
@@ -22,7 +22,7 @@ typedef struct {
 } udp_sock_t;
 
 typedef struct {
-    uint32_t src_ip;
+    net_addr_t src;
     uint16_t src_port, dst_port, len;
     char data[128];
     int valid;
@@ -69,15 +69,12 @@ void udp_release_owner(uint64_t owner) {
         if (socks[i].used && socks[i].owner == owner) udp_unbind(i);
 }
 
-void udp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
-    const uint8_t* udp = ip + ihl;
-    uint16_t udp_total = (uint16_t)(total - ihl);
-    if (udp_total < 8) { net_status.dropped++; return; }
+void udp_input(net_addr_t src, net_addr_t dst, const uint8_t* udp, uint16_t total) {
+    if (total < 8) { net_status.dropped++; return; }
     uint16_t udp_len = net_bswap16(*(const uint16_t*)(udp + 4));
-    if (udp_len < 8 || udp_len > udp_total) { net_status.dropped++; return; }
-    uint32_t src = net_bswap32(*(const uint32_t*)(ip + 12));
-    uint32_t dst = net_bswap32(*(const uint32_t*)(ip + 16));
-    if (*(const uint16_t*)(udp + 6) != 0 &&
+    if (udp_len < 8 || udp_len > total) { net_status.dropped++; return; }
+    /* Only IPv4 may go without a checksum. */
+    if ((*(const uint16_t*)(udp + 6) != 0 || !net_is_v4(src)) &&
         net_l4_csum(src, dst, IP_PROTO_UDP, udp, udp_len) != 0) {
         net_status.checksum_errors++;
         return;
@@ -94,13 +91,13 @@ void udp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
         datagram_t* d = &socks[i].queue[(socks[i].head + socks[i].count) % UDP_QUEUE];
         memcpy(d->data, udp + 8, plen);
         d->len = plen;
-        d->src_ip = src;
+        d->src = src;
         d->src_port = sport;
         socks[i].count++;
         return;
     }
 
-    last_udp.src_ip = src;
+    last_udp.src = src;
     last_udp.src_port = sport;
     last_udp.dst_port = dport;
     last_udp.len = plen > sizeof(last_udp.data) - 1 ? (uint16_t)(sizeof(last_udp.data) - 1) : plen;
@@ -109,7 +106,7 @@ void udp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
     last_udp.valid = 1;
 }
 
-int udp_recv(int sock, void* buf, uint16_t max, uint32_t* src_ip, uint16_t* src_port,
+int udp_recv(int sock, void* buf, uint16_t max, net_addr_t* src, uint16_t* src_port,
              uint32_t timeout_ticks) {
     if (sock < 0 || sock >= UDP_MAX_SOCKS || !socks[sock].used) return -1;
     uint32_t end = timer_get_ticks() + timeout_ticks;
@@ -120,7 +117,7 @@ int udp_recv(int sock, void* buf, uint16_t max, uint32_t* src_ip, uint16_t* src_
             const datagram_t* d = &socks[sock].queue[socks[sock].head];
             uint16_t n = d->len < max ? d->len : max;
             memcpy(buf, d->data, n);
-            if (src_ip) *src_ip = d->src_ip;
+            if (src) *src = d->src;
             if (src_port) *src_port = d->src_port;
             socks[sock].head = (socks[sock].head + 1) % UDP_QUEUE;
             socks[sock].count--;
@@ -132,7 +129,7 @@ int udp_recv(int sock, void* buf, uint16_t max, uint32_t* src_ip, uint16_t* src_
     return 0;
 }
 
-static int build_and_send(uint16_t sport, uint32_t src, uint32_t dst, uint16_t dport,
+static int build_and_send(uint16_t sport, net_addr_t src, net_addr_t dst, uint16_t dport,
                           const void* data, uint16_t len, int broadcast) {
     if (len > UDP_DGRAM_MAX) return -1;
     uint8_t seg[8 + UDP_DGRAM_MAX];
@@ -144,21 +141,23 @@ static int build_and_send(uint16_t sport, uint32_t src, uint32_t dst, uint16_t d
     if (len) memcpy(seg + 8, data, len);
     uint16_t c = net_l4_csum(src, dst, IP_PROTO_UDP, seg, udp_len);
     *(uint16_t*)(seg + 6) = c ? c : 0xFFFF;
-    return broadcast ? ip_send_broadcast(src, IP_PROTO_UDP, seg, udp_len)
-                     : ip_send(dst, IP_PROTO_UDP, seg, udp_len);
+    return broadcast ? ip_send_broadcast(net_to_v4(src), IP_PROTO_UDP, seg, udp_len)
+                     : net_transmit(src, dst, IP_PROTO_UDP, seg, udp_len);
 }
 
-int udp_send_from(uint16_t sport, uint32_t dst, uint16_t dport, const void* data, uint16_t len) {
-    return build_and_send(sport, net_cfg.ip, dst, dport, data, len, 0);
+int udp_send_from(uint16_t sport, net_addr_t dst, uint16_t dport, const void* data, uint16_t len) {
+    net_addr_t src;
+    if (!net_source(dst, &src)) return -2;
+    return build_and_send(sport, src, dst, dport, data, len, 0);
 }
 
 int udp_send_broadcast(uint16_t sport, uint16_t dport, const void* data, uint16_t len) {
     uint32_t src = net_cfg.configured ? net_cfg.ip : 0;
-    return build_and_send(sport, src, 0xFFFFFFFFu, dport, data, len, 1);
+    return build_and_send(sport, net_v4(src), net_v4(0xFFFFFFFFu), dport, data, len, 1);
 }
 
 /* Legacy shell helper: fire-and-forget datagram from a fixed source port. */
-int net_send_udp(uint32_t ip, uint16_t port, const char* data, uint16_t len) {
+int net_send_udp(net_addr_t ip, uint16_t port, const char* data, uint16_t len) {
     if (!data || len > 256 || net_status.driver == NET_DRIVER_NONE) return -1;
     net_poll();
     int r = udp_send_from(49152, ip, port, data, len);
@@ -173,9 +172,7 @@ int net_format_udp(char* buffer, uint32_t* size, uint32_t max_size) {
         net_append_str(buffer, &pos, max_size, "no udp packets\n");
     } else {
         net_append_str(buffer, &pos, max_size, "src=");
-        net_append_ip(buffer, &pos, max_size, last_udp.src_ip);
-        net_append_str(buffer, &pos, max_size, ":");
-        net_append_u32(buffer, &pos, max_size, last_udp.src_port);
+        net_append_peer(buffer, &pos, max_size, last_udp.src, last_udp.src_port);
         net_append_str(buffer, &pos, max_size, " dst=");
         net_append_u32(buffer, &pos, max_size, last_udp.dst_port);
         net_append_str(buffer, &pos, max_size, " data=");
