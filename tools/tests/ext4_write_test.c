@@ -58,6 +58,8 @@ int block_cache_write_sector(uint32_t lba, const uint8_t* in) {
     memcpy(image + (uint64_t)lba * 512, in, 512);
     return 0;
 }
+int block_cache_read(uint32_t lba, uint32_t count, uint8_t* b) { for (; count; count--, lba++, b += 512) if (block_cache_read_sector(lba, b) != 0) return -1; return 0; }
+int block_cache_write(uint32_t lba, uint32_t count, const uint8_t* b) { for (; count; count--, lba++, b += 512) if (block_cache_write_sector(lba, b) != 0) return -1; return 0; }
 
 static uint32_t me;
 uint32_t fs_user(void) { return me; }

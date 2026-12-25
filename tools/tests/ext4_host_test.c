@@ -38,6 +38,8 @@ int block_cache_read_sector(uint32_t lba, uint8_t* out) {
     memcpy(out, image + (uint64_t)lba * 512, 512);
     return 0;
 }
+int block_cache_read(uint32_t lba, uint32_t count, uint8_t* b) { for (; count; count--, lba++, b += 512) if (block_cache_read_sector(lba, b) != 0) return -1; return 0; }
+int block_cache_write(uint32_t lba, uint32_t count, const uint8_t* b) { for (; count; count--, lba++, b += 512) if (block_cache_write_sector(lba, b) != 0) return -1; return 0; }
 
 static const char* top;                         /* what / is in the image */
 static char data[300000], want[sizeof data];

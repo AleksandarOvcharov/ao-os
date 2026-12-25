@@ -58,8 +58,8 @@ int disk_write_sector(uint32_t lba, const uint8_t* buffer) {
     fflush(disk); return 0;
 }
 
-uint64_t arch_irq_save(void) { return 0; }
-void arch_irq_restore(uint64_t flags) { (void)flags; }
+int disk_read(uint32_t lba, uint32_t count, uint8_t* b) { for (; count; count--, lba++, b += 512) if (disk_read_sector(lba, b) != 0) return -1; return 0; }
+int disk_write(uint32_t lba, uint32_t count, const uint8_t* b) { for (; count; count--, lba++, b += 512) if (disk_write_sector(lba, b) != 0) return -1; return 0; }
 void klog(log_level_t level, const char* message) { (void)level; (void)message; }
 void klog_info(const char* message) { (void)message; }
 void klog_warn(const char* message) { (void)message; }

@@ -1,7 +1,6 @@
 #include "block_cache.h"
 #include "disk.h"
 #include "string.h"
-#include "entropy.h"
 
 #define BLOCK_CACHE_SIZE 32
 #define SECTOR_SIZE 512
@@ -41,28 +40,7 @@ static int choose_victim(void) {
     return victim;
 }
 
-/* The cache is shared by every process, and a disk read lets the scheduler
- * in before the entry is labelled: with interrupts on, another process could
- * find the entry under its old number and read the wrong sector. Each call
- * below therefore runs with interrupts off. */
-static int read_locked(uint32_t lba, uint8_t* buffer);
-static int write_locked(uint32_t lba, const uint8_t* buffer);
-
 int block_cache_read_sector(uint32_t lba, uint8_t* buffer) {
-    uint64_t flags = arch_irq_save();
-    int result = read_locked(lba, buffer);
-    arch_irq_restore(flags);
-    return result;
-}
-
-int block_cache_write_sector(uint32_t lba, const uint8_t* buffer) {
-    uint64_t flags = arch_irq_save();
-    int result = write_locked(lba, buffer);
-    arch_irq_restore(flags);
-    return result;
-}
-
-static int read_locked(uint32_t lba, uint8_t* buffer) {
     if (!buffer) return -1;
     int idx = find_entry(lba);
     if (idx >= 0) {
@@ -82,12 +60,12 @@ static int read_locked(uint32_t lba, uint8_t* buffer) {
     return 0;
 }
 
-static int write_locked(uint32_t lba, const uint8_t* buffer) {
+int block_cache_write_sector(uint32_t lba, const uint8_t* buffer) {
     if (!buffer) return -1;
-    if (disk_write_sector(lba, buffer) != 0) return -1;
-
     int idx = find_entry(lba);
     if (idx < 0) idx = choose_victim();
+    cache[idx].valid = 0;                       /* after an error nobody knows what is on the disk */
+    if (disk_write_sector(lba, buffer) != 0) return -1;
     cache[idx].valid = 1;
     cache[idx].disk = disk_selected();
     cache[idx].lba = lba;
@@ -96,3 +74,13 @@ static int write_locked(uint32_t lba, const uint8_t* buffer) {
     return 0;
 }
 
+int block_cache_read(uint32_t lba, uint32_t count, uint8_t* buffer) {
+    return count == 1 ? block_cache_read_sector(lba, buffer) : disk_read(lba, count, buffer);
+}
+
+int block_cache_write(uint32_t lba, uint32_t count, const uint8_t* buffer) {
+    if (count == 1) return block_cache_write_sector(lba, buffer);
+    for (int i = 0; i < BLOCK_CACHE_SIZE; i++)
+        if (cache[i].disk == disk_selected() && cache[i].lba >= lba && cache[i].lba - lba < count) cache[i].valid = 0;
+    return disk_write(lba, count, buffer);
+}

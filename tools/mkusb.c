@@ -24,8 +24,8 @@ int disk_read_sector(uint32_t lba, uint8_t* b) {
 int disk_write_sector(uint32_t lba, const uint8_t* b) {
     return host_seek(image, (int64_t)lba * 512, SEEK_SET) == 0 && fwrite(b, 1, 512, image) == 512 && fflush(image) == 0 ? 0 : -1;
 }
-uint64_t arch_irq_save(void) { return 0; }
-void arch_irq_restore(uint64_t flags) { (void)flags; }
+int disk_read(uint32_t lba, uint32_t count, uint8_t* b) { for (; count; count--, lba++, b += 512) if (disk_read_sector(lba, b) != 0) return -1; return 0; }
+int disk_write(uint32_t lba, uint32_t count, const uint8_t* b) { for (; count; count--, lba++, b += 512) if (disk_write_sector(lba, b) != 0) return -1; return 0; }
 void klog(log_level_t level, const char* m) { (void)level; (void)m; }
 void klog_info(const char* m) { (void)m; }
 void klog_debug(const char* m) { (void)m; }
