@@ -66,5 +66,12 @@ void cmd_waitpid(const char* args);
 void cmd_ps(void);
 void cmd_reap(void);
 void cmd_kill(const char* args);
+void cmd_user(const char* args);
+void cmd_passwd(const char* args);
+void cmd_logout(void);
+void cmd_whoami(void);
+void cmd_stat(const char* args);
+void cmd_chmod(const char* args);
+void cmd_chown(const char* args);
 
 #endif

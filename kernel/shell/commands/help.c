@@ -44,7 +44,7 @@ void cmd_help(void) {
     terminal_writestring("  touch    - Create empty file (usage: touch <filename>)\n");
     terminal_writestring("  mkdir    - Create directory (usage: mkdir <dirname>)\n");
     terminal_writestring("  rmdir    - Remove directory (usage: rmdir <dirname>)\n");
-    terminal_writestring("  cd       - Change directory (usage: cd [dirname]; alone: to /user)\n");
+    terminal_writestring("  cd       - Change directory (usage: cd [dirname]; alone: to your files)\n");
     terminal_writestring("  pwd      - Print working directory\n");
     terminal_writestring("  cp       - Copy file (usage: cp <src> <dest>)\n");
     terminal_writestring("  mv       - Move file (usage: mv <src> <dest>)\n");
@@ -66,6 +66,13 @@ void cmd_help(void) {
     terminal_writestring("  kill     - Terminate a process (usage: kill <pid>)\n");
     terminal_writestring("  waitpid  - Wait for a process (usage: waitpid <pid>)\n");
     terminal_writestring("  reap     - Clean up finished background processes\n");
+    terminal_writestring("  user     - List users (user add <name>, user del <name>)\n");
+    terminal_writestring("  passwd   - Change a password (usage: passwd [name])\n");
+    terminal_writestring("  logout   - Let somebody else log in\n");
+    terminal_writestring("  whoami   - Show who is logged in\n");
+    terminal_writestring("  stat     - Show the owner and the mode of a file (usage: stat <name>)\n");
+    terminal_writestring("  chmod    - Change who may use a file (usage: chmod 640 <name>)\n");
+    terminal_writestring("  chown    - Give a file to a user (usage: chown <user> <name>)\n");
     terminal_writestring("  color    - Change text color (usage: color <foreground>)\n");
     terminal_writestring("  reboot   - Restart the computer\n");
     terminal_writestring("  shutdown - Shutdown the computer\n");
@@ -75,7 +82,7 @@ void cmd_help(void) {
     terminal_writestring("  &        - Append to run it in the background\n");
     
     terminal_writestring("\nFolders:\n");
-    terminal_writestring("  /user your files      /bin programs     /etc settings   /tmp gone after a restart\n");
+    terminal_writestring("  /user or /home/<name> your files      /bin programs     /etc settings   /tmp gone after a restart\n");
     terminal_writestring("  /usb  USB sticks      /dev devices      /proc what is running\n");
 
     terminal_writestring("\nAvailable colors:\n");

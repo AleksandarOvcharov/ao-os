@@ -79,6 +79,13 @@ static const command_t commands[] = {
     { "ps",          0, cmd_ps, 0, 0 },
     { "reap",        0, cmd_reap, 0, 0 },
     { "kill",        cmd_kill, 0, 0, 0 },
+    { "user",        cmd_user, 0, 0, 0 },
+    { "passwd",      cmd_passwd, 0, 0, 0 },
+    { "logout",      0, cmd_logout, 0, 0 },
+    { "whoami",      0, cmd_whoami, 0, 0 },
+    { "stat",        cmd_stat, 0, 0, 0 },
+    { "chmod",       cmd_chmod, 0, 0, 0 },
+    { "chown",       cmd_chown, 0, 0, 0 },
 };
 
 const char* shell_builtin(int i) {

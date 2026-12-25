@@ -31,6 +31,7 @@ void cmd_checkfs(void) {
 }
 
 void cmd_mount(const char* args) {
+    if (only_root()) return;
     if (!args || !*args) {
         terminal_writestring("Usage: mount <proc|dev|ramfs|root> <path>\n");
         return;
@@ -61,6 +62,7 @@ void cmd_mount(const char* args) {
 }
 
 void cmd_umount(const char* args) {
+    if (only_root()) return;
     if (!args || !*args) {
         terminal_writestring("Usage: umount <path>\n");
         return;

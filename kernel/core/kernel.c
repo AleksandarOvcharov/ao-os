@@ -25,6 +25,7 @@
 #include "nvme.h"
 #include "iommu.h"
 #include "smp.h"
+#include "user.h"
 
 /* Boot flag written by stage2 bootloader at physical 0x7000:
  *   0x00 = normal boot
@@ -126,6 +127,7 @@ void kernel_main(void) {
 
     shell_init();
     if (fs_read_at("/etc/services.cfg", 0, 0, 0) == 0) aob_spawn(FS_BIN "service", "service run", 1, 0);
+    login();
     if (aode_boot_wanted() && !stay_in_shell()) aode_start();
     shell_run();
 

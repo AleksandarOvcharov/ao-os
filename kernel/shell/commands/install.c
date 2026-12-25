@@ -2,6 +2,7 @@
 #include "commands_internal.h"
 
 void cmd_install(void) {
+    if (only_root()) return;
     if (aode_active()) {        /* nothing else may run while the disk is formatted */
         terminal_writestring("Leave the desktop first: aode exit\n");
         return;
