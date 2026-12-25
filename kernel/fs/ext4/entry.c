@@ -118,14 +118,20 @@ int entry_remove(uint32_t number, const char* name) {
     return 0;
 }
 
+/* A new directory's only block */
+void dir_block(uint8_t* b, uint32_t number, uint32_t parent, uint32_t seed) {
+    memset(b, 0, vol->block_size);
+    put_entry(b, number, 12, ".", 1, 2);
+    put_entry(b + 12, parent, vol->block_size - 12 - TAIL, "..", 2, 2);
+    seal(seed, b);
+}
+
 int dir_make(node_t* n, uint32_t parent) {
     uint32_t got;
     uint64_t block = blocks_take(vol->first_block + (uint64_t)((n->number - 1) / vol->inodes_per_group) * vol->blocks_per_group, 1, &got);
     uint8_t* b = block && node_add(n, 0, block, 1) == 0 ? change_new(block) : 0;
     if (!b) return -1;
-    put_entry(b, n->number, 12, ".", 1, 2);
-    put_entry(b + 12, parent, vol->block_size - 12 - TAIL, "..", 2, 2);
-    seal(inode_seed(n->number, n->raw), b);
+    dir_block(b, n->number, parent, inode_seed(n->number, n->raw));
     put32(n->raw + I_SIZE, vol->block_size);
     return 0;
 }

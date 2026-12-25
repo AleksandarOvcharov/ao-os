@@ -9,41 +9,15 @@
 #define LINUX 0x83                              /* the type of a partition in an MBR */
 
 /* Flags of what a driver must know to read a volume, */
-#define WIDE           0x80u                    /* 64-bit block numbers */
 #define UNDERSTOOD     (0x2u | 0x40u | WIDE | 0x100u | 0x200u | 0x400u | 0x2000u | 0x4000u | 0x10000u | 0x20000u)
                        /* filetype, extents, 64bit, mmp, flex_bg, ea_inode, csum_seed, largedir, encrypt, casefold */
 #define SEED_STORED    0x2000u
 #define WRITABLE       (0x2u | 0x40u | WIDE | 0x200u | SEED_STORED | 0x4000u)
 #define MUST_HAVE      (0x2u | 0x40u)           /* filetype and extents: what ext4 has and ext2 and ext3 do not */
 /* and to write to it */
-#define GROUP_SUMS     0x10u
-#define ALL_SUMS       0x400u
 #define WRITABLE_RO    (0x1u | 0x2u | 0x4u | 0x8u | GROUP_SUMS | 0x20u | 0x40u | ALL_SUMS | ORPHANS_LISTED)
                        /* sparse_super, large_file, btree_dir, huge_file, gdt_csum, dir_nlink, extra_isize, metadata_csum, orphan_present */
-#define HAS_JOURNAL    0x4u
 #define TWO_SUPERS     0x200u                   /* sparse_super2 */
-
-typedef struct __attribute__((packed)) {
-    uint32_t inodes, blocks, reserved, free_blocks, free_inodes, first_block, block_shift, cluster_shift;
-    uint32_t blocks_per_group, clusters_per_group, inodes_per_group, times[2];
-    uint16_t mounts, max_mounts, magic, state, errors, minor;
-    uint32_t checked, interval, system, revision, owner, first_inode;
-    uint16_t inode_size, group;
-    uint32_t compat, incompat, ro_compat;
-    uint8_t  uuid[16], names[16 + 64 + 4 + 2];
-    uint16_t spare_groups_blocks;               /* at 206: room for the table of groups to grow */
-    uint8_t  journal_uuid[16];
-    uint32_t journal_inode, journal_device, orphan;
-    uint8_t  hash[16 + 2];
-    uint16_t group_size;                        /* at 254 */
-    uint8_t  more[80];
-    uint32_t blocks_high, reserved_high, free_blocks_high;      /* at 336 */
-    uint8_t  even_more[624 - 348];
-    uint32_t seed;                              /* at 624 */
-    uint8_t  rest[1024 - 628];
-} super_t;
-_Static_assert(__builtin_offsetof(super_t, spare_groups_blocks) == 206 && __builtin_offsetof(super_t, orphan) == S_ORPHAN && __builtin_offsetof(super_t, group_size) == 254 &&
-               __builtin_offsetof(super_t, blocks_high) == 336 && __builtin_offsetof(super_t, seed) == 624 && sizeof(super_t) == 1024, "ext4 superblock has the wrong shape");
 
 static volume_t volumes[EXT4_VOLUMES];
 volume_t* vol = &volumes[0];

@@ -1,8 +1,6 @@
 /* Which blocks and inodes are free. Each group has a map of both, a bit for each. */
 #include "ext4_internal.h"
 
-enum { INODES_UNUSED = 1, BLOCKS_UNUSED = 2 };  /* G_FLAGS: that map was never written */
-
 uint8_t* super_change(void) {
     uint8_t* b = change(vol->block_size == 1024);
     return b ? b + (vol->block_size == 1024 ? 0 : 1024) : 0;
@@ -53,7 +51,7 @@ static int bit(const uint8_t* map, uint32_t i) { return map[i / 8] >> i % 8 & 1;
 static void set_bits(uint8_t* map, uint32_t from, uint32_t to) { for (; from < to; from++) map[from / 8] |= (uint8_t)(1u << from % 8); }
 
 static int power_of(uint32_t n, uint32_t base) { while (n % base == 0) n /= base; return n == 1; }
-static int has_super(uint32_t group) { return !vol->sparse || group < 2 || power_of(group, 3) || power_of(group, 5) || power_of(group, 7); }
+int group_has_super(uint32_t group) { return !vol->sparse || group < 2 || power_of(group, 3) || power_of(group, 5) || power_of(group, 7); }
 
 /* The map of a group's blocks or inodes, made if it was never written. */
 static uint8_t* map_change(uint32_t group, uint8_t* g, int field) {
@@ -71,7 +69,7 @@ static uint8_t* map_change(uint32_t group, uint8_t* g, int field) {
     if (!inodes) {
         uint32_t per = vol->block_size / vol->group_size;
         uint64_t start = group_start(group), at[3] = { block_of(g, G_BLOCK_MAP), block_of(g, G_INODE_MAP), block_of(g, G_INODES) };
-        if (has_super(group)) set_bits(map, 0, 1 + (vol->groups + per - 1) / per + vol->spare_groups_blocks < n ? 1 + (vol->groups + per - 1) / per + vol->spare_groups_blocks : n);
+        if (group_has_super(group)) set_bits(map, 0, 1 + (vol->groups + per - 1) / per + vol->spare_groups_blocks < n ? 1 + (vol->groups + per - 1) / per + vol->spare_groups_blocks : n);
         for (int i = 0; i < 3; i++)             /* they may be in another group */
             for (uint64_t b = at[i]; b < at[i] + (i == 2 ? vol->inodes_per_group * vol->inode_size / vol->block_size : 1); b++)
                 if (b >= start && b - start < n) set_bits(map, (uint32_t)(b - start), (uint32_t)(b - start) + 1);

@@ -8,6 +8,7 @@
  * ext4_use() named last. Names are relative to its current directory. */
 #define EXT4_VOLUMES 4
 int ext4_mount(int volume, uint32_t disk, uint32_t start, int kind);     /* what partition_find() offers. 0 or -1 */
+int ext4_format(uint32_t disk, uint32_t start, uint32_t sectors, const uint8_t id[16]);    /* an empty volume; id: random bytes */
 void ext4_use(int volume);
 const char* ext4_name(void);
 int ext4_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size);

@@ -2,13 +2,7 @@
  * The journal is empty again after each change, so there is only ever one in it. */
 #include "ext4_internal.h"
 #include "disk.h"
-
-#define MAGIC 0xC03B3998u
-enum { DESCRIPTOR = 1, COMMIT, OLD_SUPER, SUPER, REVOKE };                      /* kinds of blocks */
-enum { J_KIND = 4, J_NUMBER = 8, J_BLOCK_SIZE = 12, J_LENGTH = 16, J_FIRST = 20, J_NEXT = 24, J_START = 28, J_INCOMPAT = 40, J_UUID = 48,
-       J_SUM_KIND = 80, J_FAST_BLOCKS = 84, J_CHECKSUM = 252 };
-enum { REVOKES = 1, WIDE = 2, ASYNC = 4, SUMS2 = 8, SUMS3 = 16, FAST = 32 };    /* J_INCOMPAT */
-enum { ESCAPED = 1, SAME_UUID = 2, LAST = 8 };                                  /* of a block listed in a descriptor */
+#include "journal_format.h"
 
 /* The change that is being made */
 #define MOST 60                                 /* as many as one descriptor of 1 KB lists */
@@ -55,7 +49,7 @@ static int journal_state(uint32_t start, uint32_t number, uint32_t* seed) {
     uint64_t block;
     uint32_t run;
     if (inode_data(&vol->journal, 0, s, sizeof s) != 0 || inode_map(&vol->journal, 0, &block, &run) != 0 || !block) return -1;
-    put_big32(s + J_INCOMPAT, (big32(s + J_INCOMPAT) & FAST) | SUMS3 | (vol->group_size >= 64 ? WIDE : 0));
+    put_big32(s + J_INCOMPAT, (big32(s + J_INCOMPAT) & FAST) | SUMS3 | (vol->group_size >= 64 ? WIDE_NUMBERS : 0));
     s[J_SUM_KIND] = 4;                          /* CRC32C */
     put_big32(s + J_START, start);
     put_big32(s + J_NEXT, number);
@@ -163,7 +157,7 @@ static int go_through(int what, const uint8_t* s, uint32_t seed, uint32_t* end) 
     static uint8_t b[MAX_BLOCK], data[MAX_BLOCK];
     uint32_t bs = vol->block_size, features = big32(s + J_INCOMPAT), first = big32(s + J_FIRST), length = big32(s + J_LENGTH);
     uint32_t at = big32(s + J_START), number = big32(s + J_NEXT), sums = features & (SUMS2 | SUMS3);
-    uint32_t tag_size = features & SUMS3 ? 16 : (features & WIDE ? 12 : 8) + (features & SUMS2 ? 2 : 0), tail = sums ? 4 : 0;
+    uint32_t tag_size = features & SUMS3 ? 16 : (features & WIDE_NUMBERS ? 12 : 8) + (features & SUMS2 ? 2 : 0), tail = sums ? 4 : 0;
     #define NEXT() do { if (++at == length) at = first; if (!left--) return what == LOOK ? 0 : -1; } while (0)
     for (uint32_t left = length; what == LOOK || number != *end; ) {
         if (inode_data(&vol->journal, (uint64_t)at * bs, b, bs) != 0) return -1;
@@ -179,7 +173,7 @@ static int go_through(int what, const uint8_t* s, uint32_t seed, uint32_t* end) 
         NEXT();
         if (kind == COMMIT) number++;
         else if (kind == REVOKE) {
-            uint32_t used = big32(b + 12), each = features & WIDE ? 8 : 4;
+            uint32_t used = big32(b + 12), each = features & WIDE_NUMBERS ? 8 : 4;
             if (used > bs - tail) return -1;
             for (uint32_t k = 16; what == CHECK && k + each <= used; k += each) {
                 uint64_t block = each == 8 ? (uint64_t)big32(b + k) << 32 | big32(b + k + 4) : big32(b + k);
@@ -192,7 +186,7 @@ static int go_through(int what, const uint8_t* s, uint32_t seed, uint32_t* end) 
             for (uint32_t k = 12; !(flags & LAST) && k + tag_size <= bs - tail; k += tag_size + (flags & SAME_UUID ? 0 : 16)) {
                 uint64_t block = big32(b + k);
                 flags = features & SUMS3 ? big32(b + k + 4) : (uint32_t)b[k + 6] << 8 | b[k + 7];
-                if (features & WIDE) block |= (uint64_t)big32(b + k + 8) << 32;
+                if (features & WIDE_NUMBERS) block |= (uint64_t)big32(b + k + 8) << 32;
                 uint32_t from = at;
                 NEXT();
                 if (what == LOOK) continue;

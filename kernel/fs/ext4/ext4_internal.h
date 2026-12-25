@@ -57,11 +57,40 @@ enum { I_MODE = 0, I_UID = 2, I_SIZE = 4, I_ATIME = 8, I_CTIME = 12, I_MTIME = 1
 /* in a group's descriptor; the upper halves are 32 bytes further on */
 enum { G_BLOCK_MAP = 0, G_INODE_MAP = 4, G_INODES = 8, G_FREE_BLOCKS = 12, G_FREE_INODES = 14, G_DIRS = 16, G_FLAGS = 18, G_BLOCK_MAP_SUM = 24,
        G_INODE_MAP_SUM = 26, G_UNUSED_INODES = 28, G_CHECKSUM = 30, G_HIGH = 32 };
+enum { INODES_UNUSED = 1, BLOCKS_UNUSED = 2 };      /* G_FLAGS: that map was never written */
 /* and in the superblock */
 enum { S_FREE_BLOCKS = 12, S_FREE_INODES = 16, S_WRITTEN = 48, S_INCOMPAT = 96, S_RO_COMPAT = 100, S_LAST_MOUNTED = 136, S_ORPHAN = 232, S_FREE_BLOCKS_HIGH = 344, S_ORPHAN_FILE = 640, S_CHECKSUM = 1020 };
 
 #define NEEDS_RECOVERY 0x4u         /* in S_INCOMPAT */
 #define ORPHANS_LISTED 0x10000u     /* in S_RO_COMPAT: Linux may have some in the file for them */
+
+/* more of these flags */
+#define HAS_JOURNAL    0x4u         /* S_COMPAT */
+#define WIDE           0x80u        /* S_INCOMPAT: 64-bit block numbers */
+#define GROUP_SUMS     0x10u        /* S_RO_COMPAT */
+#define ALL_SUMS       0x400u
+
+typedef struct __attribute__((packed)) {
+    uint32_t inodes, blocks, reserved, free_blocks, free_inodes, first_block, block_shift, cluster_shift;
+    uint32_t blocks_per_group, clusters_per_group, inodes_per_group, times[2];
+    uint16_t mounts, max_mounts, magic, state, errors, minor;
+    uint32_t checked, interval, system, revision, owner, first_inode;
+    uint16_t inode_size, group;
+    uint32_t compat, incompat, ro_compat;
+    uint8_t  uuid[16], names[16 + 64 + 4 + 2];
+    uint16_t spare_groups_blocks;               /* at 206: room for the table of groups to grow */
+    uint8_t  journal_uuid[16];
+    uint32_t journal_inode, journal_device, orphan;
+    uint8_t  hash[16 + 2];
+    uint16_t group_size;                        /* at 254 */
+    uint8_t  more[80];
+    uint32_t blocks_high, reserved_high, free_blocks_high;      /* at 336 */
+    uint8_t  even_more[624 - 348];
+    uint32_t seed;                              /* at 624 */
+    uint8_t  rest[1024 - 628];
+} super_t;
+_Static_assert(__builtin_offsetof(super_t, spare_groups_blocks) == 206 && __builtin_offsetof(super_t, orphan) == S_ORPHAN && __builtin_offsetof(super_t, group_size) == 254 &&
+               __builtin_offsetof(super_t, blocks_high) == 336 && __builtin_offsetof(super_t, seed) == 624 && sizeof(super_t) == 1024, "ext4 superblock has the wrong shape");
 
 static inline uint16_t get16(const uint8_t* p) { uint16_t v; memcpy(&v, p, 2); return v; }
 static inline uint32_t get32(const uint8_t* p) { uint32_t v; memcpy(&v, p, 4); return v; }
@@ -119,6 +148,7 @@ uint64_t blocks_take(uint64_t near, uint32_t want, uint32_t* got);              
 int blocks_give(uint64_t block, uint32_t count);
 uint32_t inode_take(uint32_t near, int dir);    /* 0: none left */
 int inode_give(uint32_t number, int dir);
+int group_has_super(uint32_t group);                /* a copy of it, and of the table of groups */
 int count_free(void);                           /* the superblock's numbers, from those of the groups */
 
 /* node.c: parts of a change, too */
@@ -133,6 +163,7 @@ int node_grow(node_t* n, const uint8_t* data, uint32_t len);    /* writes data t
 /* entry.c: likewise */
 int entry_add(uint32_t dir, const char* name, uint32_t number, int kind);
 int entry_remove(uint32_t dir, const char* name);
+void dir_block(uint8_t* b, uint32_t number, uint32_t parent, uint32_t seed);
 int dir_make(node_t* n, uint32_t parent);
 int dir_empty(uint32_t number);
 
