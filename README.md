@@ -18,7 +18,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **IOMMU** (Intel VT-d): a device reaches only the memory its driver gives it, and nothing without a driver; `sysinfo` shows whether it is on and what it has stopped
 - **USB**: keyboards, mice, hubs, and sticks and disks that show up at `/usb` when plugged in (`lsusb`); needs a USB 3 (xHCI) controller
 - **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names, Cyrillic included
-- **ext4**: Linux disks on USB, with the journal; ext2 and ext3 for reading (`documentation/EXT4.md`)
+- **ext4**: AO OS can be installed on it, and Linux disks on USB, with the journal; ext2 and ext3 for reading (`documentation/EXT4.md`)
 - **AODE, an optional desktop**: windows, icons, a taskbar, a start menu with a search and a clipboard, with a file manager, a text editor, a drawing program, tables, a planner, the weather, games and more (`aode` starts it)
 - **A web browser**: pages as text with links, forms and cookies, over HTTPS (`browser`, or its icon on the desktop); no pictures or scripts
 - **Several terminals** on the desktop, each with its own shell, history, folder and running program
@@ -39,7 +39,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - GNU Make
 - QEMU (for testing)
 - A host C compiler (`gcc`/`cc`) for `make test-fat` / `make test-net` / `make test-tls` (the last one also needs `openssl` and Python); AO OS builds its own FAT formatter and checker (`tools/mkfs/`, `tools/fsck-ao.c`), so dosfstools is not needed
-- `e2fsprogs` for `make test-ext4` and `make test-qemu-usb`
+- `e2fsprogs` for `make test-ext4`, `make test-qemu-usb` and `make test-qemu-uefi`
 
 ## Building and Running
 
@@ -73,9 +73,9 @@ make test-qemu-process # Threads, pipes and the C library in QEMU
 make clean    # Clean build files
 ```
 
-The installer offers FAT12, FAT16, and FAT32. FAT16 is the default recommendation;
+The installer offers FAT12, FAT16, FAT32 and ext4. ext4 survives a power cut and needs 32 MB (`documentation/EXT4.md`). FAT16 is the default recommendation;
 FAT32 requires a disk large enough to contain at least 65,525 data clusters. The
-development image is 64 MiB so every installer option produces a valid FAT type.
+development image is 64 MiB so every installer option produces a valid volume.
 The first 2048 sectors (1 MiB) are reserved for the AO bootloader and raw kernel, allowing
 the installed FAT volume and the custom boot path to coexist.
 
@@ -297,7 +297,7 @@ version's. The folders and the programs that come with AO OS cannot be deleted, 
 - `cat /proc/processes`, `cat /proc/cpus`, `cat /dev/null`, `cat /dev/random` - Use pseudo-filesystems and devices
 - `aode` - Start the desktop; `aode exit` leaves it, `aode boot on` or `off` sets whether it starts at boot
 - `keyb [en|bg]` - English or Bulgarian letters; Alt+Shift changes them too
-- `install` - Reinstall AO OS, on the disk or stick it started from, using FAT12, FAT16, or FAT32
+- `install` - Reinstall AO OS, on the disk or stick it started from, using FAT12, FAT16, FAT32 or ext4
 - `<name>` or `<name>.aob` - Run a program from here or from `/bin`; append `&` for background execution
 - `mem` - Display memory usage statistics
 - `uptime` / `date` - Display system uptime, or the date and time

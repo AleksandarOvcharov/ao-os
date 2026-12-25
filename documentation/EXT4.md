@@ -23,10 +23,11 @@ kernel/drivers/storage/  block_cache.c, partition.c (MBR and GPT), disk.c
 | `alloc.c` | which blocks and inodes are free |
 | `node.c` | adding blocks to the end of a file and taking them away |
 | `entry.c` | putting names into directories and taking them out |
+| `format.c` | an empty volume, for the installer |
 | `checksum.c` | crc32c and crc16 of all that is written |
 
 `kernel/fs/removable.c` mounts a disk on USB at `/usb`, `/usb2` or `/usb3`: its first volume that is FAT or ext4, the EFI partition last.
-The computer's own drives are left alone.
+The computer's own drives are left alone, unless AO OS runs from one.
 
 ## Rules
 
@@ -41,8 +42,24 @@ The computer's own drives are left alone.
 
 1. **Reading** - done.
 2. **Writing, with the journal** - done.
-3. **AO OS on ext4**: a small FAT partition for UEFI and the kernel, and ext4 for the rest.
+3. **AO OS on ext4** - done.
 4. **Owners and permissions**, which need users first.
+
+## AO OS on ext4
+
+`install` offers it as the fourth file system. AO OS's place on the disk (all of it, or its partition) is then:
+
+| Sectors | |
+|---------|---|
+| 0-2047 | the boot loader and the kernel, as always; reserved sectors of the FAT volume |
+| -32767 | the rest of a FAT16 volume of 16 MB with the UEFI loader, at `/boot` |
+| 32768- | ext4, at `/` |
+
+The kernel looks for ext4 where the FAT volume says that it ends, but only inside AO OS's own place: what comes after that belongs to somebody else.
+There is no partition of its own for it, so AO OS never has to guess whose a partition next to it is. Linux opens it with
+`mount -o loop,offset=$(( (START + 32768) * 512 )) /dev/DISK /mnt`, START being the first sector of AO OS's partition (0 without a table).
+
+`format.c` makes the volume: blocks of 4 KB, every group with its own maps and inodes, and a journal of 4 to 32 MB.
 
 ## How a change is written
 

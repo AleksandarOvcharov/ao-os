@@ -269,7 +269,7 @@
 #### System Commands
 - **install**: Install AO OS to disk (with confirmation prompt)
   - Installs on the disk or USB stick AO OS started from, or on the computer's eMMC or NVMe drive if asked to, all of it or only its free space, and leaves the others alone
-  - Offers FAT12, FAT16, and FAT32 formatting
+  - Offers FAT12, FAT16, FAT32 and ext4 formatting; with ext4 a small FAT volume for UEFI is in front of it (`/boot`)
   - Preserves the bootloader and raw kernel in a 2048-sector FAT reserved area
   - Creates valid BPB/EBPB metadata, mirrored FATs, roots, FAT32 FSInfo, and welcome files
   - Interactive y/n confirmation
