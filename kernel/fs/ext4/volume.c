@@ -22,14 +22,24 @@
 static volume_t volumes[EXT4_VOLUMES];
 volume_t* vol = &volumes[0];
 
+/* From one block into the next ones too, if there are so many bytes. */
 static int transfer(uint64_t block, uint32_t offset, uint8_t* in, const uint8_t* out, uint32_t len) {
-    if (block >= vol->blocks || offset > vol->block_size || len > vol->block_size - offset) return -1;
+    if (block >= vol->blocks || offset > vol->block_size || offset + (uint64_t)len > (vol->blocks - block) * vol->block_size) return -1;
     uint64_t sector = vol->start + block * (vol->block_size / SECTOR_SIZE) + offset / SECTOR_SIZE;
     offset %= SECTOR_SIZE;
+    if (sector + (offset + (uint64_t)len + SECTOR_SIZE - 1) / SECTOR_SIZE > 0x100000000ull) return -1;
     for (; len; sector++, offset = 0) {
         uint8_t buffer[SECTOR_SIZE];
+        uint32_t whole = offset ? 0 : len / SECTOR_SIZE;
+        if (whole) {
+            if ((in ? block_cache_read((uint32_t)sector, whole, in) : block_cache_write((uint32_t)sector, whole, out)) != 0) return -1;
+            if (in) in += whole * SECTOR_SIZE; else out += whole * SECTOR_SIZE;
+            len -= whole * SECTOR_SIZE;
+            sector += whole - 1;
+            continue;
+        }
         uint32_t n = SECTOR_SIZE - offset < len ? SECTOR_SIZE - offset : len;
-        if (sector > 0xFFFFFFFF || ((in || n < SECTOR_SIZE) && block_cache_read_sector((uint32_t)sector, buffer) != 0)) return -1;
+        if (block_cache_read_sector((uint32_t)sector, buffer) != 0) return -1;
         if (in) { memcpy(in, buffer + offset, n); in += n; }
         else {
             memcpy(buffer + offset, out, n);

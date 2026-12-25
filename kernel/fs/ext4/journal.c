@@ -113,12 +113,7 @@ static int write_change(void) {
     if (journal_write(first, b, 0, SECTOR_SIZE) != 0 || journal_write(last, end, 0, SECTOR_SIZE) != 0 || disk_flush() != 0) return -1;
 
     /* From here on it has happened. */
-    for (int i = 0; i < count; i++)
-        for (uint32_t at = 0; at < bs; at += SECTOR_SIZE) {
-            uint8_t old[SECTOR_SIZE];           /* most of a block is as it was */
-            if (block_on_disk(numbers[i], at, old, sizeof old) != 0 ||
-                (memcmp(old, blocks[i] + at, sizeof old) != 0 && block_write(numbers[i], at, blocks[i] + at, sizeof old) != 0)) return -1;
-        }
+    for (int i = 0; i < count; i++) if (block_write(numbers[i], 0, blocks[i], bs) != 0) return -1;
     return disk_flush() == 0 && journal_state(0, number + 1, 0) == 0 && disk_flush() == 0 && super_flag(0) == 0 ? 0 : -1;
 }
 

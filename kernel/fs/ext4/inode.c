@@ -117,10 +117,17 @@ int inode_data(const inode_t* node, uint64_t offset, void* out, uint32_t len) {
         uint64_t n = offset / vol->block_size, block;
         uint32_t in = (uint32_t)(offset % vol->block_size), run;
         if (inode_map(node, n, &block, &run) != 0) return -1;
-        for (; run && len; run--, in = 0) {
+        for (uint32_t blocks; run && len; run -= blocks, in = 0) {
             uint32_t bytes = vol->block_size - in < len ? vol->block_size - in : len;
+            blocks = 1;
             if (!block) memset(to, 0, bytes);
-            else if (block_read(block++, in, to, bytes) != 0) return -1;
+            else {
+                /* as many as are on the disk one after the other, and not newer in memory */
+                for (int here = !changed(block); here && blocks < run && bytes < len && !changed(block + blocks); blocks++)
+                    bytes = len - bytes < vol->block_size ? len : bytes + vol->block_size;
+                if (block_read(block, in, to, bytes) != 0) return -1;
+                block += blocks;
+            }
             to += bytes;
             offset += bytes;
             len -= bytes;

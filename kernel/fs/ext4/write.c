@@ -175,9 +175,10 @@ int ext4_write_at(const char* name, uint32_t offset, const char* data, uint32_t 
     if (node_open(number, &n) != 0 || !(file.flags & FLAG_EXTENTS)) return fail();
     for (int write = 0; write < 2; write++)     /* first only looking: there may be a hole */
         for (done = 0; done < over; ) {
-            uint32_t in = (offset + done) % bs, bytes = bs - in < over - done ? bs - in : over - done;
+            uint32_t in = (offset + done) % bs, bytes = over - done;
             uint64_t block;
             if (inode_map(&file, (offset + done) / bs, &block, &run) != 0 || !block) return fail();    /* shortcut: holes are not filled; when a program needs it */
+            if ((uint64_t)run * bs - in < bytes) bytes = run * bs - in;
             if (write && block_write(block, in, data + done, bytes) != 0) return fail();
             done += bytes;
         }

@@ -177,10 +177,8 @@ int node_grow(node_t* n, const uint8_t* data, uint32_t len) {
             block = blocks_take(near, (len + bs - 1) / bs, &got);
             if (!block || node_add(n, at, block, got) != 0) return -1;
             if ((uint64_t)got * bs < len) len -= bytes = got * bs; else bytes = len, len = 0;
-            for (uint32_t i = 0; i < got; i++) {
-                uint32_t here = bytes - i * bs < bs ? bytes - i * bs : bs;
-                if (block_write(block + i, 0, data + i * bs, here) != 0 || block_write(block + i, here, zeros, bs - here) != 0) return -1;
-            }
+            uint32_t rest = got * bs - bytes;                                  /* of the last one */
+            if (block_write(block, 0, data, bytes) != 0 || block_write(block + got - 1, bs - rest, zeros, rest) != 0) return -1;
             len += bytes;
         }
         data += bytes;
