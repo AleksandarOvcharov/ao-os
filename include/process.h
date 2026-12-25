@@ -138,6 +138,8 @@ void process_yield(void);   /* lets another ready process run now, or returns at
 void process_wait_on(const void* what);
 /* The same for at most so many ticks (0: any time). 0, or -1 if the time is over. */
 int process_wait_on_for(const void* what, uint64_t ticks);
+int process_others_ready(void);                 /* somebody waits for a processor */
+void process_sleep_urgent(uint64_t ticks);      /* and runs again at once then. Also for process 0, and no signal ends it */
 int process_wake(const void* what, int count);  /* at most so many: how many it were */
 void process_wake_all(const void* what);
 void process_idle(void);    /* for loops that wait: others run, or the CPU halts until an interrupt */

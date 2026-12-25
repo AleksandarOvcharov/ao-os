@@ -55,12 +55,13 @@ void timer_wait(uint32_t ticks) {
     }
 }
 
-stopwatch_t stopwatch_start(void) { return (stopwatch_t){ arch_pit_count(), 0 }; }
+stopwatch_t stopwatch_start(void) { return (stopwatch_t){ arch_pit_count(), 0, system_ticks, arch_cycles() }; }
 
 /* The timer's counter runs down to 0 twice in a tick. */
 int stopwatch_ms(stopwatch_t* t) {
     uint32_t now = arch_pit_count();
     if (now > t->last) t->passes++;
     t->last = now;
-    return t->passes * (1000 / TIMER_HZ / 2);
+    int ticks = (int)(system_ticks - t->began);
+    return t->passes / 2 > ticks ? t->passes * (1000 / TIMER_HZ / 2) : ticks * (1000 / TIMER_HZ);
 }

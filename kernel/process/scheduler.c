@@ -25,7 +25,7 @@ void process_ready(process_t* p) {
 static process_t* wake_sleepers(void) {
     process_t* urgent = 0;
     uint64_t now = timer_get_ticks();
-    for (int i = 1; i < MAX_PROCESSES; i++) {
+    for (int i = 0; i < MAX_PROCESSES; i++) {
         int timed = processes[i].state == PROC_SLEEPING || (processes[i].state == PROC_BLOCKED && processes[i].wake_tick);
         if (timed && processes[i].wake_tick <= now) {
             processes[i].wake_tick = 0;
@@ -67,6 +67,19 @@ void process_sleep_ticks(uint64_t ticks) {
     } while (!signal_interrupted() && self->wake_tick);     /* a signal to act on ends it early */
     self->wake_tick = 0;
     arch_irq_restore(flags);
+}
+
+int process_others_ready(void) {
+    for (int i = 0; scheduling_enabled && i < MAX_PROCESSES; i++) if (processes[i].state == PROC_READY && !processes[i].on_cpu) return 1;
+    return 0;
+}
+
+void process_sleep_urgent(uint64_t ticks) {
+    process_t* self = thread_current();
+    int before = self->urgent;
+    self->urgent = 1;
+    process_wait_on_for(&self->urgent, ticks);
+    self->urgent = before;
 }
 
 int process_wait_on_for(const void* what, uint64_t ticks) {
