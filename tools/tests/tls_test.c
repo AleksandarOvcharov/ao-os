@@ -66,6 +66,7 @@ int net_tcp_read(int h, void* buf, uint32_t max, uint32_t timeout_ticks) {
 }
 
 void net_tcp_release(int h) { closesocket(h); }
+int net_tcp_ready(int h) { (void)h; return 0; }
 
 static int stopped_clock;           /* to check that a dead source is refused */
 static uint64_t frozen = 12345;

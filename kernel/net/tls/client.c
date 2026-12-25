@@ -152,6 +152,13 @@ int tls_read(int h, void* out, uint32_t max, uint32_t timeout_ticks) {
     return (int)n;
 }
 
+int tls_ready(int h) {
+    if (h < 0 || h >= TLS_MAX_CONNS || !conns[h].open) return NET_READY_ERR;
+    const tls_conn_t* c = &conns[h];
+    if (c->pending_len) return NET_READY_IN | NET_READY_OUT;
+    return c->finished == -2 ? NET_READY_IN | NET_READY_ERR : c->finished ? NET_READY_IN | NET_READY_OUT : net_tcp_ready(c->tcp);
+}
+
 void tls_close(int h) {
     if (h < 0 || h >= TLS_MAX_CONNS || !conns[h].open) return;
     tls_conn_t* c = &conns[h];
