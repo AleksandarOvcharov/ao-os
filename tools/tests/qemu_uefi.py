@@ -3,7 +3,7 @@
 
 Needs what qemu_aode.py needs, e2fsprogs, ao-os-usb.img (make usb), and edk2 for x86-64: it comes with QEMU, or as OVMF.
 The eMMC and the NVMe drive of the last parts are files of 4 GB in build/qemu-uefi, which the next run uses again.
-Usage: python tools/tests/qemu_uefi.py [stick|no_pit|emmc|nvme|beside|bad_drives|ext4|ext4_disk]
+Usage: python tools/tests/qemu_uefi.py [stick|no_pit|emmc|nvme|beside|bad_drives|ext4|ext4_disk|users]
 """
 import os, shutil, subprocess, sys, time
 import qemu_aode, qemu_files, qemu_usb
@@ -275,7 +275,63 @@ def ext4_disk(here):
     finally: q.close()
     return q.failed
 
-PARTS = [stick, no_pit, emmc, nvme, beside, bad_drives, ext4, ext4_disk]
+def users(here):
+    """Two users on ext4, and what each may do."""
+    disk = os.path.join(here, "ao-os.iso")
+    shutil.copy(os.path.join(ROOT, "ao-os.iso"), disk)
+    q = Desktop(["-drive", "file=%s,format=raw,index=0,media=disk" % disk])
+    q.dir = here
+    def answer(question, text): q.check("it asks: " + question, q.wait_for(question, 20)); q.type(text + "\n"); time.sleep(0.3)
+    def log_in(name, password): answer("Login:", name); answer("Password:", password)
+    def add(name, first=False):
+        q.type("clear\n"); q.type("user add %s\n" % name)
+        for who in (["root"] if first else []) + [name]:
+            answer("New password for %s:" % who, who + "-pass")
+            q.check("and again", q.wait_for("Once more:", 5)); q.type(who + "-pass\n"); time.sleep(3)
+        q.check("%s is added" % name, q.wait_for("User added: " + name, 20))
+    try:
+        q.wait_boot()
+        q.say("user add ana", "Users need AO OS on ext4")
+        q.type("install\n")
+        for key in "y4n": time.sleep(1); q.type(key)
+        q.check("it installs", q.wait_for("Installation complete", 100))
+        time.sleep(5); q.wait_boot()
+        q.say("user", "No users"); q.type("write private.txt of-root\n"); time.sleep(0.5)
+        add("ana", True); add("boris")
+        q.say("stat /etc/users", "root 600 rw-------"); q.say("stat /home/ana", "ana 700 rwx------")
+        if q.failed: return q.failed
+        q.type("reboot\n"); time.sleep(3)
+        end = time.time() + 90
+        while time.time() < end and "Login:" not in q.screen(): q.key("ret"); time.sleep(1)
+        log_in("ana", "wrong"); q.check("a wrong password is refused", q.wait_for("Wrong name or password", 20))
+        q.check("and not shown", "wrong" not in q.screen())
+        log_in("ana", "ana-pass"); time.sleep(2)
+        q.say("whoami", "ana"); q.say("pwd", "/home/ana")
+        q.type("write note.txt of-ana\n"); time.sleep(0.5); q.say("stat note.txt", "ana 644")
+        for command in ("cat /etc/users", "cat /user/private.txt", "head /etc/users", "more /etc/users"): q.type("clear\n"); q.type(command + "\n"); time.sleep(1.5); q.check(command + ": no", "root:" not in q.screen() and "of-root" not in q.screen()); q.key("esc"); q.type("\n")
+        q.say("write /etc/aode.cfg x", "Could not write"); q.say("write /boot/x.txt x", "belongs to the system"); q.say("rm /etc/services.cfg", "rror")
+        q.say("install", "Only root"); q.say("mount ramfs /etc", "Only root"); q.say("user add eve", "Only root"); q.say("chown ana /etc/users", "Only root"); q.say("chmod 666 /etc/users", "Not yours")
+        q.say("ls /bin", "wc.aob"); q.say("wc note.txt", "1")
+        q.type("aode\n"); time.sleep(3); q.shot("desktop"); q.check("the desktop starts", q.wall(900, 300))
+        q.type("todo\n"); time.sleep(2); q.type("milk\n"); time.sleep(1); q.key("alt-f4"); time.sleep(1)
+        q.type("aode exit\n"); time.sleep(3)
+        q.say("cat /home/ana/todo.txt", "milk")
+        q.type("chmod 755 /home/ana\n"); time.sleep(0.5); q.type("write secret.txt only-mine\n"); time.sleep(0.5); q.say("chmod 600 secret.txt", "ana 600")
+        q.type("passwd\n"); answer("Old password:", "ana-pass"); answer("New password for ana:", "new-pass"); answer("Once more:", "new-pass"); q.check("ana changes the password", q.wait_for("Password changed", 20))
+        q.type("logout\n"); time.sleep(1); q.check("logout clears the screen", "changed" not in q.screen())
+        log_in("boris", "boris-pass"); time.sleep(2)
+        q.say("cat /home/ana/note.txt", "of-ana")
+        q.type("clear\n"); q.type("cat /home/ana/secret.txt\n"); time.sleep(1); q.check("boris cannot read what ana closed", "only-mine" not in q.screen())
+        q.say("rm /home/ana/note.txt", "rror"); q.say("cp /etc/version mine.txt", "->"); q.say("passwd ana", "Only root")
+        q.type("logout\n"); time.sleep(1); log_in("ana", "ana-pass"); q.check("the old password is over", q.wait_for("Wrong name", 20))
+        log_in("root", "root-pass"); time.sleep(2)
+        q.say("cat /home/ana/secret.txt", "only-mine"); q.say("cat private.txt", "of-root"); q.say("cat /home/ana/note.txt", "of-ana")
+        q.say("user del boris", "cannot log in"); q.type("logout\n"); time.sleep(1); log_in("boris", "boris-pass"); q.check("boris is out", q.wait_for("Wrong name", 20))
+    finally: q.close()
+    q.check("both volumes are whole", ext4_sound(disk, 0, os.path.getsize(disk) // 512) and subprocess.run([FSCK, "-n", "-o", "0", disk], stdout=subprocess.DEVNULL).returncode == 0)
+    return q.failed
+
+PARTS = [stick, no_pit, emmc, nvme, beside, bad_drives, ext4, ext4_disk, users]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
