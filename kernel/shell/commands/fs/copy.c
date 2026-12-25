@@ -13,7 +13,7 @@ static int split_two_args(const char* args, char* a, int alen, char* b, int blen
     return (a[0] && b[0]) ? 0 : -1;
 }
 
-static char buf[FS_MAX_FILESIZE];
+static char buf[65536];                         /* what ext4 writes in one change */
 
 /* Copies src to dest. A file that fits in memory is read whole and written in
  * one step, so a failure leaves an old dest alone; it stays in buf, *size long,
