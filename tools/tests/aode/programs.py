@@ -81,13 +81,16 @@ def games(q):
     q.check("a mine ends the game", a >= 0)
     q.key("3"); time.sleep(0.4); q.shot("hard"); q.type("q"); time.sleep(0.7)
     q.click(*icon("blocks"), 2); time.sleep(1); x, y = window(5)
-    filled = lambda: [(a, b) for a in range(10) for b in range(20) if q.at(x + 12 + a * 22 + 10, y + 12 + b * 22 + 10) != (0x17, 0x1B, 0x28)]
+    filled = lambda: [(a, b) for a in range(10) for b in range(20) if q.at(x + 12 + a * 22 + 10, y + 12 + b * 22 + 10) not in ((0x17, 0x1B, 0x28), (0x23, 0x2A, 0x3C))]      # empty, also when half drawn
     q.key("p"); time.sleep(0.3); q.shot("blocks"); one = filled(); time.sleep(1.2); q.shot("blocks_paused"); q.check("a piece is there, and a pause holds it", 4 <= len(one) == len(filled()) and one == filled())
     q.key("p"); time.sleep(1.2); q.shot("blocks_fall"); q.check("it falls by itself", min(b for a, b in filled()) > min(b for a, b in one))
     q.key("spc"); q.check("Space drops it", q.soon("blocks_lie", lambda: sum(b > 14 for a, b in filled()) >= 4, 2))
     [q.key("left") for _ in range(6)]; q.key("spc"); [q.key("right") for _ in range(6)]; q.key("spc")      # this may fill a row, which goes away
-    for _ in range(14): q.key("spc")
-    q.settle("blocks_over"); high = filled(); time.sleep(1); q.shot("blocks_end"); q.check("a full well ends the game", len(high) > 40 and high == filled())
+    over = lambda: any(q.at(a, b) == (0xC0, 0x20, 0x20) for a in range(x + 244, x + 330) for b in range(y + 312, y + 330))      # the words "Game over"
+    for _ in range(40):                         # 17 pieces are enough, but a busy computer may lose a key
+        q.key("spc"); q.shot("blocks_over")
+        if over(): break
+    q.settle("blocks_over"); high = filled(); q.key("spc"); q.settle("blocks_end"); q.check("a full well ends the game", over() and high == filled())
 
 def lists(q):
     q.wait_boot()
