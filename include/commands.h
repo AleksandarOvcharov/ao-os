@@ -21,6 +21,8 @@ void cmd_ping(const char* args);
 void cmd_netconf(void);
 void cmd_dhcp(void);
 void cmd_nslookup(const char* args);
+void cmd_firewall(const char* args);
+void firewall_start(void);
 void cmd_wget(const char* args);
 void cmd_udp_send(const char* args);
 void cmd_udp_listen(void);

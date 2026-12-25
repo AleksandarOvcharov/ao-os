@@ -29,6 +29,7 @@ static const command_t commands[] = {
     { "ping",        cmd_ping, 0, 0, NET },
     { "netconf",     0, cmd_netconf, 0, 0 },
     { "dhcp",        0, cmd_dhcp, 0, NET },
+    { "firewall",    cmd_firewall, 0, 0, 0 },
     { "nslookup",    cmd_nslookup, 0, 0, NET },
     { "wget",        cmd_wget, 0, 0, NET },
     { "udp-send",    cmd_udp_send, 0, 0, NET },
