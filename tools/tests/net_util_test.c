@@ -15,6 +15,9 @@ int main(void) {
     memcpy(h + 10, &c, 2);
     CHECK(h[10] == 0xB8 && h[11] == 0x61);       /* stored in network byte order */
     CHECK(net_csum(h, 20) == 0);                  /* verifies to zero */
+    /* The pseudo-header of IPv4, added up the way RFC 793 says, gives what the shared one gives. */
+    uint8_t pseudo[12 + 4] = {10,0,2,15, 1,2,3,4, 0,17, 0,4, 'a','b','c','d'};
+    CHECK(net_csum(pseudo, 16) == net_l4_csum(net_v4(0x0A00020F), net_v4(0x01020304), 17, "abcd", 4));
     h[3] ^= 1;
     CHECK(net_csum(h, 20) != 0);                  /* corruption detected */
 
@@ -25,9 +28,9 @@ int main(void) {
 
     /* TCP/UDP pseudo-header checksum verifies to zero once stored. */
     uint8_t seg[22] = {0x12,0x34,0x00,0x50,0,0,0,1,0,0,0,0,0x50,0x02,0x20,0x00,0,0,0,0,'h','i'};
-    uint16_t sc = net_l4_csum(0x0A00020F, 0x01020304, IP_PROTO_TCP, seg, sizeof(seg));
+    uint16_t sc = net_l4_csum(net_v4(0x0A00020F), net_v4(0x01020304), IP_PROTO_TCP, seg, sizeof(seg));
     memcpy(seg + 16, &sc, 2);
-    CHECK(net_l4_csum(0x0A00020F, 0x01020304, IP_PROTO_TCP, seg, sizeof(seg)) == 0);
+    CHECK(net_l4_csum(net_v4(0x0A00020F), net_v4(0x01020304), IP_PROTO_TCP, seg, sizeof(seg)) == 0);
 
     CHECK(net_parse_ipv4("1.2.3.4") == 0x01020304u);
     CHECK(net_parse_ipv4("255.255.255.255") == 0xFFFFFFFFu);

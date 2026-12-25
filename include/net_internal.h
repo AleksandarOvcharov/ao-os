@@ -5,9 +5,13 @@
  * Nothing outside kernel/net/ should include this - use net.h instead.
  *
  *   net_util.c  byte order, checksums, string formatting helpers
- *   arp.c       ARP cache + resolution
+ *   addr.c      addresses of both kinds
+ *   neighbour.c cache of hardware addresses + resolution
+ *   arp.c       ARP messages
+ *   route.c     IPv4 or IPv6
  *   ip.c        IPv4 send (routing via gateway) / receive dispatch
  *   icmp.c      echo request/reply, ping
+ *   ip6/        IPv6
  *   udp.c       UDP sockets
  *   dhcp.c      DHCP client
  *   dns.c       DNS resolver (+ cache)
@@ -23,15 +27,18 @@
 
 #define ETH_TYPE_ARP  0x0806
 #define ETH_TYPE_IPV4 0x0800
+#define ETH_TYPE_IPV6 0x86DD
 #define IP_PROTO_ICMP 1
 #define IP_PROTO_TCP  6
 #define IP_PROTO_UDP  17
+#define IP_PROTO_ICMPV6 58
 
 #define NET_MAX_FRAME 1514
 
 /* ── Shared state ─────────────────────────────────────────────────────── */
 extern net_status_t net_status;
 extern net_config_t net_cfg;
+extern net_config6_t net_cfg6;
 
 /* ── net_util.c ───────────────────────────────────────────────────────── */
 static inline uint16_t net_bswap16(uint16_t v) { return (uint16_t)((v << 8) | (v >> 8)); }
@@ -50,8 +57,8 @@ uint32_t net_read32(const void* p);
 uint32_t net_csum_acc(const void* data, uint32_t len, uint32_t sum);
 uint16_t net_csum_finish(uint32_t sum);
 uint16_t net_csum(const void* data, uint32_t len);
-/* Checksum over a TCP/UDP segment including the IPv4 pseudo-header. */
-uint16_t net_l4_csum(uint32_t src, uint32_t dst, uint8_t proto, const void* seg, uint16_t len);
+/* Checksum over a TCP/UDP segment including the pseudo-header. */
+uint16_t net_l4_csum(net_addr_t src, net_addr_t dst, uint8_t proto, const void* seg, uint16_t len);
 
 /* Unpredictable 32-bit value (xorshift seeded from the TSC): used for DNS
  * transaction IDs / source ports, TCP ISNs, ephemeral ports and DHCP xids so
@@ -82,6 +89,14 @@ static inline int net_time_before(uint32_t now, uint32_t deadline) {
     return (int32_t)(now - deadline) < 0;
 }
 
+/* ── addr.c ───────────────────────────────────────────────────────────── */
+int  net_is_v4(net_addr_t a);
+int  net_addr_eq(net_addr_t a, net_addr_t b);
+int  net_addr_none(net_addr_t a);                /* "::", no address */
+void net_append_addr(char* b, uint32_t* p, uint32_t max, net_addr_t a);
+/* With the port: 1.2.3.4:80 or [::1]:80. */
+void net_append_peer(char* b, uint32_t* p, uint32_t max, net_addr_t a, uint16_t port);
+
 /* net_send_packet / net_receive_packet (net.h) live in drivers/net/nic.c,
  * which forwards to the card's driver (see nic.h). */
 
@@ -91,14 +106,24 @@ int net_in_poll(void);   /* true while the RX dispatch loop is running */
 /* ── arp.c ────────────────────────────────────────────────────────────── */
 void arp_input(const uint8_t* frame, uint16_t len);
 void arp_learn(uint32_t ip, const uint8_t* mac);
+void arp_send_announce(void);
+int  arp_request(uint32_t ip);
+
+/* ── neighbour.c ──────────────────────────────────────────────────────── */
+void neigh_learn(net_addr_t ip, const uint8_t* mac);
 /* Resolve the MAC for an on-link address. Blocks (polling) up to ~1.5 s unless
  * called from inside the RX loop, where it only consults the cache. */
-int  arp_resolve(uint32_t ip, uint8_t mac_out[6]);
-void arp_send_announce(void);
+int  neigh_resolve(net_addr_t ip, uint8_t mac_out[6]);
 /* Non-blocking: 1 if ip is in the cache, otherwise sends a request and
  * returns 0. For callers that may not wait (timer interrupt). */
-int  arp_cached_or_request(uint32_t ip);
-int  arp_count(void);
+int  neigh_cached_or_request(net_addr_t ip);
+
+/* ── route.c ──────────────────────────────────────────────────────────── */
+/* Our address for talking to dst. 0 = there is no way to dst. */
+int  net_source(net_addr_t dst, net_addr_t* src);
+net_addr_t net_next_hop(net_addr_t dst);
+/* One packet of either kind. 0, -1 NIC error or too long, -2 unresolved next hop. */
+int  net_transmit(net_addr_t src, net_addr_t dst, uint8_t proto, const void* payload, uint16_t len);
 
 /* ── ip.c ─────────────────────────────────────────────────────────────── */
 int  ip_on_link(uint32_t ip);
@@ -110,12 +135,23 @@ int  ip_send(uint32_t dst, uint8_t proto, const void* payload, uint16_t len);
 int  ip_send_broadcast(uint32_t src, uint8_t proto, const void* payload, uint16_t len);
 void ip_input(const uint8_t* frame, uint16_t len);
 
+/* ── ip6/ ─────────────────────────────────────────────────────────────── */
+void ip6_start(void);
+void ip6_tick(void);                             /* TIMER_HZ times a second, must not wait */
+void ip6_input(const uint8_t* frame, uint16_t len);
+int  ip6_source(net_addr_t dst, net_addr_t* src);
+net_addr_t ip6_next_hop(net_addr_t dst);
+int  ip6_send(net_addr_t src, net_addr_t dst, uint8_t proto, const void* payload, uint16_t len);
+int  nd_solicit(net_addr_t target, int probe);   /* probe: is the address, to be ours, taken? */
+
 /* ── icmp.c ───────────────────────────────────────────────────────────── */
+void icmp_answered(net_addr_t from, uint16_t seq);
 void icmp_input(const uint8_t* ip, uint8_t ihl, uint16_t total);
 
 /* ── udp.c ────────────────────────────────────────────────────────────── */
 #define UDP_DGRAM_MAX 1472      /* what fits an Ethernet frame */
-void udp_input(const uint8_t* ip, uint8_t ihl, uint16_t total);
+#define UDP6_SEND_MAX 1232      /* what every IPv6 path carries, 1280 bytes with the headers */
+void udp_input(net_addr_t src, net_addr_t dst, const uint8_t* udp, uint16_t total);
 int  udp_bind(uint16_t port);                 /* socket id or -1 */
 void udp_unbind(int sock);
 /* So that a process killed while it waits does not keep the socket. */
@@ -123,12 +159,17 @@ void udp_set_owner(int sock, uint64_t owner);
 int  udp_owned(int sock, uint64_t owner);
 void udp_release_owner(uint64_t owner);
 /* Blocks up to timeout_ticks. Returns datagram length, 0 on timeout. */
-int  udp_recv(int sock, void* buf, uint16_t max, uint32_t* src_ip, uint16_t* src_port,
+int  udp_recv(int sock, void* buf, uint16_t max, net_addr_t* src, uint16_t* src_port,
               uint32_t timeout_ticks);
-int  udp_send_from(uint16_t sport, uint32_t dst, uint16_t dport, const void* data, uint16_t len);
+int  udp_send_from(uint16_t sport, net_addr_t dst, uint16_t dport, const void* data, uint16_t len);
 int  udp_send_broadcast(uint16_t sport, uint16_t dport, const void* data, uint16_t len);
 
+/* ── dhcp/ ────────────────────────────────────────────────────────────── */
+void dhcp_tick(void);
+
 /* ── tcp.c ────────────────────────────────────────────────────────────── */
-void tcp_input(const uint8_t* ip, uint8_t ihl, uint16_t total);
+void tcp_input(net_addr_t src, net_addr_t dst, const uint8_t* tcp, uint16_t tcp_len);
+/* A router says that segments from our port to dst do not get there. */
+void tcp_unreachable(net_addr_t dst, uint16_t port, uint16_t dport, uint32_t seq);
 
 #endif

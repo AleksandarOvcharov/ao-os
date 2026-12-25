@@ -26,16 +26,11 @@ uint16_t net_csum(const void* data, uint32_t len) {
     return net_csum_finish(net_csum_acc(data, len, 0));
 }
 
-uint16_t net_l4_csum(uint32_t src, uint32_t dst, uint8_t proto, const void* seg, uint16_t len) {
-    uint8_t pseudo[12];
-    *(uint32_t*)(pseudo + 0) = net_bswap32(src);
-    *(uint32_t*)(pseudo + 4) = net_bswap32(dst);
-    pseudo[8] = 0;
-    pseudo[9] = proto;
-    *(uint16_t*)(pseudo + 10) = net_bswap16(len);
-    uint32_t sum = net_csum_acc(pseudo, 12, 0);
-    sum = net_csum_acc(seg, len, sum);
-    return net_csum_finish(sum);
+/* That of IPv6. The one of IPv4 adds up to the same, since ::ffff: counts as zero. */
+uint16_t net_l4_csum(net_addr_t src, net_addr_t dst, uint8_t proto, const void* seg, uint16_t len) {
+    uint32_t sum = net_csum_acc(src.b, 16, 0);
+    sum = net_csum_acc(dst.b, 16, sum) + proto + len;
+    return net_csum_finish(net_csum_acc(seg, len, sum));
 }
 
 uint32_t net_rand32(void) {
@@ -76,19 +71,4 @@ void net_append_mac(char* b, uint32_t* p, uint32_t max, const uint8_t* mac) {
         if (i) net_append_str(b, p, max, ":");
         append_hex2(b, p, max, mac[i]);
     }
-}
-
-uint32_t net_parse_ipv4(const char* s) {
-    uint32_t parts[4] = {0, 0, 0, 0};
-    for (int i = 0; i < 4; i++) {
-        if (*s < '0' || *s > '9') return 0;
-        while (*s >= '0' && *s <= '9') {
-            parts[i] = parts[i] * 10 + (uint32_t)(*s - '0');
-            if (parts[i] > 255) return 0;
-            s++;
-        }
-        if (i < 3) { if (*s != '.') return 0; s++; }
-    }
-    if (*s != '\0') return 0;   /* trailing garbage: "1.2.3.4abc" is not an address */
-    return (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
 }
