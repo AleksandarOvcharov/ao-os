@@ -28,12 +28,13 @@ def start(name, port, net):
     return Qemu(["-drive", "file=%s,format=raw,index=0,media=disk" % disk, "-drive", "file=%s,format=raw,if=ide,index=1" % own] + net)
 
 failed = 0
-def check(what, q, command, text, seconds=30):
-    """The command, typed on q, shows what the pattern says."""
+def check(what, q, command, text, seconds=30, every=None):
+    """The command, typed on q, shows what the pattern says; typed again every so many seconds, if it may be too early."""
     global failed
-    q.type("clear\n"); q.type(command + "\n")
-    end, found = time.time() + seconds, None
+    end, found, typed = time.time() + seconds, None, 0
     while not found and time.time() < end:
+        if not typed or every and time.time() - typed > every:
+            q.type("clear\n"); q.type(command + "\n"); typed = time.time()
         found = re.search(text, q.screen(), re.M)
         if not found: time.sleep(0.3)
     failed += not found
@@ -64,7 +65,7 @@ def router():
     try:
         q.wait_boot()
         q.type("cd /\n"); time.sleep(1)
-        check("an address from the router", q, "netconf", r"ipv6: +fe80::\S+ +\(this network only\)\s+ipv6: +fec0::\S+ +\(\d+ s left\)\s+router: +fe80::2")
+        check("an address from the router", q, "netconf", r"ipv6: +fe80::\S+ +\(this network only\)\s+ipv6: +fec0::\S+ +\(\d+ s left\)\s+router: +fe80::2", every=3)
         check("ping the router", q, "ping fec0::2", r"(reply from fec0::2: time=\d+ ms\s+){4}")
         check("ping over IPv4", q, "ping 10.0.2.2", r"(reply from 10\.0\.2\.2: time=\d+ ms\s+){4}")
         check("the neighbours", q, "cat /proc/net/arp", r"^fe(80|c0)::2 52:")
@@ -86,7 +87,7 @@ def two():
         b = start("b", PORT + 3, ["-netdev", "socket,id=n,connect=" + link, "-device", "ne2k_pci,netdev=n,mac=52:54:00:00:00:0b"])
         try:
             for q in (a, b): q.wait_boot(); q.type("cd /\n")
-            here, there = [check("%s has an address" % name, q, "netconf", r"ipv6: +(fe80::\S+) +\(this").group(1) for name, q in (("one", a), ("the other", b))]
+            here, there = [check("%s has an address" % name, q, "netconf", r"ipv6: +(fe80::\S+) +\(this", every=3).group(1) for name, q in (("one", a), ("the other", b))]
             check("they differ", a, "ping " + there, r"(reply from %s: time=\d+ ms\s+){4}" % there)
             background(a, "httpd.aob &")
             background(a, "udpecho.aob &")
@@ -228,8 +229,7 @@ def config():
         check("the same after a restart", q, "netconf", fixed + r"10\.0\.2\.3 +\(fixed\)\s+ipv6: +off")
         check("a page again", q, page, r"it came over the network\s+HTTP 200")
         check("IPv6 again", q, "netconf ip6 auto", r"ipv6: +fe80::")
-        time.sleep(8)
-        check("with a router", q, "netconf", r"ipv6: +fec0::\S+ +\(\d+ s left\)\s+router: +fe80::2")
+        check("with a router", q, "netconf", r"ipv6: +fec0::\S+ +\(\d+ s left\)\s+router: +fe80::2", every=3)
         check("DHCP again", q, "netconf ip dhcp", r"ip: +10\.0\.2\.15 +\(DHCP\)")
         q.type("write /etc/network.cfg ip dhpc\n"); time.sleep(1)
         check("a file that is wrong", q, "netconf reload", r"network\.cfg is wrong in line 1, and not used\s+eth0")
