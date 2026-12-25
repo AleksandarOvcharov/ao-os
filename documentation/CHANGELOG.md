@@ -2,6 +2,16 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - IPv6
+
+- The computer takes IPv6 addresses by itself, from what the router announces, next to the IPv4 one from DHCP. `netconf` shows them. They are random, not made from the number of the network card, and new at each start.
+- `ping`, `wget`, `nslookup`, `tcp-connect`, `udp-send`, the browser, and servers such as `httpd` work over IPv6. An address in a web address stands in brackets: `http://[fe80::1]/`.
+- A name with addresses of both kinds: IPv6 goes first if the computer has a global address; if one does not answer within 3 s, the other is tried.
+- For programs: `ao_connect_host` (a name or an address of either kind), `ao_lookup`, `ao_send_to` and `ao_recv_from`. The older calls still work, with IPv4.
+- Certificates for an IPv6 address are accepted for it.
+- Fixed: a download could pause for 5 s again and again if the other side sent larger segments than we do.
+- Tests: IPv6 in `make test-net`, and `make test-qemu-net`.
+
 ## Unreleased - Faster disks
 
 - Up to 64 KB go to or from a disk in one command, on ATA, USB, eMMC and NVMe, instead of 512 bytes. Reading and writing large files and `install` are several times faster.

@@ -186,10 +186,12 @@
   - NE2000-compatible packet transmit and IRQ-driven receive path
   - ARP cache with expiry/retry, ARP request/reply handling, IPv4 dispatch, and ICMP echo request/reply handling
   - IPv4 and ICMP checksum validation plus packet-drop diagnostics
-  - `ping <ipv4>` sends ARP as needed, sends ICMP echo, and reports reply/timeout
+  - `ping <host|address>` sends ARP as needed, sends ICMP echo, and reports reply/timeout
   - Basic UDP receive dispatch plus `udp-send` and `udp-listen` test tools
   - `/proc/net/arp`, `/proc/net/dev`, and `/proc/net/udp` expose network observability
   - NE2000 and virtio-net drivers, DHCP, DNS, IPv4 routing through the gateway
+  - IPv6: link-local and global addresses with the check that they are free (NDP, SLAAC), router and DNS server from router advertisements, ICMPv6 echo and errors, MLDv2 reports, extension headers; TCP, UDP, DNS (AAAA), HTTP, HTTPS and the system calls work over it
+  - A name with both kinds of address: IPv6 goes first if the computer has a global address, and if one does not answer the other is tried
   - TCP with sliding window and congestion control; HTTP/1.1 client
   - HTTPS: TLS 1.3 and 1.2 with certificate verification (see the README for limits)
   - TCP server side; TCP, UDP and TLS system calls for user programs (`examples/httpd.c`, `examples/fetch.c`)

@@ -27,7 +27,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **AOB executables**: the only program format, written in C against `include/ao.h` (files, heap, network, graphics and mouse system calls); each says what it needs and may do nothing else
 - **Per-Process Page Tables**: User processes run with private CR3 address spaces and isolated user pages
 - **VFS + Block Cache**: FAT/RAMFS are mounted through a VFS mount table with cached sector I/O for FAT
-- **PCI + Networking**: PCI scan, IRQ-driven NE2000 and virtio-net drivers, DHCP with lease renewal, ARP, IPv4 routing via gateway, ICMP ping, UDP, DNS resolver, TCP with a sliding window, congestion control and fast retransmit, and an HTTP/1.1 client (`wget`) that reaches the real internet through QEMU user-mode networking
+- **PCI + Networking**: PCI scan, IRQ-driven NE2000 and virtio-net drivers, DHCP with lease renewal, ARP, IPv4 routing via gateway, IPv6 with addresses from the router, ICMP ping, UDP, DNS resolver, TCP with a sliding window, congestion control and fast retransmit, and an HTTP/1.1 client (`wget`) that reaches the real internet through QEMU user-mode networking
 - **HTTPS**: an own TLS 1.3 client with certificate verification (X25519, ChaCha20-Poly1305 / AES-128-GCM, RSA and ECDSA signatures, built-in root authorities) - see *TLS* below
 - **61 Shell Commands**: File operations, directory navigation, text editor, system tools, process management (`ps`, `kill`)
 - **Interactive Shell**: Command history, line editing, Tab completion, colored prompts, working directory display
@@ -59,13 +59,14 @@ make run      # Run in QEMU (with serial console output)
 make run-disk # Run with a second FAT12 floppy disk
 make test-fat # FAT12/16/32 boundary, multi-cluster, reuse and corruption tests
 make test-ext4 # ext2/3/4 images made by Linux, intact and damaged
-make test-net # Host unit tests for checksums, DNS, HTTP, DHCP and TCP
+make test-net # Host unit tests for checksums, DNS, HTTP, DHCP, TCP and IPv6
 make test-tls # Crypto test vectors and TLS handshakes against openssl
 make test-ramfs # RAM filesystem unit tests
 make test-kernel test-aode # Paths, strings and memory; the desktop's windows, menu, taskbar and settings
 make test-browser         # The browser's addresses, pages and search results
 make test-apps            # What the programs work out: sums, tables, pictures, days, games
 make test-qemu-disk # Large files on each kind of disk, how fast, and whether others can work meanwhile, in QEMU
+make test-qemu-net # IPv6 through a router and between two computers, in QEMU
 make test-qemu # File, memory and process calls, UTF-8 files and a slow disk, in QEMU
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make test-qemu-usb # USB keyboard, mouse, sticks and hubs in QEMU, and starting from a stick
@@ -211,9 +212,11 @@ Know its limits before trusting it with anything that matters:
 ## Network programs
 
 User programs reach the network through the socket calls in `include/ao.h`:
-TCP (`ao_resolve`, `ao_connect`, `ao_listen`, `ao_accept`, `ao_send`,
-`ao_recv`, `ao_sockclose`), UDP (`ao_udp_open`, `ao_sendto`, `ao_recvfrom`) and
-TLS (`ao_tls_connect`, whose socket works with `ao_send` and `ao_recv`).
+TCP (`ao_connect_host`, `ao_listen`, `ao_accept`, `ao_send`,
+`ao_recv`, `ao_sockclose`), UDP (`ao_udp_open`, `ao_lookup`, `ao_send_to`, `ao_recv_from`) and
+TLS (`ao_tls_connect`, whose socket works with `ao_send` and `ao_recv`). These
+work over IPv6 and IPv4 alike; `ao_resolve`, `ao_connect`, `ao_sendto` and
+`ao_recvfrom` know only IPv4 addresses.
 Programs are C files built into `.aob` files (`make host-tools` once, then):
 
 ```bash
@@ -277,7 +280,7 @@ version's. The folders and the programs that come with AO OS cannot be deleted, 
 - `sysinfo` - Display system information (CPU, RAM, uptime)
 - `diskinfo` - Display disk controller information
 - `netstat` - Display PCI/network stack status
-- `ping <ipv4>` - Send an ARP request or ICMP echo packet through the network stack
+- `ping <host|address>` - Ask a computer to answer, over IPv4 or IPv6
 - `udp-send <ip> <port> <text>` / `udp-listen` - Send UDP text and display the last received UDP packet
 - `netconf` / `dhcp` - Show the network settings, or ask for them again
 - `nslookup <host>` - Look a name up
@@ -380,7 +383,8 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
   512-byte sectors; only the first FAT or ext4 partition is used, in an MBR or a GPT. ext4 survives that; ext2 and ext3 are read only. Pulling a stick out during a write can damage its files.
   It is slower than the hardware allows, and a hub works at USB 2 speed
 - When the computer's own disk has AO OS too, one started from a stick uses, and installs to, the computer's disk
-- Networking is IPv4 only, one network card; UDP datagrams are limited to one Ethernet frame (1472 bytes; no IP fragments)
+- One network card; UDP datagrams are limited to one Ethernet frame (1472 bytes, 1232 to an IPv6 address; no IP fragments)
+- IPv6 addresses come from what routers announce (SLAAC): there is no DHCPv6, and only one router is used at a time. They are random and new at each start. TCP over IPv6 sends at most 1220 bytes in a packet, which every path carries, instead of finding out how much fits
 - Programs are flat images without dynamic linking or shared libraries; there is no ELF support, by design. What a program may do is what it says itself (`AO_NEEDS`): that protects from its mistakes, not from its author
 - Inter-process communication: pipes, without names, and shared memory (`ao_shared`), up to 16 pieces of 4 MB, which any program with `AO_START` can open. In the shell one `|` per line, from a program or a printing command (`cat`, `ls`, ...) into a program
 - Memory: the first 2 GB are used. There is no swapping, and memory that programs were promised can run out when they touch it. A mapped file is a copy: changes are not saved
