@@ -7,6 +7,7 @@
 
 net_status_t net_status;
 net_config_t net_cfg;
+net_config6_t net_cfg6;
 
 /* QEMU user-mode networking defaults, used when no DHCP server answers. */
 #define FALLBACK_IP      0x0A00020FU   /* 10.0.2.15 */
@@ -26,6 +27,7 @@ const char* net_driver_name(net_driver_t driver) {
 
 const net_status_t* net_get_status(void) { return &net_status; }
 const net_config_t* net_get_config(void) { return &net_cfg; }
+const net_config6_t* net_get_config6(void) { return &net_cfg6; }
 int net_in_poll(void) { return poll_active; }
 
 static void apply_fallback(void) {
@@ -40,6 +42,7 @@ static void apply_fallback(void) {
 void net_init(void) {
     memset(&net_status, 0, sizeof(net_status));
     memset(&net_cfg, 0, sizeof(net_cfg));
+    memset(&net_cfg6, 0, sizeof(net_cfg6));
     net_status.initialized = 1;
     net_status.driver = NET_DRIVER_NONE;
     net_status.mac[0] = 0x52; net_status.mac[1] = 0x54; net_status.mac[2] = 0x00;
@@ -68,6 +71,7 @@ void net_init(void) {
             klog_warn("No DHCP answer - using 10.0.2.15/24 defaults");
             apply_fallback();
         }
+        ip6_start();
         return;
     }
 
@@ -99,12 +103,19 @@ int net_poll(void) {
         uint16_t type = net_bswap16(*(uint16_t*)(frame + 12));
         if (type == ETH_TYPE_ARP) arp_input(frame, len);
         else if (type == ETH_TYPE_IPV4) ip_input(frame, len);
+        else if (type == ETH_TYPE_IPV6) ip6_input(frame, len);
         else net_status.dropped++;
         handled++;
     }
     poll_active = 0;
     net_irq_restore(fl);
     return handled;
+}
+
+/* Timer interrupt, TIMER_HZ times a second. Must never block. */
+void net_tick(void) {
+    dhcp_tick();
+    ip6_tick();
 }
 
 int net_format_device_stats(char* buffer, uint32_t* size, uint32_t max_size) {
