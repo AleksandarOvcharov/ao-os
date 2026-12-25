@@ -78,6 +78,10 @@
 #define SYS_TIME        73
 #define SYS_BEEP        74
 #define SYS_DARK        75
+#define SYS_LOOKUP      76
+#define SYS_CONNECTHOST 77
+#define SYS_SENDTOADDR  78
+#define SYS_RECVFROMADDR 79
 
 /* SYS_OPEN flags (rcx) */
 #define AO_O_READ       0

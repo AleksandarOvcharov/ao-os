@@ -8,7 +8,8 @@
 
 int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) {
     if (!syscall_allowed(num, arg1, arg2)) return -1;
-    int waits = num == SYS_ACCEPT || num == SYS_SEND || num == SYS_RECV || num == SYS_SENDTO || num == SYS_RECVFROM;
+    int waits = num == SYS_ACCEPT || num == SYS_SEND || num == SYS_RECV || num == SYS_SENDTO || num == SYS_RECVFROM ||
+                num == SYS_SENDTOADDR || num == SYS_RECVFROMADDR;
     if ((waits || num == SYS_SOCKCLOSE) && net_socket_use((int)arg1, !waits) != 0) return -1;
     switch (num) {
         case SYS_PRINT: {
@@ -105,6 +106,18 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
 
         case SYS_RECVFROM:
             return sys_recvfrom((int)arg1, arg2);
+
+        case SYS_LOOKUP:
+            return sys_lookup(arg1, arg2);
+
+        case SYS_CONNECTHOST:
+            return sys_connecthost(arg1, (uint32_t)arg2);
+
+        case SYS_SENDTOADDR:
+            return sys_sendtoaddr((int)arg1, arg2);
+
+        case SYS_RECVFROMADDR:
+            return sys_recvfromaddr((int)arg1, arg2);
 
         case SYS_TLSCONNECT:
             return sys_tlsconnect(arg1, (uint32_t)arg2);

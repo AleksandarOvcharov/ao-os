@@ -42,16 +42,39 @@ int net_socket_use(int sock, int alone) {
 int sys_resolve(uint64_t name_addr, uint64_t ip_addr) {
     char name[128];
     if (user_str_copy(name, name_addr, sizeof name) <= 0 || !user_out_ok(ip_addr, sizeof(uint32_t))) return SOCK_ERR;
-    uint32_t ip = 0;
-    if (net_dns_resolve_for(name, &ip, self_pid()) != 1) return SOCK_ERR;
-    *(uint32_t*)(uintptr_t)ip_addr = ip;
-    return 0;
+    net_host_t host;
+    if (net_dns_resolve_for(name, &host, self_pid()) != 1) return SOCK_ERR;
+    for (int i = 0; i < host.n; i++) {
+        uint32_t ip = net_to_v4(host.a[i]);
+        if (ip) { *(uint32_t*)(uintptr_t)ip_addr = ip; return 0; }
+    }
+    return SOCK_ERR;
+}
+
+/* Up to two addresses of either kind, the better one first; returns how many. */
+int sys_lookup(uint64_t name_addr, uint64_t out_addr) {
+    char name[128];
+    net_host_t host;
+    if (user_str_copy(name, name_addr, sizeof name) <= 0 || !user_out_ok(out_addr, sizeof host.a)) return SOCK_ERR;
+    if (net_dns_resolve_for(name, &host, self_pid()) != 1) return SOCK_ERR;
+    memcpy((void*)(uintptr_t)out_addr, host.a, (size_t)host.n * sizeof host.a[0]);
+    return host.n;
 }
 
 int sys_connect(uint32_t ip, uint32_t port) {
     uint64_t pid = self_pid();
     if (!pid || !ip || !port || port > 0xFFFF) return SOCK_ERR;
-    return net_tcp_open_for(ip, (uint16_t)port, pid);
+    net_host_t to = { .a = { net_v4(ip) }, .n = 1 };
+    return net_tcp_open_for(&to, (uint16_t)port, pid);
+}
+
+int sys_connecthost(uint64_t host_addr, uint32_t port) {
+    uint64_t pid = self_pid();
+    char name[128];
+    net_host_t to;
+    if (!pid || !port || port > 0xFFFF || user_str_copy(name, host_addr, sizeof name) <= 0) return SOCK_ERR;
+    if (net_dns_resolve_for(name, &to, pid) != 1) return SOCK_ERR;
+    return net_tcp_open_for(&to, (uint16_t)port, pid);
 }
 
 int sys_listen(uint32_t port) {
@@ -128,6 +151,15 @@ typedef struct {
     uint64_t data;
 } udp_msg_t;
 
+/* Must match ao_udp_to_t in ao.h. */
+typedef struct {
+    net_addr_t addr;
+    uint16_t port;
+    uint16_t len;
+    uint32_t unused;
+    uint64_t data;
+} udp_to_t;
+
 int sys_udpopen(uint32_t port) {
     uint64_t pid = self_pid();
     if (!pid || port > 0xFFFF) return SOCK_ERR;
@@ -135,30 +167,56 @@ int sys_udpopen(uint32_t port) {
     return s < 0 ? s : s + SOCK_UDP;
 }
 
-int sys_sendto(int sock, uint64_t msg_addr) {
+static int send_datagram(int sock, net_addr_t to, uint16_t port, uint64_t data, uint16_t len) {
     uint64_t pid = self_pid();
     if (!pid || !net_udp_owned(sock - SOCK_UDP, pid)) return SOCK_ERR;
+    if (len > NET_UDP_MAX || (len && !user_buf_ok(data, len))) return SOCK_ERR;
+    int r = net_udp_sendto(sock - SOCK_UDP, to, port, (const void*)(uintptr_t)data, len);
+    return r == 0 ? (int)len : SOCK_ERR;
+}
+
+int sys_sendto(int sock, uint64_t msg_addr) {
     if (!user_buf_ok(msg_addr, sizeof(udp_msg_t))) return SOCK_ERR;
     udp_msg_t msg = *(const udp_msg_t*)(uintptr_t)msg_addr;
-    if (msg.len > NET_UDP_MAX || (msg.len && !user_buf_ok(msg.data, msg.len))) return SOCK_ERR;
-    int r = net_udp_sendto(sock - SOCK_UDP, msg.ip, msg.port, (const void*)(uintptr_t)msg.data, msg.len);
-    return r == 0 ? (int)msg.len : SOCK_ERR;
+    return send_datagram(sock, net_v4(msg.ip), msg.port, msg.data, msg.len);
+}
+
+int sys_sendtoaddr(int sock, uint64_t msg_addr) {
+    if (!user_buf_ok(msg_addr, sizeof(udp_to_t))) return SOCK_ERR;
+    udp_to_t msg = *(const udp_to_t*)(uintptr_t)msg_addr;
+    return send_datagram(sock, msg.addr, msg.port, msg.data, msg.len);
 }
 
 /* Waits up to 10 s; fills in the sender. */
-int sys_recvfrom(int sock, uint64_t msg_addr) {
+static int receive_datagram(int sock, uint64_t data, uint16_t len, net_addr_t* from, uint16_t* port) {
     uint64_t pid = self_pid();
     if (!pid || !net_udp_owned(sock - SOCK_UDP, pid)) return SOCK_ERR;
+    if (!len || !user_out_ok(data, len)) return SOCK_ERR;
+    int n = net_udp_recvfrom(sock - SOCK_UDP, (void*)(uintptr_t)data, len, from, port, RECV_TICKS);
+    return n > 0 ? n : n == 0 ? SOCK_TIMEOUT : SOCK_ERR;
+}
+
+int sys_recvfrom(int sock, uint64_t msg_addr) {
     if (!user_out_ok(msg_addr, sizeof(udp_msg_t))) return SOCK_ERR;
-    udp_msg_t* out = (udp_msg_t*)(uintptr_t)msg_addr;
-    udp_msg_t msg = *out;
-    if (!msg.len || !user_out_ok(msg.data, msg.len)) return SOCK_ERR;
-    uint32_t ip = 0;
-    uint16_t port = 0;
-    int n = net_udp_recvfrom(sock - SOCK_UDP, (void*)(uintptr_t)msg.data, msg.len, &ip, &port, RECV_TICKS);
-    if (n <= 0) return n == 0 ? SOCK_TIMEOUT : SOCK_ERR;
-    out->ip = ip;
-    out->port = port;
+    udp_msg_t* msg = (udp_msg_t*)(uintptr_t)msg_addr;
+    net_addr_t from;
+    uint16_t port;
+    int n = receive_datagram(sock, msg->data, msg->len, &from, &port);
+    if (n <= 0) return n;
+    msg->ip = net_to_v4(from);
+    msg->port = port;
+    return n;
+}
+
+int sys_recvfromaddr(int sock, uint64_t msg_addr) {
+    if (!user_out_ok(msg_addr, sizeof(udp_to_t))) return SOCK_ERR;
+    udp_to_t* msg = (udp_to_t*)(uintptr_t)msg_addr;
+    net_addr_t from;
+    uint16_t port;
+    int n = receive_datagram(sock, msg->data, msg->len, &from, &port);
+    if (n <= 0) return n;
+    msg->addr = from;
+    msg->port = port;
     return n;
 }
 
@@ -168,9 +226,9 @@ int sys_tlsconnect(uint64_t host_addr, uint32_t port) {
     uint64_t pid = self_pid();
     char host[128];
     if (!pid || !port || port > 0xFFFF || user_str_copy(host, host_addr, sizeof host) <= 0) return SOCK_ERR;
-    uint32_t ip = 0;
-    if (net_dns_resolve_for(host, &ip, pid) != 1) return SOCK_ERR;
-    int h = tls_open_for(host, ip, (uint16_t)port, pid);
+    net_host_t to;
+    if (net_dns_resolve_for(host, &to, pid) != 1) return SOCK_ERR;
+    int h = tls_open_for(host, &to, (uint16_t)port, pid);
     return h < 0 ? SOCK_ERR : SOCK_TLS + h;
 }
 
