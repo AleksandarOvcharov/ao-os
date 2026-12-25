@@ -3,9 +3,9 @@
 
 static int current = -1;
 
-int net_tcp_connect(uint32_t ip, uint16_t port) {
+int net_tcp_connect(net_host_t* to, uint16_t port) {
     if (current >= 0) net_tcp_release(current);
-    int h = net_tcp_open(ip, port);
+    int h = net_tcp_open(to, port);
     if (h >= 0) { current = h; return 1; }
     if (h == NET_TCP_ERR_NO_NIC) return -1;
     return 0;
@@ -53,9 +53,7 @@ int net_format_tcp_status(char* buffer, uint32_t* size, uint32_t max_size) {
         net_append_str(buffer, &pos, max_size, " local_port=");
         net_append_u32(buffer, &pos, max_size, c->local_port);
         net_append_str(buffer, &pos, max_size, " remote=");
-        net_append_ip(buffer, &pos, max_size, c->remote_ip);
-        net_append_str(buffer, &pos, max_size, ":");
-        net_append_u32(buffer, &pos, max_size, c->remote_port);
+        net_append_peer(buffer, &pos, max_size, c->remote, c->remote_port);
         net_append_str(buffer, &pos, max_size, " buffered=");
         net_append_u32(buffer, &pos, max_size, c->rx_count);
         if (c->fin_received) net_append_str(buffer, &pos, max_size, " peer-closed");

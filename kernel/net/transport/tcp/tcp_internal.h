@@ -26,6 +26,9 @@
 #define TCP_BACKLOG   4        /* connections a listener may hold before accept */
 #define TCP_RX_SIZE   8192
 #define TCP_MSS       1460
+/* shortcut: IPv6 packets stay below the 1280 bytes that every path carries, so nobody has to find out how much
+ * fits; listen to "packet too big" to send more in each. */
+#define TCP_MSS6      1220
 typedef enum {
     TCP_CLOSED = 0,
     TCP_SYN_SENT,
@@ -45,7 +48,7 @@ typedef struct {
     int listener;                /* waiting to be accepted on this one, else -1 */
     uint32_t created;            /* tick of the incoming SYN */
     uint16_t local_port, remote_port;
-    uint32_t remote_ip;
+    net_addr_t local, remote;
     uint32_t iss, snd_wnd;
     volatile uint32_t snd_una;   /* oldest unacknowledged byte */
     uint32_t snd_nxt;            /* next byte to (re)send */
@@ -74,11 +77,12 @@ static inline int seq_le(uint32_t a, uint32_t b) { return (int32_t)(a - b) <= 0;
 tcp_conn_t* tcp_get(int h);
 int  tcp_alloc(uint64_t owner);              /* a free, zeroed slot or -1 */
 void tcp_abort(tcp_conn_t* c);               /* RST, without waiting */
-uint16_t tcp_parse_mss(const uint8_t* tcp, uint8_t off);
-int  tcp_listen_input(const uint8_t* tcp, uint8_t off, uint32_t src_ip, uint16_t sport, uint16_t dport);
+static inline uint16_t tcp_mss(net_addr_t remote) { return net_is_v4(remote) ? TCP_MSS : TCP_MSS6; }
+uint16_t tcp_parse_mss(const uint8_t* tcp, uint8_t off, uint16_t most);
+int  tcp_listen_input(const uint8_t* tcp, uint8_t off, net_addr_t src, net_addr_t dst, uint16_t sport, uint16_t dport);
 int  tcp_send_seg(tcp_conn_t* c, uint8_t flags, uint32_t seq, const void* payload, uint16_t plen);
 void tcp_send_ack(tcp_conn_t* c);
-void tcp_send_rst_for(uint32_t src_ip, uint16_t sport, uint16_t dport,
+void tcp_send_rst_for(net_addr_t src, net_addr_t dst, uint16_t sport, uint16_t dport,
                       uint32_t seg_seq, uint32_t seg_ack, uint8_t flags, uint32_t seg_len);
 
 #endif

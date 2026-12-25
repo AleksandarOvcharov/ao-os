@@ -19,8 +19,9 @@ int net_tcp_read(int h, void* buf, uint32_t max, uint32_t timeout_ticks) {
             }
             uint32_t free_after = TCP_RX_SIZE - c->rx_count;
             net_irq_restore(fl);
-            /* Re-open a (nearly) closed window so the peer doesn't stall. */
-            if (free_before < c->mss && free_after >= c->mss &&
+            /* Re-open a (nearly) closed window so the peer doesn't stall: it may wait for room for
+             * one segment of its own size, which can be larger than ours (c->mss). */
+            if (free_before < TCP_MSS && free_after >= TCP_MSS &&
                 (c->state == TCP_ESTABLISHED || c->state == TCP_FIN_WAIT_1 || c->state == TCP_FIN_WAIT_2))
                 tcp_send_ack(c);
             return (int)n;

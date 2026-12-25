@@ -2,7 +2,7 @@
 #include "tcp_internal.h"
 
 /* The peer's MSS option of a SYN, clamped to what we can send. */
-uint16_t tcp_parse_mss(const uint8_t* tcp, uint8_t off) {
+uint16_t tcp_parse_mss(const uint8_t* tcp, uint8_t off, uint16_t most) {
     uint16_t mss = 536;
     for (uint8_t i = 20; i + 1 < off;) {
         uint8_t kind = tcp[i];
@@ -13,19 +13,15 @@ uint16_t tcp_parse_mss(const uint8_t* tcp, uint8_t off) {
         if (kind == 2 && l == 4) mss = net_read16(tcp + i + 2);
         i = (uint8_t)(i + l);
     }
-    return mss > TCP_MSS ? TCP_MSS : (mss < 64 ? 64 : mss);
+    return mss > most ? most : (mss < 64 ? 64 : mss);
 }
 
-void tcp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
-    uint16_t tcp_len = (uint16_t)(total - ihl);
+void tcp_input(net_addr_t src, net_addr_t dst, const uint8_t* tcp, uint16_t tcp_len) {
     if (tcp_len < 20) { net_status.dropped++; return; }
-    const uint8_t* tcp = ip + ihl;
     uint8_t off = (uint8_t)((tcp[12] >> 4) * 4);
     if (off < 20 || off > tcp_len) { net_status.dropped++; return; }
 
-    uint32_t src_ip = net_bswap32(*(const uint32_t*)(ip + 12));
-    uint32_t dst_ip = net_bswap32(*(const uint32_t*)(ip + 16));
-    if (net_l4_csum(src_ip, dst_ip, IP_PROTO_TCP, tcp, tcp_len) != 0) {
+    if (net_l4_csum(src, dst, IP_PROTO_TCP, tcp, tcp_len) != 0) {
         net_status.checksum_errors++;
         return;
     }
@@ -43,13 +39,13 @@ void tcp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
     tcp_conn_t* c = 0;
     for (int i = 0; i < TCP_MAX_CONNS; i++) {
         if (tcp_conns[i].in_use && tcp_conns[i].state != TCP_CLOSED &&
-            tcp_conns[i].remote_ip == src_ip && tcp_conns[i].remote_port == sport &&
-            tcp_conns[i].local_port == dport) { c = &tcp_conns[i]; break; }
+            tcp_conns[i].remote_port == sport && tcp_conns[i].local_port == dport &&
+            net_addr_eq(tcp_conns[i].remote, src)) { c = &tcp_conns[i]; break; }
     }
     if (!c) {
-        if (net_cfg.configured && tcp_listen_input(tcp, off, src_ip, sport, dport)) return;
-        if (!(flags & TCP_FLAG_RST) && net_cfg.configured)
-            tcp_send_rst_for(src_ip, sport, dport, seg_seq, seg_ack, flags,
+        if (tcp_listen_input(tcp, off, src, dst, sport, dport)) return;
+        if (!(flags & TCP_FLAG_RST))
+            tcp_send_rst_for(src, dst, sport, dport, seg_seq, seg_ack, flags,
                          plen + ((flags & TCP_FLAG_SYN) ? 1 : 0) + (uint32_t)fin);
         return;
     }
@@ -63,7 +59,7 @@ void tcp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
             c->rcv_nxt = seg_seq + 1;
             c->snd_una = seg_ack;
             c->snd_wnd = win;
-            c->mss = tcp_parse_mss(tcp, off);
+            c->mss = tcp_parse_mss(tcp, off, tcp_mss(src));
             c->state = TCP_ESTABLISHED;
             tcp_send_ack(c);
         }
@@ -142,4 +138,15 @@ void tcp_input(const uint8_t* ip, uint8_t ihl, uint16_t total) {
         else if (c->state == TCP_FIN_WAIT_2) c->state = TCP_CLOSED;
     }
     tcp_send_ack(c);
+}
+
+/* Only for a connection being opened: a forged message must not end one that works. */
+void tcp_unreachable(net_addr_t dst, uint16_t port, uint16_t dport, uint32_t seq) {
+    for (int i = 0; i < TCP_MAX_CONNS; i++) {
+        tcp_conn_t* c = &tcp_conns[i];
+        if (!c->in_use || c->state != TCP_SYN_SENT || c->local_port != port || c->remote_port != dport ||
+            c->iss != seq || !net_addr_eq(c->remote, dst)) continue;
+        c->reset = 1;
+        c->state = TCP_CLOSED;
+    }
 }

@@ -29,17 +29,16 @@ static void free_conn(tcp_conn_t* c) {
     c->state = TCP_CLOSED;
 }
 
-int net_tcp_open(uint32_t ip, uint16_t port) { return net_tcp_open_for(ip, port, 0); }
-
-int net_tcp_open_for(uint32_t ip, uint16_t port, uint64_t owner) {
-    if (net_status.driver == NET_DRIVER_NONE || !net_cfg.configured) return NET_TCP_ERR_NO_NIC;
-    net_poll();
+static int open_one(net_addr_t ip, uint16_t port, uint64_t owner, int attempts) {
+    net_addr_t local;
+    if (!net_source(ip, &local)) return NET_TCP_ERR_ROUTE;
 
     int h = tcp_alloc(owner);
     if (h < 0) return NET_TCP_ERR_NO_SLOT;
 
     tcp_conn_t* c = &tcp_conns[h];
-    c->remote_ip = ip;
+    c->remote = ip;
+    c->local = local;
     c->remote_port = port;
     for (;;) {                                   /* pick an unused ephemeral port */
         uint16_t p = (uint16_t)(49152 + (net_rand32() % 16000));
@@ -55,7 +54,7 @@ int net_tcp_open_for(uint32_t ip, uint16_t port, uint64_t owner) {
     c->mss = 536;
     c->state = TCP_SYN_SENT;
 
-    for (int attempt = 0; attempt < 4; attempt++) {
+    for (int attempt = 0; attempt < attempts; attempt++) {
         int r = tcp_send_seg(c, TCP_FLAG_SYN, c->iss, 0, 0);
         if (r == -1) { free_conn(c); return NET_TCP_ERR_NO_NIC; }
         if (r == -2) { free_conn(c); return NET_TCP_ERR_ROUTE; }
@@ -69,6 +68,20 @@ int net_tcp_open_for(uint32_t ip, uint16_t port, uint64_t owner) {
     }
     free_conn(c);
     return NET_TCP_ERR_TIMEOUT;
+}
+
+int net_tcp_open(net_host_t* to, uint16_t port) { return net_tcp_open_for(to, port, 0); }
+
+int net_tcp_open_for(net_host_t* to, uint16_t port, uint64_t owner) {
+    if (net_status.driver == NET_DRIVER_NONE) return NET_TCP_ERR_NO_NIC;
+    net_poll();
+    int r = NET_TCP_ERR_ROUTE;
+    for (int i = 0; i < to->n; i++) {
+        /* 3 s if there is another address to try, 15 s for the last. */
+        r = open_one(to->a[i], port, owner, i + 1 < to->n ? 2 : 4);
+        if (r >= 0) { to->a[0] = to->a[i]; return r; }
+    }
+    return r;
 }
 
 void net_tcp_release(int h) {
@@ -100,7 +113,7 @@ void net_tcp_release(int h) {
 /* Used when nobody can wait: a killed process, a listener going away. */
 void tcp_abort(tcp_conn_t* c) {
     if (c->state != TCP_CLOSED && c->state != TCP_SYN_SENT &&
-        arp_cached_or_request(ip_next_hop(c->remote_ip)))
+        neigh_cached_or_request(net_next_hop(c->remote)))
         tcp_send_seg(c, TCP_FLAG_RST | TCP_FLAG_ACK, c->snd_nxt, 0, 0);
     free_conn(c);
 }

@@ -14,8 +14,9 @@ net_config_t net_cfg;
 #define QUEUE   256
 #define PEER_ISN 1000
 
-int arp_cached_or_request(uint32_t ip) { (void)ip; return 1; }
-uint32_t ip_next_hop(uint32_t dst) { return dst; }
+int neigh_cached_or_request(net_addr_t ip) { (void)ip; return 1; }
+net_addr_t net_next_hop(net_addr_t dst) { return dst; }
+int net_source(net_addr_t dst, net_addr_t* src) { (void)dst; *src = net_v4(net_cfg.ip); return 1; }
 
 static uint32_t ticks;
 uint32_t timer_get_ticks(void) { return ++ticks / 4; }
@@ -26,6 +27,8 @@ static uint8_t received[TOTAL];
 static uint32_t peer_next, peer_got, peer_window;
 static int segments, drop_every, drop_ack_every, ack_count, max_flight, window_shut_until;
 
+static int dead;                 /* IPv6 leads nowhere; 2: and a router says so */
+
 static void queue_ack(int syn) {
     if (drop_ack_every && !syn && ++ack_count % drop_ack_every == 0) return;
     acks[ack_tail].ack = peer_next;
@@ -35,12 +38,16 @@ static void queue_ack(int syn) {
 }
 
 /* The peer: keeps only the next expected bytes (no reassembly), ACKs all. */
-int ip_send(uint32_t dst, uint8_t proto, const void* payload, uint16_t len) {
-    (void)dst; (void)proto;
+int net_transmit(net_addr_t src, net_addr_t dst, uint8_t proto, const void* payload, uint16_t len) {
+    (void)src; (void)dst; (void)proto;
     const uint8_t* t = (const uint8_t*)payload;
     uint32_t seq = net_bswap32(*(const uint32_t*)(t + 4));
     uint8_t off = (uint8_t)((t[12] >> 4) * 4);
     uint32_t n = (uint32_t)(len - off);
+    if (dead && !net_is_v4(dst)) {
+        if (dead == 2) tcp_unreachable(dst, net_read16(t), net_read16(t + 2), seq);
+        return 0;
+    }
     if (t[13] & TCP_FLAG_SYN) { peer_next = seq + 1; queue_ack(1); return 0; }
     if (!n) return 0;
     tcp_conn_t* c = &tcp_conns[0];
@@ -60,13 +67,9 @@ int ip_send(uint32_t dst, uint8_t proto, const void* payload, uint16_t len) {
 int net_poll(void) {
     if (ack_head == ack_tail) return 0;
     tcp_conn_t* c = &tcp_conns[0];
-    uint8_t ip[20 + 24];
-    memset(ip, 0, sizeof(ip));
+    uint8_t t[24] = {0};
     int syn = acks[ack_head].syn;
     uint16_t tcp_len = syn ? 24 : 20;
-    *(uint32_t*)(ip + 12) = net_bswap32(c->remote_ip);
-    *(uint32_t*)(ip + 16) = net_bswap32(net_cfg.ip);
-    uint8_t* t = ip + 20;
     *(uint16_t*)(t + 0) = net_bswap16(c->remote_port);
     *(uint16_t*)(t + 2) = net_bswap16(c->local_port);
     *(uint32_t*)(t + 4) = net_bswap32(syn ? PEER_ISN : PEER_ISN + 1);
@@ -75,19 +78,20 @@ int net_poll(void) {
     t[13] = (uint8_t)(TCP_FLAG_ACK | (syn ? TCP_FLAG_SYN : 0));
     *(uint16_t*)(t + 14) = net_bswap16(acks[ack_head].win);
     if (syn) { t[20] = 2; t[21] = 4; *(uint16_t*)(t + 22) = net_bswap16(1460); }
-    *(uint16_t*)(t + 16) = net_l4_csum(c->remote_ip, net_cfg.ip, IP_PROTO_TCP, t, tcp_len);
+    *(uint16_t*)(t + 16) = net_l4_csum(c->remote, c->local, IP_PROTO_TCP, t, tcp_len);
     ack_head = (ack_head + 1) % QUEUE;
-    tcp_input(ip, 20, (uint16_t)(20 + tcp_len));
+    tcp_input(c->remote, c->local, t, tcp_len);
     return 1;
 }
 
 static uint8_t data[TOTAL];
+static net_host_t peer = { .n = 1 };
 
 static int transfer(uint32_t len, uint32_t window, int drop, int drop_ack) {
     memset(tcp_conns, 0, sizeof(tcp_conns));
     ack_head = ack_tail = segments = ack_count = max_flight = window_shut_until = 0;
     peer_got = 0; peer_window = window; drop_every = drop; drop_ack_every = drop_ack;
-    int h = net_tcp_open(0x0A000002, 80);
+    int h = net_tcp_open(&peer, 80);
     if (h < 0) return -100;
     return net_tcp_write(h, data, len);
 }
@@ -96,6 +100,7 @@ int main(void) {
     net_status.driver = NET_DRIVER_NE2000;
     net_cfg.configured = 1;
     net_cfg.ip = 0x0A00020F;
+    peer.a[0] = net_v4(0x0A000002);
     for (int i = 0; i < TOTAL; i++) data[i] = (uint8_t)(i * 31 + (i >> 9));
 
     CHECK(transfer(TOTAL, 65535, 0, 0) == TOTAL);
@@ -119,7 +124,7 @@ int main(void) {
     memset(tcp_conns, 0, sizeof(tcp_conns));
     ack_head = ack_tail = segments = 0; peer_got = 0; peer_window = 65535; drop_every = drop_ack_every = 0;
     window_shut_until = 0;
-    int h = net_tcp_open(0x0A000002, 80);
+    int h = net_tcp_open(&peer, 80);
     tcp_conns[h].snd_wnd = 0;
     window_shut_until = (int)ticks + 800;
     CHECK(net_tcp_write(h, data, 20000) == 20000);
@@ -127,6 +132,25 @@ int main(void) {
 
     /* A peer that stops answering: give up, report it. */
     CHECK(transfer(20000, 65535, 1, 0) == -1);
+
+    /* Over IPv6 the segments are smaller. */
+    CHECK(net_parse_addr("2001:db8::2", &peer.a[0]));
+    CHECK(transfer(TOTAL, 65535, 13, 0) == TOTAL && t_memcmp(received, data, TOTAL) == 0);
+    CHECK(tcp_conns[0].mss == TCP_MSS6);
+
+    /* The first address leads nowhere: the second is used, after 3 s, or at once if a router says so. */
+    for (int told = 0; told < 2; told++) {
+        memset(tcp_conns, 0, sizeof(tcp_conns));
+        ack_head = ack_tail = 0;
+        CHECK(net_parse_addr("2001:db8::dead", &peer.a[0]));
+        peer.a[1] = net_v4(0x0A000002);
+        peer.n = 2;
+        dead = told + 1;
+        uint32_t before = ticks / 4;
+        int two = net_tcp_open(&peer, 80);
+        CHECK(two >= 0 && net_to_v4(peer.a[0]) == 0x0A000002 && net_to_v4(tcp_conns[two].remote) == 0x0A000002);
+        CHECK(told ? ticks / 4 - before < 10 : ticks / 4 - before >= 300 && ticks / 4 - before < 320);
+    }
 
     REPORT("net_tcp");
 }

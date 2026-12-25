@@ -13,7 +13,7 @@ static tcp_listener_t* listener_get(int l) {
 }
 
 int net_tcp_listen(uint16_t port, uint64_t owner) {
-    if (net_status.driver == NET_DRIVER_NONE || !net_cfg.configured) return NET_TCP_ERR_NO_NIC;
+    if (net_status.driver == NET_DRIVER_NONE) return NET_TCP_ERR_NO_NIC;
     if (port == 0) return NET_TCP_ERR_IN_USE;
 
     uint64_t fl = net_irq_save();
@@ -45,7 +45,7 @@ static void reap(int l) {
 }
 
 /* A segment for no existing connection. 1 = it was a connection request. */
-int tcp_listen_input(const uint8_t* tcp, uint8_t off, uint32_t src_ip, uint16_t sport, uint16_t dport) {
+int tcp_listen_input(const uint8_t* tcp, uint8_t off, net_addr_t src, net_addr_t dst, uint16_t sport, uint16_t dport) {
     if ((tcp[13] & (TCP_FLAG_SYN | TCP_FLAG_ACK | TCP_FLAG_RST)) != TCP_FLAG_SYN) return 0;
     int l = -1;
     for (int i = 0; i < TCP_MAX_LISTENERS; i++)
@@ -63,12 +63,13 @@ int tcp_listen_input(const uint8_t* tcp, uint8_t off, uint32_t src_ip, uint16_t 
     tcp_conn_t* c = &tcp_conns[h];
     c->listener = l;
     c->created = timer_get_ticks();
-    c->remote_ip = src_ip;
+    c->remote = src;
+    c->local = dst;
     c->remote_port = sport;
     c->local_port = dport;
     c->rcv_nxt = net_bswap32(*(const uint32_t*)(tcp + 4)) + 1;
     c->snd_wnd = net_bswap16(*(const uint16_t*)(tcp + 14));
-    c->mss = tcp_parse_mss(tcp, off);
+    c->mss = tcp_parse_mss(tcp, off, tcp_mss(src));
     c->iss = net_rand32();
     c->snd_una = c->iss;
     c->snd_nxt = c->iss + 1;

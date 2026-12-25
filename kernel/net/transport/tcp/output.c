@@ -22,17 +22,17 @@ int tcp_send_seg(tcp_conn_t* c, uint8_t flags, uint32_t seq, const void* payload
     *(uint16_t*)(seg + 14) = net_bswap16(rx_window(c));
     if (opts) {
         seg[20] = 2; seg[21] = 4;                         /* MSS option */
-        *(uint16_t*)(seg + 22) = net_bswap16(TCP_MSS);
+        *(uint16_t*)(seg + 22) = net_bswap16(tcp_mss(c->remote));
     }
     if (plen) memcpy(seg + hdr, payload, plen);
-    *(uint16_t*)(seg + 16) = net_l4_csum(net_cfg.ip, c->remote_ip, IP_PROTO_TCP, seg, tcp_len);
-    return ip_send(c->remote_ip, IP_PROTO_TCP, seg, tcp_len);
+    *(uint16_t*)(seg + 16) = net_l4_csum(c->local, c->remote, IP_PROTO_TCP, seg, tcp_len);
+    return net_transmit(c->local, c->remote, IP_PROTO_TCP, seg, tcp_len);
 }
 
 void tcp_send_ack(tcp_conn_t* c) { tcp_send_seg(c, TCP_FLAG_ACK, c->snd_nxt, 0, 0); }
 
 /* Reply RST to a segment that matches no connection (RFC 793, "reset generation"). */
-void tcp_send_rst_for(uint32_t src_ip, uint16_t sport, uint16_t dport,
+void tcp_send_rst_for(net_addr_t src, net_addr_t dst, uint16_t sport, uint16_t dport,
                          uint32_t seg_seq, uint32_t seg_ack, uint8_t flags, uint32_t seg_len) {
     uint8_t seg[20];
     memset(seg, 0, sizeof(seg));
@@ -46,6 +46,6 @@ void tcp_send_rst_for(uint32_t src_ip, uint16_t sport, uint16_t dport,
         *(uint32_t*)(seg + 8) = net_bswap32(seg_seq + seg_len);
         seg[13] = TCP_FLAG_RST | TCP_FLAG_ACK;
     }
-    *(uint16_t*)(seg + 16) = net_l4_csum(net_cfg.ip, src_ip, IP_PROTO_TCP, seg, sizeof(seg));
-    ip_send(src_ip, IP_PROTO_TCP, seg, sizeof(seg));
+    *(uint16_t*)(seg + 16) = net_l4_csum(dst, src, IP_PROTO_TCP, seg, sizeof(seg));
+    net_transmit(dst, src, IP_PROTO_TCP, seg, sizeof(seg));
 }

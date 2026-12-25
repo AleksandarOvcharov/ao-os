@@ -17,15 +17,16 @@ net_config_t net_cfg;
 
 static uint32_t ticks;
 uint32_t timer_get_ticks(void) { return ++ticks / 4; }
-int arp_cached_or_request(uint32_t ip) { (void)ip; return 1; }
-uint32_t ip_next_hop(uint32_t dst) { return dst; }
+int neigh_cached_or_request(net_addr_t ip) { (void)ip; return 1; }
+net_addr_t net_next_hop(net_addr_t dst) { return dst; }
+int net_source(net_addr_t dst, net_addr_t* src) { (void)dst; *src = net_v4(net_cfg.ip); return 1; }
 
 /* The last segment the stack sent. */
 static struct { uint8_t flags; uint16_t dport; uint32_t seq, ack, len; uint8_t data[1500]; } out;
 static int sent, auto_ack;
 
-int ip_send(uint32_t dst, uint8_t proto, const void* payload, uint16_t len) {
-    (void)dst; (void)proto;
+int net_transmit(net_addr_t src, net_addr_t dst, uint8_t proto, const void* payload, uint16_t len) {
+    (void)src; (void)dst; (void)proto;
     const uint8_t* t = payload;
     uint8_t off = (uint8_t)((t[12] >> 4) * 4);
     out.dport = net_bswap16(*(const uint16_t*)(t + 2));
@@ -40,13 +41,9 @@ int ip_send(uint32_t dst, uint8_t proto, const void* payload, uint16_t len) {
 
 static void inject(uint16_t sport, uint16_t dport, uint8_t flags, uint32_t seq, uint32_t ack,
                    const char* data) {
-    uint8_t ip[20 + 24 + 64];
-    memset(ip, 0, sizeof(ip));
+    uint8_t t[24 + 64] = {0};
     uint16_t dlen = data ? (uint16_t)strlen(data) : 0;
     uint16_t hdr = (flags & TCP_FLAG_SYN) ? 24 : 20;
-    *(uint32_t*)(ip + 12) = net_bswap32(CLIENT_IP);
-    *(uint32_t*)(ip + 16) = net_bswap32(ME);
-    uint8_t* t = ip + 20;
     *(uint16_t*)(t + 0) = net_bswap16(sport);
     *(uint16_t*)(t + 2) = net_bswap16(dport);
     *(uint32_t*)(t + 4) = net_bswap32(seq);
@@ -56,8 +53,8 @@ static void inject(uint16_t sport, uint16_t dport, uint8_t flags, uint32_t seq, 
     *(uint16_t*)(t + 14) = net_bswap16(65000);
     if (flags & TCP_FLAG_SYN) { t[20] = 2; t[21] = 4; *(uint16_t*)(t + 22) = net_bswap16(1400); }
     if (dlen) memcpy(t + hdr, data, dlen);
-    *(uint16_t*)(t + 16) = net_l4_csum(CLIENT_IP, ME, IP_PROTO_TCP, t, (uint16_t)(hdr + dlen));
-    tcp_input(ip, 20, (uint16_t)(20 + hdr + dlen));
+    *(uint16_t*)(t + 16) = net_l4_csum(net_v4(CLIENT_IP), net_v4(ME), IP_PROTO_TCP, t, (uint16_t)(hdr + dlen));
+    tcp_input(net_v4(CLIENT_IP), net_v4(ME), t, (uint16_t)(hdr + dlen));
 }
 
 /* While the stack waits, the client acknowledges whatever was sent last. */
@@ -174,6 +171,17 @@ int main(void) {
     ack_sport = 4000;
     net_tcp_release_owner(7, 1);
     CHECK(!tcp_conns[h].in_use);
+
+    /* A peer that waits for room for 1440 bytes hears of it, also if our own segments are smaller. */
+    reset_all();
+    l = net_tcp_listen(80, 7);
+    handshake(4000);
+    h = net_tcp_accept(l, 5);
+    tcp_conns[h].mss = 1220;
+    tcp_conns[h].rx_count = TCP_RX_SIZE - 1376;
+    before = sent;
+    CHECK(net_tcp_read(h, buf, sizeof(buf), 5) == 64 && sent == before);
+    CHECK(net_tcp_read(h, buf, sizeof(buf), 5) == 64 && sent == before + 1);
 
     REPORT("net_listen");
 }
