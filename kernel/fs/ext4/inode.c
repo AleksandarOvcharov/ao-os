@@ -1,22 +1,31 @@
 /* Inodes, and which blocks hold what they are about. */
 #include "ext4_internal.h"
 
-int inode_read(uint32_t number, inode_t* node) {
-    uint8_t raw[128];
+int inode_place(uint32_t number, uint64_t* block, uint32_t* at) {
     uint32_t low, high = 0;
     if (!number || number > vol->inodes) return -1;
     uint32_t group = (number - 1) / vol->inodes_per_group, index = (number - 1) % vol->inodes_per_group, per = vol->block_size / vol->group_size;
-    uint64_t block = vol->groups_at + group / per;
-    uint32_t at = group % per * vol->group_size;
-    if (block_read(block, at + 8, &low, 4) != 0 || (vol->group_size >= 64 && block_read(block, at + 40, &high, 4) != 0)) return -1;
+    uint32_t in = group % per * vol->group_size + G_INODES;
+    if (block_read(vol->groups_at + group / per, in, &low, 4) != 0 || (vol->group_size >= 64 && block_read(vol->groups_at + group / per, in + G_HIGH, &high, 4) != 0)) return -1;
     per = vol->block_size / vol->inode_size;
-    if (block_read(((uint64_t)high << 32 | low) + index / per, index % per * vol->inode_size, raw, sizeof raw) != 0) return -1;
-    memcpy(&node->mode, raw, 2);
-    memcpy(&low, raw + 4, 4);
-    memcpy(&high, raw + 108, 4);
-    memcpy(&node->flags, raw + 32, 4);
-    memcpy(node->map, raw + 40, sizeof node->map);
-    node->size = (uint64_t)high << 32 | low;
+    *block = ((uint64_t)high << 32 | low) + index / per;
+    *at = index % per * vol->inode_size;
+    return 0;
+}
+
+void inode_parse(const uint8_t* raw, inode_t* node) {
+    node->mode = get16(raw + I_MODE);
+    node->flags = get32(raw + I_FLAGS);
+    node->size = (uint64_t)get32(raw + I_SIZE_HIGH) << 32 | get32(raw + I_SIZE);
+    memcpy(node->map, raw + I_MAP, sizeof node->map);
+}
+
+int inode_read(uint32_t number, inode_t* node) {
+    uint8_t raw[128];
+    uint64_t block;
+    uint32_t at;
+    if (inode_place(number, &block, &at) != 0 || block_read(block, at, raw, sizeof raw) != 0) return -1;
+    inode_parse(raw, node);
     return node->flags & FLAG_ENCRYPTED ? -1 : 0;
 }
 
@@ -88,12 +97,17 @@ static int find_listed(const inode_t* node, uint64_t n, uint64_t* block, uint32_
     return 0;
 }
 
+int inode_map(const inode_t* node, uint64_t n, uint64_t* block, uint32_t* run) {
+    if (n > 0xFFFFFFFF) return -1;
+    return node->flags & FLAG_EXTENTS ? find_extent(node, (uint32_t)n, block, run) : find_listed(node, n, block, run);
+}
+
 int inode_data(const inode_t* node, uint64_t offset, void* out, uint32_t len) {
     uint8_t* to = out;
     while (len) {
         uint64_t n = offset / vol->block_size, block;
         uint32_t in = (uint32_t)(offset % vol->block_size), run;
-        if (n > 0xFFFFFFFF || (node->flags & FLAG_EXTENTS ? find_extent(node, (uint32_t)n, &block, &run) : find_listed(node, n, &block, &run)) != 0) return -1;
+        if (inode_map(node, n, &block, &run) != 0) return -1;
         for (; run && len; run--, in = 0) {
             uint32_t bytes = vol->block_size - in < len ? vol->block_size - in : len;
             if (!block) memset(to, 0, bytes);

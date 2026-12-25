@@ -8,8 +8,7 @@
 
 typedef struct { uint32_t inode; uint16_t len; uint8_t name_len, kind; } entry_t;
 
-/* A place in a directory. The block it is in stays in memory: everything here runs under fs_lock(). */
-typedef struct { inode_t node; uint64_t at; } walk_t;
+/* The block that a walk_t is in stays in memory: everything here runs under fs_lock(). */
 static uint8_t block[MAX_BLOCK];
 
 /* The next name, in AO OS's letters. 1, 0 at the end, -1: damaged. */
@@ -20,6 +19,8 @@ static int next_name(walk_t* w, uint32_t* number, char name[FS_MAX_FILENAME]) {
         if (!in && inode_data(&w->node, w->at, block, vol->block_size) != 0) return -1;
         memcpy(&e, block + in, sizeof e);
         if (e.len < 8 || e.len % 4 || e.len > vol->block_size - in || e.name_len + 8u > e.len) return -1;
+        w->before = in ? (uint32_t)(w->at - w->here) : 0;
+        w->here = w->at;
         w->at += e.len;
         if (!e.inode || !e.name_len) continue;
         memcpy(name, block + in + 8, e.name_len);
@@ -34,22 +35,22 @@ static int next_name(walk_t* w, uint32_t* number, char name[FS_MAX_FILENAME]) {
 }
 
 static int open_dir(uint32_t number, walk_t* w) {
-    w->at = 0;
+    w->at = w->here = w->before = 0;
     return inode_read(number, &w->node) == 0 && (w->node.mode & MODE_KIND) == MODE_DIR && w->node.size % vol->block_size == 0 &&
            w->node.size / vol->block_size <= vol->blocks ? 0 : -1;
 }
 
-static int find_name(uint32_t dir, const char* name, size_t len, uint32_t* number) {
+int name_find(uint32_t dir, const char* name, size_t len, uint32_t* number, walk_t* w) {
     char there[FS_MAX_FILENAME];
-    walk_t w;
-    if (open_dir(dir, &w) != 0) return -1;
-    while (next_name(&w, number, there) == 1) if (strlen(there) == len && memcmp(there, name, len) == 0) return 0;
+    if (open_dir(dir, w) != 0) return -1;
+    while (next_name(w, number, there) == 1) if (strlen(there) == len && memcmp(there, name, len) == 0) return 0;
     return -1;
 }
 
 int path_find(const char* path, uint32_t* number, inode_t* node) {
     static char rest[2 * FS_MAX_FILENAME], link[sizeof rest];
     uint32_t dir = vol->dir;
+    walk_t w;
     int links = 0;
     if (!path || strlen(path) >= FS_MAX_FILENAME) return -1;
     strcpy(rest, path);
@@ -59,7 +60,7 @@ int path_find(const char* path, uint32_t* number, inode_t* node) {
         size_t len = 0;
         while (p[len] && p[len] != '/') len++;
         if (!len) { *number = dir; return inode_read(dir, node); }
-        if (find_name(dir, p, len, number) != 0 || inode_read(*number, node) != 0) return -1;
+        if (name_find(dir, p, len, number, &w) != 0 || inode_read(*number, node) != 0) return -1;
         p += len;
         while (*p == '/') p++;
         if ((node->mode & MODE_KIND) != MODE_LINK) {
