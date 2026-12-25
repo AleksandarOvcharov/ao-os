@@ -26,6 +26,8 @@ int net_udp_open(uint16_t port, uint64_t owner) {
 
 int net_udp_owned(int sock, uint64_t owner) { return udp_owned(sock, owner); }
 
+int net_udp_ready(int sock) { return NET_READY_OUT | (udp_waiting(sock) ? NET_READY_IN : 0); }
+
 void net_udp_close(int sock) { udp_unbind(sock); }
 
 int net_udp_sendto(int sock, net_addr_t ip, uint16_t port, const void* data, uint16_t len) {

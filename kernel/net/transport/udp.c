@@ -106,6 +106,8 @@ void udp_input(net_addr_t src, net_addr_t dst, const uint8_t* udp, uint16_t tota
     last_udp.valid = 1;
 }
 
+int udp_waiting(int sock) { return sock >= 0 && sock < UDP_MAX_SOCKS && socks[sock].used ? socks[sock].count : 0; }
+
 int udp_recv(int sock, void* buf, uint16_t max, net_addr_t* src, uint16_t* src_port,
              uint32_t timeout_ticks) {
     if (sock < 0 || sock >= UDP_MAX_SOCKS || !socks[sock].used) return -1;
