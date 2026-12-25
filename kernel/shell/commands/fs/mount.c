@@ -22,11 +22,7 @@ void cmd_checkfs(void) {
     terminal_setcolor(value_color);
     
     const char* fs_type = fs_get_type();
-    if (strncmp(fs_type, "FAT", 3) == 0) {
-        terminal_writestring("Persistent storage (disk-backed)\n");
-    } else {
-        terminal_writestring("Volatile storage (RAM-backed)\n");
-    }
+    terminal_writestring(strcmp(fs_type, "ramfs") == 0 ? "Volatile storage (RAM-backed)\n" : "Persistent storage (disk-backed)\n");
     
     terminal_setcolor(title_color);
     terminal_writestring("========================================\n");
