@@ -48,6 +48,8 @@ static neighbour_t* lookup(net_addr_t ip) {
 
 static int ask(net_addr_t ip) { return net_is_v4(ip) ? arp_request(net_to_v4(ip)) : nd_solicit(ip, 0); }
 
+int neigh_cached(net_addr_t ip) { return lookup(ip) != 0; }
+
 int neigh_cached_or_request(net_addr_t ip) {
     if (lookup(ip)) return 1;
     ask(ip);
