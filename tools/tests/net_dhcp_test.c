@@ -143,5 +143,13 @@ int main(void) {
     seconds(1000);
     CHECK(ls.state == L_BOUND && unicasts == 0 && net_cfg.lease_left == LEASE_INFINITE);
 
+    /* A fixed address instead: it is not renewed, and not taken away when the lease would have ended. */
+    start(100);
+    seconds(50);
+    dhcp_stop();
+    unicasts = broadcasts = 0;
+    seconds(200);
+    CHECK(net_cfg.configured && !bound && unicasts == 0 && broadcasts == 0);
+
     REPORT("net_dhcp");
 }

@@ -55,6 +55,7 @@ typedef struct {
     uint32_t gateway;
     uint32_t dns;
     int dhcp;        /* 1 if the lease came from a DHCP server */
+    int guessed;     /* 1 if nobody gave it: there is no DHCP server, and no setting */
     int configured;  /* 1 once ip is valid */
     uint32_t lease_left;  /* seconds of DHCP lease remaining, 0xFFFFFFFF = infinite */
 } net_config_t;

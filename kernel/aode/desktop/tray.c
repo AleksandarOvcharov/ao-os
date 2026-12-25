@@ -130,9 +130,9 @@ void tray_second(void) {
     two_digits(date + 3, t.month);
     two_digits(date + 6, t.year / 100 % 100);
     two_digits(date + 8, t.year % 100);
-    /* an address that nobody gave (dhcp 0) is only a guess of net.c */
+    /* an address that nobody gave is no connection */
     const net_config_t* net = net_get_config();
-    int is_online = net_get_status()->driver != NET_DRIVER_NONE && net->configured && net->dhcp;
+    int is_online = net_get_status()->driver != NET_DRIVER_NONE && net->configured && !net->guessed;
     calendar_today(&t);
     if (strcmp(now, clock_text) == 0 && strcmp(date, date_text) == 0 && is_online == online) return;
     strcpy(clock_text, now);

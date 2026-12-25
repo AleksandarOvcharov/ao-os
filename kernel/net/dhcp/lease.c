@@ -35,6 +35,7 @@ void apply_ack(const dhcp_reply_t* ack, uint32_t server) {
     net_cfg.gateway = ack->router;
     net_cfg.dns = ack->dns ? ack->dns : ack->router;
     net_cfg.dhcp = 1;
+    net_cfg.guessed = 0;
     net_cfg.configured = 1;
 
     ls.server = ack->server ? ack->server : server;
@@ -59,6 +60,11 @@ static void drop_lease(const char* why) {
     ls.wait = 0;
     ls.next_send = 0;
     publish_remaining();
+}
+
+void dhcp_stop(void) {
+    close_sock();
+    ls.state = L_NONE;
 }
 
 /* Retransmit after half of what is left until the deadline (RFC 2131 4.4.5). */

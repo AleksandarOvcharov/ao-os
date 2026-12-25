@@ -388,13 +388,13 @@ static void test_tray(void) {
     CHECK(!click(300, 200) && !tip_seen());             /* and by a click elsewhere */
 
     net_status.driver = NET_DRIVER_NE2000;              /* a guessed address is no connection */
-    net_config.configured = 1;
+    net_config.configured = net_config.guessed = 1;
     net_config.ip = 0x0A00020F;
     ticks += 100;
     damaged = 0;
     taskbar_tick();
     CHECK(damaged == 0);
-    net_config.dhcp = 1;
+    net_config.guessed = 0;
     ticks += 100;
     taskbar_tick();
     CHECK(damaged == 1);
