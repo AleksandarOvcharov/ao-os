@@ -62,6 +62,7 @@ jobs:
           - { name: Several processors, test: test-qemu-smp }
           - { name: Memory, test: test-qemu-memory }
           - { name: Threads and pipes, test: test-qemu-process }
+          - { name: Disks, test: test-qemu-disk }
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15         # installing the tools alone has taken 6

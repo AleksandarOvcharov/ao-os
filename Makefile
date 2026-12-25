@@ -61,7 +61,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-apps test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory test-qemu-process host-tools
+.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-apps test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory test-qemu-process test-qemu-disk host-tools
 
 all: iso
 
@@ -257,6 +257,10 @@ test-qemu-memory: iso host-tools
 # Threads, pipes, the handles of children and the C library, with one processor and with four
 test-qemu-process: iso host-tools
 	$$(command -v python3 || echo python) tools/tests/qemu_process.py
+
+# AO OS on ext4 on ATA, NVMe, eMMC and USB: large files, their speed, and whether others can work while a disk does
+test-qemu-disk: iso host-tools
+	$$(command -v python3 || echo python) tools/tests/qemu_disk.py
 
 # The IOMMU (VT-d) keeps devices away from memory that is not theirs
 test-qemu-iommu: iso usb host-tools
