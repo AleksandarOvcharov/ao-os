@@ -237,6 +237,8 @@
 - **color**: Change text foreground color (16 colors available)
 
 #### Filesystem Commands
+- **user**, **passwd**, **logout**, **whoami**: Several users with passwords, on ext4 (`kernel/user/`, `documentation/EXT4.md`)
+- **stat**, **chmod**, **chown**: The owner of a file, and who may read and write it
 - **ls**: List all files and directories in filesystem
   - Files shown with size in bytes
   - Directories shown with blue [DIR] marker

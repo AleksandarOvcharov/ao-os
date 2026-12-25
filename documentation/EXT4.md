@@ -43,7 +43,7 @@ The computer's own drives are left alone, unless AO OS runs from one.
 1. **Reading** - done.
 2. **Writing, with the journal** - done.
 3. **AO OS on ext4** - done.
-4. **Owners and permissions**, which need users first.
+4. **Owners and permissions** - done.
 
 ## AO OS on ext4
 
@@ -60,6 +60,25 @@ There is no partition of its own for it, so AO OS never has to guess whose a par
 `mount -o loop,offset=$(( (START + 32768) * 512 )) /dev/DISK /mnt`, START being the first sector of AO OS's partition (0 without a table).
 
 `format.c` makes the volume: blocks of 4 KB, every group with its own maps and inodes, and a journal of 4 to 32 MB.
+
+## Users, owners and permissions
+
+Without `/etc/users` there are no users: nobody logs in, and everything runs as user 0, who may do everything. `user add ana` makes that file, asks for
+a password for `root` (user 0) and one for `ana`, and from then on the computer asks who is there when it starts.
+
+- **Users** (`kernel/user/`): numbers from 1000 up. `/etc/users` can only be read by root; of a password it has 16 random bytes and what 50000 rounds of
+  PBKDF2-HMAC-SHA256 make of both. Home folders are `/home/NAME`, closed to others; that of root is `/user`.
+- **Processes** have the user and the home folder of their parent. A program finds the folder with `ao_chdir("")`.
+- **Files**: `inode_may()` looks at the owner and the mode for each folder on the way and for the file. New files belong to who makes them, with 0644, and
+  folders with 0755. `stat` shows both, the owner can use `chmod`, and root `chown`. A group is only its user's own.
+- **Other limits** of users who are not root: no `install`, `mount` and `user add`, no ending of programs of others, no shared memory with them, no writing to `/boot`.
+
+What it does not do:
+
+- `/tmp` and disks on USB are open to everyone. On USB the owners are those of another computer; new files there get the owner of their folder.
+- Who starts the computer from another stick, or takes the disk out, can read everything: nothing is encrypted.
+- Programs run if they can be read; the bits for running and for setuid mean nothing.
+- The settings of the desktop (`/etc/aode.cfg`) are for all users, and only root can change them.
 
 ## How a change is written
 

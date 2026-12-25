@@ -7,9 +7,11 @@ All notable changes to AO OS will be documented in this file.
 - Sticks and disks on USB with ext4 show up at `/usb`, `/usb2` and `/usb3` like those with FAT, to read and to write. ext2 and ext3 are for reading only.
 - Every change goes through the journal: after a power cut, or when the stick is pulled out, a file has its old contents or its new ones. What Linux left unfinished in the journal is finished too.
 - `install` can put AO OS on ext4 (choice 4), with a small FAT volume in front of it, at `/boot`, for UEFI.
+- Users, if AO OS is on ext4: `user add` makes the first, and from then on everyone logs in. Files have an owner and a mode (`stat`, `chmod`, `chown`); also `passwd`, `logout`, `whoami` and `user del`. Without users all is as before.
+- `todo`, `planner`, `weather` and Print Screen keep their files in the folder of who uses them; `ao_chdir("")` goes there.
 - On a disk with several partitions the first one with FAT or ext4 is used, and the firmware's own only if there is no other.
 - What is written to a disk on USB is flushed out of the disk's own cache.
-- Tests: `make test-ext4`, and a new part `linux` in `make test-qemu-usb`, and `ext4` and `ext4_disk` in `make test-qemu-uefi`.
+- Tests: `make test-ext4`, and a new part `linux` in `make test-qemu-usb`, and `ext4`, `ext4_disk` and `users` in `make test-qemu-uefi`.
 
 ## Unreleased - GPT
 

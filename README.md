@@ -21,6 +21,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **ext4**: AO OS can be installed on it, and Linux disks on USB, with the journal; ext2 and ext3 for reading (`documentation/EXT4.md`)
 - **AODE, an optional desktop**: windows, icons, a taskbar, a start menu with a search and a clipboard, with a file manager, a text editor, a drawing program, tables, a planner, the weather, games and more (`aode` starts it)
 - **A web browser**: pages as text with links, forms and cookies, over HTTPS (`browser`, or its icon on the desktop); no pictures or scripts
+- **Users** with passwords, and files with owners and permissions, when AO OS is on ext4: `user add <name>`
 - **Several terminals** on the desktop, each with its own shell, history, folder and running program
 - **Cyrillic**: Bulgarian letters on the screen, in files and in file names, and a Bulgarian phonetic keyboard (Alt+Shift)
 - **AOB executables**: the only program format, written in C against `include/ao.h` (files, heap, network, graphics and mouse system calls); each says what it needs and may do nothing else
