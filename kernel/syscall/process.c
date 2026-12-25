@@ -75,7 +75,7 @@ int sys_processes(uint64_t out_addr, int max, uint64_t usage_addr) {
 int sys_end_process(int pid) {
     process_t* target = pid > 0 ? process_get((uint64_t)pid) : 0;
     if (aode_has_window() ? !aode_has_keys() : !process_is_foreground(process_get_current()->pid)) return -1;
-    if (!target || !target->is_user || target->state == PROC_TERMINATED) return -1;
+    if (!target || !target->is_user || target->state == PROC_TERMINATED || !process_may_end(target)) return -1;
     signal_post(target, SIGKILL);
     return 0;
 }

@@ -9,6 +9,7 @@
 
 static struct {
     char name[32];
+    uint32_t user;              /* programs of others do not see it */
     int users;
     uint64_t at, pages;
 } shared[SHARED];
@@ -16,9 +17,10 @@ static struct {
 int shared_open(const char* name, uint64_t size) {
     uint64_t pages = size / PAGE_SIZE + (size % PAGE_SIZE != 0);
     if (!name[0] || strlen(name) >= sizeof shared[0].name || !pages || pages > SHARED_PAGES) return -1;
+    uint32_t user = process_get_current()->user;
     uint64_t flags = arch_irq_save();
     int n = 0, result = -1;
-    while (n < SHARED && !(shared[n].users && strcmp(shared[n].name, name) == 0)) n++;
+    while (n < SHARED && !(shared[n].users && shared[n].user == user && strcmp(shared[n].name, name) == 0)) n++;
     if (n < SHARED) {
         if (pages <= shared[n].pages) result = n;
     } else {
@@ -27,6 +29,7 @@ int shared_open(const char* name, uint64_t size) {
         if (at) {
             memset((void*)(uintptr_t)at, 0, pages * PAGE_SIZE);
             strcpy(shared[n].name, name);
+            shared[n].user = user;
             shared[n].at = at;
             shared[n].pages = pages;
             result = n;

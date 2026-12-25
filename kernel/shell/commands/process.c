@@ -79,6 +79,10 @@ void cmd_kill(const char* args) {
         terminal_writestring("No such process\n");
         return;
     }
+    if (!process_may_end(target)) {
+        terminal_writestring("It belongs to another user\n");
+        return;
+    }
     /* The process dies when it next returns to user mode or leaves a wait, not
      * in the middle of a file or network operation. */
     signal_post(target, SIGKILL);
