@@ -127,7 +127,8 @@ ao-os/
 │   ├── smp/             # Several processors: starting them, the kernel's lock
 │   ├── syscall/         # System call dispatch and handlers
 │   ├── ipc/             # Pipes, shared memory
-│   ├── fs/              # VFS, FAT12/16/32 (fat/), RAM fs, /proc and /dev, system files (system.c)
+│   ├── user/            # Users, passwords, logging in
+│   ├── fs/              # VFS, FAT12/16/32 (fat/), ext4, RAM fs, /proc and /dev, system files (system.c)
 │   ├── drivers/         # display, input, storage, usb, pci, iommu, serial, time, net
 │   ├── net/             # core, link, ip, transport (udp, tcp/), dhcp, dns,
 │   │                    # http/, tls/
