@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Several processors under QEMU: all of them start, programs run on them at the same time, and nothing breaks.
 
-Needs what qemu_files.py needs. Usage: python tools/tests/qemu_smp.py [1|2|4|8]
+Needs what qemu_files.py needs. Usage: python tools/tests/qemu_smp.py [1|2|4|8 | stress [processors [seconds]] | speed]
 """
-import os, re, shutil, subprocess, sys, time
-import qemu_files
+import os, re, shutil, ssl, subprocess, sys, threading, time
+import qemu_files, qemu_net
 from qemu_files import ROOT, SYMS, Qemu
 
 PORT = 5791                                    # and the next ones, one for each part
@@ -54,10 +54,75 @@ def run(n):
     finally: q.close()
     return 1 if failed else 0
 
+def echo(wrap=lambda c: c):
+    """A server that sends back what it gets."""
+    def one(c):
+        try:
+            c = wrap(c)
+            while data := c.recv(65536): c.sendall(data)
+            c.close()
+        except OSError: pass                   # programs are killed in the middle of it
+    return qemu_net.listen(one)
+
+def stress(n, seconds):
+    """Files, pipes, mapped memory, programs that end and are killed, signals, TCP and TLS: all at once, and every byte is looked at."""
+    qemu_files.OUT = qemu_net.qemu_files.OUT = os.path.join(ROOT, "build", "qemu-smp", "stress%d" % n)
+    SYMS.update(qemu_files.kernel_symbols())
+    qemu_files.make_disk(os.path.join(qemu_files.OUT, "user.img"), {"STRESS  AOB": qemu_files.program("stress")})
+    pem, key, root = qemu_net.authority()
+    server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); server.load_cert_chain(pem, key)
+    q = qemu_net.start("stress", PORT + 10 + n, ["-netdev", "user,id=n", "-device", "virtio-net-pci,netdev=n", "-smp", str(n), "-m", "256"], root)
+    failed = 0
+    def check(what, ok):
+        nonlocal failed
+        failed += not ok
+        print(("ok   " if ok else "FAIL ") + "%d processors, stress: %s" % (n, what), flush=True)
+    def free(): return int(re.search(r":\s+(\d+)", q.cmd("xp /1dg 0x%x" % SYMS["free_pages"])).group(1))
+    ports = (echo(), echo(lambda c: server.wrap_socket(c, server_side=True)))
+    def go(how_long):
+        q.type("clear\n"); q.type("stress.aob %d %d 10.0.2.2 %d %d\n" % ((how_long, 2 * n + 4) + ports))
+        end = time.time() + how_long * 2 + 120
+        while time.time() < end:
+            m = re.search(r"stress done, turns: (\d+), failures: (\d+)", q.screen())
+            if m or re.search("EXCEPTION|PANIC", q.screen()): return m
+            time.sleep(1)
+    try:
+        q.wait_boot(); q.type("cd /\n"); time.sleep(1)
+        go(10); time.sleep(5)                  # what is kept for the next time is there now: buffers of connections, the heap's
+        before = free()
+        m = go(seconds)
+        check("%d s, %s turns, nothing went wrong" % (seconds, m.group(1) if m else "?"), m and m.group(2) == "0")
+        if not m or m.group(2) != "0": print(q.screen())
+        time.sleep(5)
+        after = free()
+        check("all memory came back (%d pages free, %d before)" % (after, before), before - after < 64)     # one more connection at once: 4 to 9 pages that stay
+        q.type("clear\n"); q.type("echo still-here\n")
+        check("the shell answers", q.wait_for("\nstill-here", 10))
+    finally: q.close()
+    return 1 if failed else 0
+
+def speed():
+    """What scale.aob gets done with as many programs as processors. No check: it depends on this computer."""
+    qemu_files.OUT = os.path.join(ROOT, "build", "qemu-smp", "speed")
+    SYMS.update(qemu_files.kernel_symbols())
+    qemu_files.make_disk(os.path.join(qemu_files.OUT, "user.img"), {"SCALE   AOB": qemu_files.program("scale")})
+    for n in PARTS:
+        q = qemu_net.start("speed", PORT + 20 + n, ["-smp", str(n), "-m", "256"])
+        try:
+            q.wait_boot(); q.type("cd /\n"); time.sleep(1); q.type("clear\n"); q.type("scale.aob %d\n" % n)
+            if not q.wait_for("scale done", 180): print(q.screen()); return 1
+            print(n, "processors:", ", ".join("%s %s" % found for found in re.findall(r"^(\w+) (\d+)$", q.screen(), re.M)), flush=True)
+        finally: q.close()
+    return 0
+
 def main():
+    if sys.argv[1:] == ["speed"]: return speed()
+    if sys.argv[1:2] == ["stress"]:
+        seconds = int(sys.argv[3]) if len(sys.argv) > 3 else 20
+        return max(stress(n, seconds) for n in ([int(sys.argv[2])] if len(sys.argv) > 2 else [2, 4, 8]))
     if len(sys.argv) > 1: return run(int(sys.argv[1]))
     # One after the other: they measure, so they must not take each other's processors
-    return 1 if sum(subprocess.call([sys.executable, os.path.abspath(__file__), str(n)]) != 0 for n in PARTS) else 0
+    return 1 if sum(subprocess.call([sys.executable, os.path.abspath(__file__), str(n)]) != 0 for n in PARTS + ["stress"]) else 0
 
 if __name__ == "__main__":
     sys.exit(main())
