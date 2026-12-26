@@ -43,7 +43,7 @@ def run(part):
     if part is bar:                             # firmware that names a battery: Name (_HID, EisaId ("PNP0C0A"))
         table = os.path.join(here, "battery.aml")
         open(table, "wb").write(b"\x08_HID\x0C\x41\xD0\x0C\x0A")
-        more += ["-acpitable", "sig=SSDT,data=" + table]
+        more += ["-acpitable", "sig=SSDT,data=" + os.path.relpath(table)]     # a colon, as after C, would end the name
     drives = ["-drive", "file=%s,format=raw,index=0,media=disk" % os.path.join(here, "ao-os.iso"), "-drive", "file=%s,format=raw,if=ide,index=1" % empty]
     q = Desktop(drives + more)
     q.disk = empty
