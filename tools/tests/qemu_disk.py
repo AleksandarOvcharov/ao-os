@@ -136,7 +136,8 @@ def bad_sata(here):
         q.check("and cannot be used", q.wait_for("ERROR", 30))
         q.type("clear\n"); q.type("install\n")
         for key in "1y2n": time.sleep(1); q.type(key)
-        q.check("the one AO OS is on can", q.wait_for("Installation complete", 100)); started()
+        q.check("the one AO OS is on can", q.wait_for("Installation complete", 100))
+        q.cmd("block_set_io_throttle d1 0 0 0 0 0 0"); started()        # QEMU on Linux does not restart a computer while a disk is that slow
         q.type("write kept.txt it-is-here\n"); time.sleep(1); q.type("reboot\n"); started(); q.say("cat kept.txt", "it-is-here")
     finally: q.close()
     return q.failed
