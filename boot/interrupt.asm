@@ -19,6 +19,7 @@ extern cpu_smap
 
 %include "interrupt/exceptions.asm"
 %include "interrupt/irq.asm"
+%include "interrupt/device.asm"
 %include "interrupt/syscall.asm"
 
 ; ─── IDT / GDT load functions ───────────────────────────────────────────────

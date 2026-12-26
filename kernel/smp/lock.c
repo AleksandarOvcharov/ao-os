@@ -65,14 +65,15 @@ void cpu_halt(void) {
     arch_irq_restore(flags);
 }
 
-void cpu_nudge(void) {
+int cpu_nudge(void) {
     uint64_t flags = arch_irq_save();
-    int me = cpu_id();
-    for (int i = 0; i < cpu_count; i++) {
+    int me = cpu_id(), found = 0;
+    for (int i = 0; i < cpu_count && !found; i++) {
         if (i == me || !cpus[i].halted) continue;
         cpus[i].halted = 0;     /* the next one that gets ready is for another */
         apic_send(cpus[i].apic_id, VECTOR_NUDGE);
-        break;
+        found = 1;
     }
     arch_irq_restore(flags);
+    return found;
 }

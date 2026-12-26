@@ -10,6 +10,8 @@
 
 #define CPU_MAX 16
 
+#define VECTOR_DEVICE   0x50    /* and the next ones: those that drivers get (kernel/drivers/pci/msi.c) */
+#define DEVICE_VECTORS  8       /* also in boot/interrupt/device.asm */
 #define VECTOR_NUDGE    0xF0    /* from another processor: something became ready, or it waits for the kernel */
 #define VECTOR_FLUSH    0xF2    /* a page is gone: tlb_flush_here() */
 #define VECTOR_TICK     0xF1    /* the clock of every processor but the first, which has IRQ 0 */
@@ -45,7 +47,7 @@ void kernel_leave(void);        /* on the way to a program */
 void kernel_hand_over(void);    /* lets those in who wait. Only where an interrupt was allowed. */
 
 void cpu_halt(void);            /* until the next interrupt; the others may have the kernel meanwhile */
-void cpu_nudge(void);           /* something is ready: wakes a processor that has nothing to do */
+int  cpu_nudge(void);           /* something is ready: wakes a processor that has nothing to do. 0: there is none */
 
 /* kernel/smp/flush.c: after a page was taken out of a program's tables. Returns when no other processor
  * remembers it any more. */

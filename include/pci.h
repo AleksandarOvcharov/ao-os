@@ -35,7 +35,14 @@ typedef struct {
 
 /* Offers it the devices of its kind that nobody has, awake and able to do DMA. How many it took. */
 int pci_start(const pci_driver_t* driver);
-volatile uint8_t* pci_registers(const pci_device_t* dev, uint32_t bytes);       /* the first memory of the device, or 0 */
+volatile uint8_t* pci_memory(const pci_device_t* dev, int bar, uint32_t at, uint32_t bytes);     /* a piece of one of its memories, or 0 */
+volatile uint8_t* pci_registers(const pci_device_t* dev, uint32_t bytes);       /* the start of the first */
 uint8_t pci_capability(const pci_device_t* dev, uint8_t id);    /* where it is in the configuration space, or 0 */
+
+/* From now on handler() is called when the device interrupts: on the first processor, with interrupts off, and it must not wait.
+ * It may process_wake_all(); one that sleeps urgently goes on at once then. Drivers that share a handler share its vector.
+ * 0, or -1 if the device or the computer cannot (no MSI, no APIC): then the driver has to look for itself. */
+int pci_interrupt(const pci_device_t* dev, void (*handler)(void));
+void pci_interrupted(uint64_t n);               /* the n-th vector came: only for schedule_device() */
 
 #endif

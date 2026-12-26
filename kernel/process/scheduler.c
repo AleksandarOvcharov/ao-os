@@ -6,6 +6,7 @@
 #include "apic.h"
 #include "entropy.h"
 #include "panic.h"
+#include "pci.h"
 #include "thread.h"
 #include "usb.h"
 
@@ -74,11 +75,11 @@ int process_others_ready(void) {
     return 0;
 }
 
-void process_sleep_urgent(uint64_t ticks) {
+void process_sleep_urgent(const void* what, uint64_t ticks) {
     process_t* self = thread_current();
     int before = self->urgent;
     self->urgent = 1;
-    process_wait_on_for(&self->urgent, ticks);
+    process_wait_on_for(what, ticks);
     self->urgent = before;
 }
 
@@ -106,7 +107,8 @@ int process_wake(const void* what, int count) {
     for (int i = 0; i < process_slots && woken < count; i++) {
         if (processes[i].state != PROC_BLOCKED || processes[i].waits_for != what) continue;
         processes[i].waits_for = 0;         /* it counts once, also if it does not run before the next call */
-        process_ready(&processes[i]);
+        if (processes[i].urgent) processes[i].state = PROC_READY;       /* schedule_device() finds it a processor */
+        else process_ready(&processes[i]);
         woken++;
     }
     arch_irq_restore(flags);
@@ -197,6 +199,17 @@ uint64_t schedule_cpu_tick(uint64_t current_rsp) {
     apic_done();
     let_others_in(current_rsp);
     return tick(current_rsp, 0);
+}
+
+/* An interrupt of a device. Who slept urgently until it goes on here, unless this processor has work and another has none. */
+uint64_t schedule_device(uint64_t current_rsp, uint64_t n) {
+    pci_interrupted(n);
+    cpu_t* cpu = this_cpu();
+    for (int i = 0; scheduling_enabled && i < process_slots; i++) {
+        if (!processes[i].urgent || processes[i].state != PROC_READY || processes[i].on_cpu) continue;
+        return cpu->current != &cpu->idle && cpu_nudge() ? current_rsp : switch_from(current_rsp, &processes[i]);
+    }
+    return current_rsp;
 }
 
 /* Another processor wants this one to look for work (it does, once it no longer halts), or the kernel. */

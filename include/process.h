@@ -140,7 +140,7 @@ void process_wait_on(const void* what);
 /* The same for at most so many ticks (0: any time). 0, or -1 if the time is over. */
 int process_wait_on_for(const void* what, uint64_t ticks);
 int process_others_ready(void);                 /* somebody waits for a processor */
-void process_sleep_urgent(uint64_t ticks);      /* and runs again at once then. Also for process 0, and no signal ends it */
+void process_sleep_urgent(const void* what, uint64_t ticks);    /* the same, and runs at once when it wakes. Also for process 0 */
 int process_wake(const void* what, int count);  /* at most so many: how many it were */
 void process_wake_all(const void* what);
 void process_idle(void);    /* for loops that wait: others run, or the CPU halts until an interrupt */
@@ -189,6 +189,7 @@ void scheduler_start(void);  /* Enable scheduling (call after boot completes) */
 uint64_t schedule_tick(uint64_t current_rsp);       /* IRQ 0, on the first processor */
 uint64_t schedule_cpu_tick(uint64_t current_rsp);   /* the clock of the others */
 uint64_t schedule_nudge(uint64_t current_rsp);
+uint64_t schedule_device(uint64_t current_rsp, uint64_t n);        /* pci_interrupt() */
 uint64_t schedule_yield(uint64_t current_rsp);
 
 /* Human-readable name for a process state (ps, /proc/processes). */

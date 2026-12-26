@@ -47,8 +47,11 @@ int pci_start(const pci_driver_t* driver) {
     return taken;
 }
 
-volatile uint8_t* pci_registers(const pci_device_t* dev, uint32_t bytes) {
-    uint64_t phys = dev->bar[0] & ~0xFull;
-    if ((dev->bar[0] & 6) == 4) phys |= (uint64_t)dev->bar[1] << 32;
-    return phys && !(dev->bar[0] & 1) ? vmm_map_device(phys, bytes) : 0;
+volatile uint8_t* pci_memory(const pci_device_t* dev, int bar, uint32_t at, uint32_t bytes) {
+    if (bar > 5) return 0;
+    uint64_t phys = dev->bar[bar] & ~0xFull;
+    if ((dev->bar[bar] & 6) == 4 && bar < 5) phys |= (uint64_t)dev->bar[bar + 1] << 32;
+    return phys && !(dev->bar[bar] & 1) ? vmm_map_device(phys + at, bytes) : 0;
 }
+
+volatile uint8_t* pci_registers(const pci_device_t* dev, uint32_t bytes) { return pci_memory(dev, 0, 0, bytes); }
