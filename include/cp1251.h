@@ -1,13 +1,10 @@
 #ifndef CP1251_H
 #define CP1251_H
 
-/* Text in AO OS has one byte per character, in the Windows code page 1251: ASCII, and the Cyrillic
- * letters from 0xC0 on. Here are its characters, and the way to and from UTF-8, which other systems
- * use for text files. Used by the kernel and, through ao.h, by programs. */
+/* The Windows code page 1251, one byte per character: what Bulgarian text files and web pages were written in before
+ * UTF-8 (utf8.h), and the order of the letters in the fonts. */
 
-#ifndef AO_H            /* it has the types already */
-#include <stdint.h>
-#endif
+#include "utf8.h"
 
 static inline uint16_t cp1251_to_unicode(unsigned char c) {
     static const uint16_t middle[64] = {
@@ -50,16 +47,6 @@ static inline int cp1251_latin(int key) {
     return key >= 'A' && key <= 'Z' ? key + 32 : key;
 }
 
-/* The bytes at the end of s that are the start of an unfinished UTF-8 character. */
-static inline int utf8_unfinished(const char* s, int n) {
-    for (int back = 1; back <= 3 && back <= n; back++) {
-        unsigned char c = (unsigned char)s[n - back];
-        if (c >= 0xC0) return back < (c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : 2) ? back : 0;
-        if (c < 0x80) return 0;
-    }
-    return 0;
-}
-
 /* Turns UTF-8 into this page, in place. Returns the new length, or -1 with s as it was: it is not UTF-8
  * or, unless lossy (they become '?'), has characters that the page does not have. */
 static inline int utf8_to_cp1251(char* s, int n, int lossy) {
@@ -85,19 +72,48 @@ static inline int utf8_to_cp1251(char* s, int n, int lossy) {
     return -1;
 }
 
-/* The other way; out 0: only the length. */
+/* n bytes of this page as UTF-8. Its length, at most three times as much; out 0: only that. */
 static inline int cp1251_to_utf8(const char* s, int n, char* out) {
     int len = 0;
+    char b[UTF8_MAX];
     for (int i = 0; i < n; i++) {
-        uint16_t u = cp1251_to_unicode((unsigned char)s[i]);
-        char b[3];
-        int k = 0;
-        if (u < 0x80) b[k++] = (char)u;
-        else if (u < 0x800) { b[k++] = (char)(0xC0 | u >> 6); b[k++] = (char)(0x80 | (u & 0x3F)); }
-        else { b[k++] = (char)(0xE0 | u >> 12); b[k++] = (char)(0x80 | (u >> 6 & 0x3F)); b[k++] = (char)(0x80 | (u & 0x3F)); }
+        int k = utf8_put(cp1251_to_unicode((unsigned char)s[i]), b);
         for (int j = 0; j < k; j++, len++) if (out) out[len] = b[j];
     }
     return len;
+}
+
+/* The other way: the length, or -1 if there is something that the page does not have. out may be s, or 0: only looking. */
+static inline int cp1251_from_utf8(const char* s, int n, char* out) {
+    int len = 0;
+    uint32_t u;
+    for (int i = 0; i < n; len++) {
+        i += utf8_next(s + i, n - i, &u);
+        int c = cp1251_from_unicode(u);
+        if (c < 0) return -1;
+        if (out) out[len] = (char)c;
+    }
+    return len;
+}
+
+/* The text of a file as UTF-8, in place. What is not UTF-8 is taken for this page, and *old is 1 then. Without the mark that
+ * some editors put in front. The length, or -1 with s as it was: it would be more than max. */
+static inline int text_from_file(char* s, int n, int max, int* old) {
+    *old = !utf8_ok(s, n);
+    if (!*old) {
+        int mark = n >= 3 && (unsigned char)s[0] == 0xEF && (unsigned char)s[1] == 0xBB && (unsigned char)s[2] == 0xBF ? 3 : 0;
+        for (int i = mark; mark && i < n; i++) s[i - 3] = s[i];
+        return n - mark;
+    }
+    int size = cp1251_to_utf8(s, n, 0);
+    if (size > max) return -1;
+    for (int from = n, to = size; from--; ) {       /* from the end: nothing is written over before it is read */
+        char b[UTF8_MAX];
+        int k = utf8_put(cp1251_to_unicode((unsigned char)s[from]), b);
+        to -= k;
+        for (int j = 0; j < k; j++) s[to + j] = b[j];
+    }
+    return size;
 }
 
 #endif
