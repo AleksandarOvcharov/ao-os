@@ -38,6 +38,7 @@ def main():
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)   # the port may still be in TIME_WAIT from the last test
     listener.bind(("127.0.0.1", int(port)))
     listener.listen()
+    print("ACCEPT", file=sys.stderr, flush=True)     # as openssl says it
     def serve(conn):
         try:
             if sys.argv[5:6] == ["liar"]:

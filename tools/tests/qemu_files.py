@@ -69,6 +69,7 @@ def kernel_symbols():
 
 SYMS = {}
 SMAP = "qemu64,+smep,+smap"                    # the kernel is stopped when it touches a program's memory by accident
+PACE = 0.045                                   # QEMU holds a key for 20 ms and waits as long before the next: faster would only fill its queue
 STRIDE = 240                                   # TERM_MAX_WIDTH in include/vga.h
 
 class Qemu:
@@ -78,6 +79,8 @@ class Qemu:
         args = ["qemu-system-x86_64"] + (img if isinstance(img, list) else ["-drive", "file=%s,format=raw,index=0,media=disk" % os.path.join(ROOT, "ao-os.iso"),
                 "-drive", "file=%s,format=raw,if=ide,index=1" % img]) + ([] if "-m" in img else ["-m", "32"]) + ([] if "-smp" in img else ["-smp", os.environ.get("AO_SMP", "2")]) + ([] if "-cpu" in img else ["-cpu", SMAP]) + ["-accel", "tcg,tb-size=128", "-display", "none",      # it would reserve 1 GB each
                 "-monitor", "tcp:127.0.0.1:%d,server,nowait" % PORT]
+        # What AO OS wants on the disk is in the image, but this computer need not hurry: half of a start is writing the system files
+        args = [a + ",cache=unsafe" if before == "-drive" and "cache=" not in a else a for before, a in zip([""] + args, args)]
         self.p = subprocess.Popen(args)
         try:
             for _ in range(50):
@@ -108,11 +111,11 @@ class Qemu:
         return out.decode(errors="ignore")
     def type(self, text):
         for ch in text:
-            self.s.sendall(("sendkey %s 20\n" % KEYS.get(ch, ch)).encode()); time.sleep(0.08)
+            self.s.sendall(("sendkey %s 20\n" % KEYS.get(ch, ch)).encode()); time.sleep(PACE)
     def screen(self):
         """The last 30 lines of the terminal. The screen is a framebuffer, so this reads the terminal's own
         history out of the kernel's memory (addresses from the symbol table; the kernel is identity-mapped)."""
-        cur = int(re.search(r"[0-9a-f]{8,}:\s+0x([0-9a-f]+)", self.cmd("xp /1xw 0x%x" % SYMS["first_terminal"], 0.3)).group(1), 16)
+        cur = int(re.search(r"[0-9a-f]{8,}:\s+0x([0-9a-f]+)", self.cmd("xp /1xw 0x%x" % SYMS["first_terminal"])).group(1), 16)
         first = max(0, cur - 29)
         data = []
         for line in self.cmd("xp /%dxh 0x%x" % (30 * STRIDE, SYMS["term_buffer"] + first * STRIDE * 2)).splitlines():
@@ -129,11 +132,13 @@ class Qemu:
     def wait_boot(self):
         """Enter for the boot menu, until the shell is there: the first start writes the system files, which can take long."""
         for _ in range(40):
-            self.type("\n"); time.sleep(1)
-            try:
-                there = self.screen()               # the old one stays in memory until the kernel starts again
-                if "AO-OS:/user>" in there and "Rebooting" not in there: break
-            except AttributeError: pass         # the monitor gave no answer yet
+            self.type("\n")
+            for _ in range(5):
+                time.sleep(0.2)
+                try:
+                    there = self.screen()           # the old one stays in memory until the kernel starts again
+                    if "AO-OS:/user>" in there and "Rebooting" not in there: return
+                except AttributeError: pass     # the monitor gave no answer yet
     def close(self):
         try: self.cmd("quit", 0.1)
         except Exception: pass

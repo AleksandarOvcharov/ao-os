@@ -62,7 +62,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-apps test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory test-qemu-big test-qemu-process test-qemu-disk test-qemu-net test-qemu-hardware host-tools
+.PHONY: all clean run run-disk iso usb test-host test-quick test-ext4 test-fat test-net test-kernel test-aode test-ramfs test-browser test-apps test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory test-qemu-big test-qemu-process test-qemu-disk test-qemu-net test-qemu-hardware host-tools
 
 all: iso
 
@@ -201,6 +201,14 @@ run-disk: iso floppy.img
 	                    -netdev user,id=n0 -device ne2k_pci,netdev=n0,mac=52:54:00:12:34:56 \
 	                    -device intel-hda -device hda-output \
 	                    -serial stdio -m 32 -rtc base=localtime
+
+# While working on something: all host tests, and one start with 4 processors where files, pipes, memory, programs,
+# signals, TCP and TLS are used at once. About a minute with make -j; the test-qemu groups are for the end.
+# For wrong memory accesses, on Linux: make -j test-host HOST_CC="gcc -fsanitize=address,undefined"
+test-host: test-fat test-ramfs test-kernel test-aode test-browser test-apps test-shell test-net test-tls
+
+test-quick: test-host iso host-tools
+	$$(command -v python3 || echo python) tools/tests/qemu_smp.py stress 4 10
 
 test-fat:
 	sh tools/tests/test-fat.sh

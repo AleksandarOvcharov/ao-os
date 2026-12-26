@@ -15,7 +15,7 @@ PY=$(command -v python3 || command -v python)
 export MSYS2_ARG_CONV_EXCL='/CN='      # Git Bash: -subj is not a path
 PORT=${TLS_TEST_PORT:-44330}
 SERVER=
-stop() { [ -z "$SERVER" ] || { kill "$SERVER" 2>/dev/null || true; wait "$SERVER" 2>/dev/null || true; SERVER=; }; }
+stop() { [ -z "$SERVER" ] || { kill "$SERVER" 2>/dev/null || true; wait "$SERVER" 2>/dev/null || true; SERVER=; }; : > server.log; }
 trap stop EXIT
 fail() { echo "FAIL: $1"; exit 1; }
 quiet() { "$@" >openssl.log 2>&1 || { cat openssl.log; exit 1; }; }
@@ -114,15 +114,19 @@ random.seed(1)
 open('www/big.bin', 'wb').write(bytes(random.getrandbits(8) for _ in range(200000)))
 EOF
 
+ready() { # until the server says that it listens
+    for i in $(seq 200); do if grep -q ACCEPT server.log; then return 0; fi; sleep 0.05; done
+    cat server.log; fail "no server"
+}
 serve() { # certificate [s_server options...]
     stop
     cert=$1; shift
     chain=
     case "$cert" in leafrsa|leafp256) chain="-cert_chain inter.pem" ;; esac
     openssl s_server -accept "$PORT" -cert "$cert.pem" -key "$cert.key" $chain \
-        "${VERSION:--tls1_3}" -www -quiet "$@" >server.log 2>&1 &
+        "${VERSION:--tls1_3}" -www "$@" >server.log 2>&1 &
     SERVER=$!
-    sleep 1
+    ready
 }
 page() { # host label [text the status page must contain]
     ./tls_test get "$1" "$PORT" / reply > client.log || { cat client.log server.log; fail "$2"; }
@@ -138,7 +142,7 @@ pyserve() { # arguments after the port, certificate and key
     stop
     "$PY" "$ROOT/tools/tests/tls_server.py" "$PORT" fullchain.pem leafrsa.key "$@" 2>server.log &
     SERVER=$!
-    sleep 2
+    ready
 }
 sessions() { # label
     ./tls_test resume ao.test a.wild.ao.test "$PORT" > client.log || { cat client.log server.log; fail "$1"; }
