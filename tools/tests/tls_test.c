@@ -70,6 +70,7 @@ int net_tcp_read(int h, void* buf, uint32_t max, uint32_t timeout_ticks) {
     return n > 0 ? n : -1;
 }
 
+void process_yield(void) {}
 uint64_t pmm_alloc_pages(uint64_t count) { return (uint64_t)(uintptr_t)malloc(count * 4096); }
 void net_tcp_release(int h) { closesocket(h); }
 int net_tcp_ready(int h) { (void)h; return 0; }

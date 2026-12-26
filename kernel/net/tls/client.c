@@ -4,6 +4,7 @@
 #include "net.h"
 #include "pmm.h"
 #include "entropy.h"
+#include "process.h"
 #include "timer.h"
 
 #define HS_WAIT_TICKS 3000      /* 30 s for another handshake to finish */
@@ -78,7 +79,7 @@ static int take_turn(uint64_t owner) {
         arch_irq_restore(fl);
         if (mine) return 0;
         if (timer_get_ticks() - start >= HS_WAIT_TICKS) return -1;
-        asm volatile("pause");
+        process_yield();                             /* whoever has the turn needs the processor */
     }
 }
 
@@ -94,22 +95,21 @@ int tls_open_for(const char* host, net_host_t* to, uint16_t port, uint64_t owner
     int h = claim_slot(owner);
     if (h < 0) { note(owner, h == -2 ? "not enough memory" : "too many TLS connections"); return -1; }
     tls_conn_t* c = &conns[h];
-    if (take_turn(owner)) {
+    /* Before the turn: a server that is not there would hold up everybody's handshakes for 15 s. */
+    c->tcp = net_tcp_open_for(to, port, TLS_TCP_OWNER(owner));
+    int ok = 0;
+    if (c->tcp < 0) tls_conn_fail(c, "could not connect");
+    else if (take_turn(owner)) tls_conn_fail(c, "TLS stayed busy with another handshake");
+    else {
+        tls_hs = c;
+        ok = tls_handshake(host, port) == 0;
+        end_turn();
+    }
+    if (!ok) {
+        if (c->tcp >= 0) net_tcp_release(c->tcp);
         forget(c);
-        note(owner, "TLS stayed busy with another handshake");
         return -1;
     }
-    tls_hs = c;
-    /* Connect only now: the server would not wait through someone's turn. */
-    c->tcp = net_tcp_open_for(to, port, TLS_TCP_OWNER(owner));
-    int ok = c->tcp >= 0;
-    if (!ok) tls_fail("could not connect");
-    else if (tls_handshake(host, port) != 0) {
-        net_tcp_release(c->tcp);
-        ok = 0;
-    }
-    end_turn();
-    if (!ok) { forget(c); return -1; }
     c->open = 1;
     return h;
 }
