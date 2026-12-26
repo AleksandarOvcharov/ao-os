@@ -65,7 +65,7 @@ void quit_last(void);                           /* does what aode_quit_then() wa
 void quit_programs(void);                       /* no more windows; ends who opened one at the last moment */
 
 /* ── wm/stack.c ───────────────────────────────────────────────────────────── */
-#define MAX_WINDOWS 8
+#define MAX_WINDOWS 16
 
 typedef struct {
     int id;

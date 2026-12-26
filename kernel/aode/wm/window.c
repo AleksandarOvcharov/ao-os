@@ -59,7 +59,7 @@ window_t* window_open(const char* title, int w, int h, uint64_t pid, int resizab
         win->h = h;
         win->pixels = pixels;
         win->resizable = resizable;
-        int step = 28 * ((win->id - 1) % MAX_WINDOWS);
+        int step = 28 * ((win->id - 1) % 8);
         win->x = limit(120 + step, 0, limit(screen_w - w - 2 * BORDER, 0, screen_w));
         win->y = limit(16 + step, 0, limit(screen_h - TASKBAR_HEIGHT - h - 2 * BORDER - TITLE_H, 0, screen_h));
         stack_add(win);
