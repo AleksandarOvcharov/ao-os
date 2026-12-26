@@ -9,7 +9,8 @@ static int checks, failed;
 
 int main(void) {
     int y = 1970, m = 1, d = 1, good = 1, back = 1;
-    for (long day = 0; day < 60000; day++) {                /* until 2134 */
+    long days = sizeof(time_t) > 4 ? 60000 : 24855;         /* until 2134, or as far as 32 bits go: 2038 */
+    for (long day = 0; day < days; day++) {
         time_t t = (time_t)day * 86400;
         struct tm* now = gmtime(&t);
         char text[11];
