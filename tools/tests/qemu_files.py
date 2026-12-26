@@ -74,7 +74,7 @@ STRIDE = 240                                   # TERM_MAX_WIDTH in include/vga.h
 
 class Qemu:
     """img: the second IDE disk, or the arguments for all disks as a list."""
-    greeted = False
+    due = 1                                         # prompts to come: the first is that of the greeting
     def __init__(self, img):
         args = ["qemu-system-x86_64"] + (img if isinstance(img, list) else ["-drive", "file=%s,format=raw,index=0,media=disk" % os.path.join(ROOT, "ao-os.iso"),
                 "-drive", "file=%s,format=raw,if=ide,index=1" % img]) + ([] if "-m" in img else ["-m", "32"]) + ([] if "-smp" in img else ["-smp", os.environ.get("AO_SMP", "2")]) + ([] if "-cpu" in img else ["-cpu", SMAP]) + ["-accel", "tcg,tb-size=128", "-display", "none",      # it would reserve 1 GB each
@@ -92,26 +92,23 @@ class Qemu:
         except BaseException:
             self.p.kill()                               # it would keep the output open, and whoever reads it waiting
             raise
+    def send(self, c):
+        self.s.sendall((c + "\n").encode()); self.due += 1
     def cmd(self, c, wait=0):
-        """Done when the monitor shows its prompt again."""
-        if not self.greeted: time.sleep(0.5)            # the greeting has a prompt of its own
-        self.greeted = True
-        self.s.settimeout(0.001)
-        try:
-            while self.s.recv(65536): pass
-        except OSError: pass
+        """What the monitor answers. It shows a prompt after each command: those of the keys before this one can still be on their way."""
+        self.send(c)
         self.s.settimeout(60)
-        self.s.sendall((c + "\n").encode())
         out = b""
-        while not out.endswith(b"(qemu) "):
+        while out.count(b"(qemu) ") < self.due:
             more = self.s.recv(65536)
             if not more: break                          # it quit
             out += more
+        self.due = 0
         time.sleep(wait)
-        return out.decode(errors="ignore")
+        return (b"(qemu) " + out).split(b"(qemu) ")[-2].decode(errors="ignore")
     def type(self, text):
         for ch in text:
-            self.s.sendall(("sendkey %s 20\n" % KEYS.get(ch, ch)).encode()); time.sleep(PACE)
+            self.send("sendkey %s 20" % KEYS.get(ch, ch)); time.sleep(PACE)
     def screen(self):
         """The last 30 lines of the terminal. The screen is a framebuffer, so this reads the terminal's own
         history out of the kernel's memory (addresses from the symbol table; the kernel is identity-mapped)."""
@@ -172,7 +169,7 @@ def utf8(img):
         q.type("clear\n"); q.type("cat /utf8.txt\n"); time.sleep(3)
         text = q.screen().split("AO-OS")[0 if "cat /utf8" not in q.screen() else 1]
         shown = set(text) <= set(UTF8.decode() + "\n") and len(text) > 1000
-        q.type("edit /utf8.txt\n"); time.sleep(3); q.type("end"); q.s.sendall(b"sendkey esc 20\n"); time.sleep(3)
+        q.type("edit /utf8.txt\n"); time.sleep(3); q.type("end"); q.send("sendkey esc 20"); time.sleep(3)
     finally:
         q.close()
     kept = b"end" in open(img, "rb").read() and open(img, "rb").read().count(UTF8[:14]) >= 690     # some cross a sector's end
