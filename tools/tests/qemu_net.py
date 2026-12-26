@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The network under QEMU: IPv6 through a router (QEMU's own), between two computers without one, many connections at once, the firewall, and the settings.
+"""The network under QEMU: IPv6 through a router (QEMU's own), between two computers without one, many connections at once, TLS and its sessions, the firewall, and the settings.
 
-Needs what qemu_files.py needs, and ::1 on this computer. Usage: python tools/tests/qemu_net.py [part ...]
+Needs what qemu_files.py needs, ::1 on this computer, and openssl for the part tls. Usage: python tools/tests/qemu_net.py [part ...]
 """
-import http.server, os, re, shutil, socket, sys, threading, time
+import http.server, os, re, shutil, socket, ssl, subprocess, sys, threading, time
 import qemu_files
 from qemu_files import ROOT, SYMS, Qemu, program
 
@@ -21,9 +21,12 @@ class Page(http.server.BaseHTTPRequestHandler):
 
 class Server6(http.server.ThreadingHTTPServer): address_family = socket.AF_INET6
 
-def start(name, port, net):
+def start(name, port, net, patch=()):
+    """patch: [(symbol, bytes)] to write over in the kernel of this computer."""
     qemu_files.PORT = port
     disk = shutil.copy(os.path.join(ROOT, "ao-os.iso"), os.path.join(qemu_files.OUT, name + ".iso"))     # QEMU lets nobody else open it
+    with open(disk, "r+b") as f:
+        for symbol, data in patch: f.seek(7 * 512 + SYMS[symbol] - 0x100000); f.write(data)      # BOOT_KERNEL_LBA, linker.ld
     own = shutil.copy(os.path.join(qemu_files.OUT, "user.img"), os.path.join(qemu_files.OUT, name + ".img"))
     return Qemu(["-drive", "file=%s,format=raw,index=0,media=disk" % disk, "-drive", "file=%s,format=raw,if=ide,index=1" % own] + net)
 
@@ -121,7 +124,7 @@ def fetch(port, path="/"):
 
 def sockets():
     def serve(handle):
-        s = socket.create_server(("127.0.0.1", 0), backlog=32)
+        s = socket.create_server(("127.0.0.1", 0), backlog=64)
         def loop():
             while True: threading.Thread(target=handle, args=(s.accept()[0],), daemon=True).start()
         threading.Thread(target=loop, daemon=True).start()
@@ -241,12 +244,61 @@ def config():
         check("and DHCP is used", q, "netconf", r"ip: +10\.0\.2\.15 +\(DHCP\)")
     finally: q.close()
 
-PARTS = [router, two, sockets, firewall, config]
+def authority():
+    """A certificate for 10.0.2.2 from an authority of our own, and what makes it the first root in the kernel."""
+    at = lambda name: os.path.join(qemu_files.OUT, name)
+    def openssl(*args): return subprocess.run(("openssl",) + args, check=True, capture_output=True, cwd=qemu_files.OUT).stdout
+    open(at("tls.cnf"), "w").write("[req]\ndistinguished_name=dn\n[dn]\n[ca]\nbasicConstraints=critical,CA:TRUE\n[leaf]\nsubjectAltName=IP:10.0.2.2\n")
+    name = "/C=AO/O=AO OS/CN=Throw-away test 1"               # as long as the one it replaces
+    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "30", "-subj", name, "-config", "tls.cnf", "-extensions", "ca")
+    openssl("req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", "leaf.key", "-out", "leaf.csr", "-subj", "/CN=leaf", "-config", "tls.cnf")
+    openssl("x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-days", "10", "-extfile", "tls.cnf", "-extensions", "leaf", "-out", "leaf.pem")
+    openssl("x509", "-in", "ca.pem", "-pubkey", "-noout", "-out", "ca.pub")
+    cert, key = openssl("x509", "-in", "ca.pem", "-outform", "DER"), openssl("pkey", "-pubin", "-in", "ca.pub", "-outform", "DER")[4:]
+    subject = cert[cert.index(bytes.fromhex("3039310b3009060355040613")):][:59]
+    assert len(key) == 290 and subject.endswith(b"Throw-away test 1")
+    return at("leaf.pem"), at("leaf.key"), [("subject0", subject), ("spki0", key)]
+
+def tls():
+    pem, key, root = authority()
+    def serve(version, tickets):
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(pem, key)
+        context.minimum_version = context.maximum_version = version
+        if not tickets: context.options |= ssl.OP_NO_TICKET; context.num_tickets = 0
+        s, seen = socket.create_server(("127.0.0.1", 0), backlog=64), []
+        def one(raw):
+            try:
+                with context.wrap_socket(raw, server_side=True) as c:
+                    seen.append(c.session_reused)
+                    word = c.recv(1000)
+                    how = b"R" if c.session_reused else b"N"
+                    c.sendall(b"HTTP/1.0 200 OK\r\n\r\nsession " + how if word.startswith(b"GET") else how + word * 4000)
+                    c.unwrap().close()
+            except OSError as e: print("  server:", e, flush=True)
+        def loop():
+            while True: threading.Thread(target=one, args=(s.accept()[0],), daemon=True).start()
+        threading.Thread(target=loop, daemon=True).start()
+        return s.getsockname()[1], seen
+    q = start("tls", PORT + 10, ["-netdev", "user,id=n", "-device", "virtio-net-pci,netdev=n"], root)
+    try:
+        q.wait_boot(); q.type("cd /\n"); time.sleep(1)
+        for name, version in (("1.3", ssl.TLSVersion.TLSv1_3), ("1.2", ssl.TLSVersion.TLSv1_2)):
+            (often, seen), (never, fresh) = serve(version, True), serve(version, False)
+            check("TLS %s, one after another and at once" % name, q, "tls.aob 10.0.2.2 %d %d" % (often, never), r"^failures: 0 of tls", 180)
+            print("\n".join("     " + l for l in q.screen().splitlines() if " ok" in l or "ms" in l))
+            good("the server resumed %d of %d" % (sum(seen), len(seen)), sum(seen) >= 6 and not seen[0] and not any(fresh))
+            check("wget has none of the program's sessions", q, "wget https://10.0.2.2:%d/" % often, r"session N\s+HTTP 200", 40)
+            check("but its own", q, "wget https://10.0.2.2:%d/" % often, r"session R\s+HTTP 200", 40)
+        check("the shell answers", q, "echo still-here", r"^still-here")
+    finally: q.close()
+
+PARTS = [router, two, sockets, tls, firewall, config]
 
 def main():
     SYMS.update(qemu_files.kernel_symbols())
     qemu_files.OUT = os.path.join(ROOT, "build", "qemu-net" + "-".join([""] + sys.argv[1:]))
-    files = {"UDPPING AOB": program("udpping"), "SOCKETS AOB": program("sockets"), "LONG    TXT": LONG}
+    files = {"UDPPING AOB": program("udpping"), "SOCKETS AOB": program("sockets"), "TLS     AOB": program("tls"), "LONG    TXT": LONG}
     files.update({n.upper().ljust(8) + "AOB": program("../../../examples/" + n, called=n) for n in ("fetch", "httpd", "udpecho")})
     wanted = [p for p in PARTS if p.__name__ in sys.argv[1:] or len(sys.argv) == 1]
     qemu_files.make_disk(os.path.join(qemu_files.OUT, "user.img"), files)

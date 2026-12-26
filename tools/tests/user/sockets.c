@@ -3,7 +3,7 @@
 
 AO_NEEDS(AO_NET);
 
-#define MANY 10
+#define MANY 40
 #define EACH 30000
 
 static int failures;
@@ -67,7 +67,7 @@ void _start(void) {
     if (ao_lookup(ao_argv(1), to) < 1) { ao_println("failures: no address"); ao_exit(1); }
     int bad = echoes(&to[0]);
     if (bad) { ao_print("echoes gave "); ao_printint(bad); ao_print("\n"); }
-    check("ten at once", bad == 0);
+    check("forty at once", bad == 0);
 
     /* The times of one that is silent */
     int quiet = ao_connect_host(ao_argv(1), port(3)), start = ao_uptime();
