@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define MAX_PIPES     16
+#define MAX_PIPES     128
 #define PIPE_BUF_SIZE 4096
 
 /* Creates a pipe, with one user of each end. Returns its index (0..MAX_PIPES-1), or -1 if none free. */

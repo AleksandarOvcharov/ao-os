@@ -1,5 +1,6 @@
 #include "pipe.h"
 #include "ksignal.h"
+#include "pmm.h"
 #include "process.h"
 #include "entropy.h"
 
@@ -7,7 +8,7 @@
  * done something. */
 
 typedef struct {
-    uint8_t buf[PIPE_BUF_SIZE];
+    uint8_t* buf;                   /* PIPE_BUF_SIZE, while it is used */
     uint32_t head, tail, count;
     int readers, writers;           /* handles; free when both are 0 */
 } pipe_t;
@@ -21,6 +22,9 @@ int pipe_create(void) {
     uint64_t flags = arch_irq_save();
     for (int i = 0; i < MAX_PIPES; i++) {
         if (!pipes[i].readers && !pipes[i].writers) {
+            uint64_t page = pmm_get_free_pages() > PROCESS_SPARE_PAGES ? pmm_alloc_page() : 0;
+            if (!page) break;
+            pipes[i].buf = (uint8_t*)(uintptr_t)page;
             pipes[i].head = 0;
             pipes[i].tail = 0;
             pipes[i].count = 0;
@@ -96,6 +100,7 @@ static void count(int idx, int readers, int writers) {
     pipes[idx].readers += readers;
     pipes[idx].writers += writers;
     process_wake_all(&pipes[idx]);
+    if (!pipes[idx].readers && !pipes[idx].writers) pmm_free_page((uint64_t)(uintptr_t)pipes[idx].buf);
     arch_irq_restore(flags);
 }
 
