@@ -4,7 +4,7 @@
 extern schedule_device
 
 %assign n 0
-%rep 8                          ; DEVICE_VECTORS
+%rep 9                          ; DEVICE_VECTORS, and IRQ 14
 device_handler_ %+ n:
     ENTER_KERNEL
     mov rdi, rsp
@@ -19,7 +19,7 @@ section .data
 global device_handlers
 device_handlers:
 %assign n 0
-%rep 8
+%rep 9
     dq device_handler_ %+ n
 %assign n n + 1
 %endrep

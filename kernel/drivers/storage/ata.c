@@ -4,11 +4,15 @@
 #include "entropy.h"
 #include "timer.h"
 #include "disk.h"
+#include "pci.h"
 
 static int ata_available = 0;
 static uint32_t ata_sector_count = 0;
 static uint8_t ata_together[2] = { 1, 1 };  /* sectors that each drive has ready after one wait */
 static uint8_t ata_drive_select = 0xE0; /* 0xE0=master, 0xF0=slave */
+
+static int interrupts;                      /* they are on */
+static volatile int rang;
 
 #define ATA_TIMEOUT_MS 10000    /* a disk may have to start turning, or empty its own cache */
 #define ATA_POLLS 1000000
@@ -20,7 +24,7 @@ static void ata_settle(void) { for (int i = 0; i < 4; i++) inb(ATA_REG_STATUS); 
 static int ata_wait_bsy(void) {
     ata_settle();
     stopwatch_t t = stopwatch_start();
-    while (inb(ATA_REG_STATUS) & ATA_STATUS_BSY) if (disk_pause(&t, ATA_TIMEOUT_MS, 0) != 0) return -1;
+    while (inb(ATA_REG_STATUS) & ATA_STATUS_BSY) if (disk_pause(&t, ATA_TIMEOUT_MS, interrupts ? &rang : 0) != 0) return -1;
     return 0;
 }
 
@@ -49,6 +53,9 @@ static void ata_find_together(int slave) {
     outb(ATA_REG_COMMAND, ATA_CMD_SET_MANY);
     if (ata_wait_bsy() == 0 && !(inb(ATA_REG_STATUS) & ATA_STATUS_ERR)) ata_together[slave] = n;
 }
+
+/* Asking for its status tells the drive that it was heard. */
+static void answered(void) { inb(ATA_REG_STATUS); disk_rang(&rang); }
 
 void ata_init(void) {
     klog_info("Initializing ATA driver...");
@@ -85,6 +92,9 @@ void ata_init(void) {
     ata_find_together(1);
     ata_find_together(0);                       /* last: it stays chosen, and it is there */
     ata_available = 1;
+    outb(ATA_PRIMARY_CONTROL, 0);               /* they may come */
+    irq14_interrupt(answered);
+    interrupts = 1;
     klog_info("ATA driver initialized");
 }
 

@@ -5,6 +5,7 @@
 #include "pci.h"
 #include "apic.h"
 #include "idt.h"
+#include "io.h"
 #include "smp.h"
 
 #define COMMAND    0x04
@@ -13,8 +14,8 @@
 #define MSI_X      0x11
 #define TO         0xFEE00000u                  /* a processor's controller, its number from bit 12 on */
 
-extern const uint64_t device_handlers[DEVICE_VECTORS];          /* boot/interrupt/device.asm */
-static void (*wanted[DEVICE_VECTORS])(void);
+extern const uint64_t device_handlers[DEVICE_VECTORS + 1];          /* boot/interrupt/device.asm */
+static void (*wanted[DEVICE_VECTORS + 1])(void);
 uint32_t device_interrupts;                     /* how many came; the tests look at it */
 
 static uint32_t rd(const pci_device_t* dev, int at) { return pci_config_read32(dev->bus, dev->slot, dev->function, (uint8_t)at); }
@@ -58,5 +59,13 @@ int pci_interrupt(const pci_device_t* dev, void (*handler)(void)) {
 void pci_interrupted(uint64_t n) {
     device_interrupts++;
     wanted[n]();
-    apic_done();
+    if (n < DEVICE_VECTORS) { apic_done(); return; }
+    outb(0xA0, 0x20);
+    outb(0x20, 0x20);
+}
+
+void irq14_interrupt(void (*handler)(void)) {
+    wanted[DEVICE_VECTORS] = handler;
+    idt_set_gate(46, device_handlers[DEVICE_VECTORS], 0x08, 0x8E);
+    idt_unmask_irq(14);
 }

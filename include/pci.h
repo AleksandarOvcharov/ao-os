@@ -43,6 +43,7 @@ uint8_t pci_capability(const pci_device_t* dev, uint8_t id);    /* where it is i
  * It may process_wake_all(); one that sleeps urgently goes on at once then. Drivers that share a handler share its vector.
  * 0, or -1 if the device or the computer cannot (no MSI, no APIC): then the driver has to look for itself. */
 int pci_interrupt(const pci_device_t* dev, void (*handler)(void));
+void irq14_interrupt(void (*handler)(void));    /* the same for the old disk controller, which has a wire to the PIC */
 void pci_interrupted(uint64_t n);               /* the n-th vector came: only for schedule_device() */
 
 #endif
