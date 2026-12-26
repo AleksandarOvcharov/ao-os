@@ -8,6 +8,7 @@
 #include "iommu.h"
 #include "klog.h"
 #include "pmm.h"
+#include "spinlock.h"
 #include "string.h"
 
 /* The controller */
@@ -81,6 +82,7 @@ static disk_t disks[AHCI_DISKS];
 static int ndisks;
 static volatile uint8_t* controllers[CONTROLLERS];
 static int ncontrollers;
+static spinlock_t giving = SPINLOCK(LOCK_DEVICE);      /* a command is given in several steps, and an answer to the last one may come late */
 
 static uint32_t rd(volatile uint8_t* base, uint32_t r) { return *(volatile uint32_t*)(base + r); }
 static void wr(volatile uint8_t* base, uint32_t r, uint32_t v) { *(volatile uint32_t*)(base + r) = v; }
@@ -141,11 +143,12 @@ static int run(disk_t* d, uint8_t command, uint64_t lba, uint32_t count, int wri
     s->list[0].what = sizeof fis / 4 | (writes ? 1u << 6 : 0) | (bytes ? 1u << 16 : 0);
     s->list[0].moved = 0;
     s->list[0].command = (uintptr_t)s->command;
+    uint64_t flags = spin_lock(&giving);
     wr(d->port, P_EVENTS, 0xFFFFFFFF);
     d->rang = 0;
     if (d->interrupts) wr(d->port, P_WANTED, DONE | BROKEN);
-    asm volatile("" : : : "memory");
     wr(d->port, P_GIVEN, 1);
+    spin_unlock(&giving, flags);
     stopwatch_t t = stopwatch_start();
     int broken = 0;
     while (rd(d->port, P_GIVEN) & 1 && !(broken = (rd(d->port, P_EVENTS) & BROKEN) != 0))
@@ -155,16 +158,20 @@ static int run(disk_t* d, uint8_t command, uint64_t lba, uint32_t count, int wri
     return reset(d) == 0 ? 1 : -1;
 }
 
-/* It only holds the port back until the next command: what happened is for run(). */
+/* It only holds the port back until the next command: what happened is for run(), perhaps on another processor, which
+ * may have seen it already and given that command. */
 static void answered(void) {
     for (int c = 0; c < ncontrollers; c++) {
         uint32_t ports = rd(controllers[c], R_RANG);
+        wr(controllers[c], R_RANG, ports);
         for (int i = 0; i < ndisks; i++) {
             if (disks[i].base != controllers[c] || !(ports >> disks[i].number & 1)) continue;
-            wr(disks[i].port, P_WANTED, 0);
-            disk_rang(&disks[i].rang);
+            uint64_t flags = spin_lock(&giving);
+            int now = rd(disks[i].port, P_EVENTS) & (DONE | BROKEN);
+            if (now) wr(disks[i].port, P_WANTED, 0);
+            spin_unlock(&giving, flags);
+            if (now) disk_rang(&disks[i].rang);
         }
-        wr(controllers[c], R_RANG, ports);
     }
 }
 

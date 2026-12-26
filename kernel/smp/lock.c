@@ -52,12 +52,16 @@ void common_unlock(void) {
 }
 
 void common_hand_over(void) {
+    if (!waiting) return;
+    uint64_t flags = arch_irq_save();
     process_t* t = this_cpu()->current;
-    if (!waiting || !t || !t->common) return;
-    common_give();
-    /* Only one that is running can take it, and that takes it at once. */
-    for (uint64_t since = arch_cycles(); owner == FREE && arch_cycles() - since < PATIENCE / 10; ) asm volatile("pause");
-    common_take();
+    if (t && t->common) {
+        common_give();
+        /* Only one that is running can take it, and that takes it at once. */
+        for (uint64_t since = arch_cycles(); owner == FREE && arch_cycles() - since < PATIENCE / 10; ) asm volatile("pause");
+        common_take();
+    }
+    arch_irq_restore(flags);
 }
 
 void cpu_halt(void) {

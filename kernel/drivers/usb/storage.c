@@ -2,6 +2,7 @@
 #include "usb_internal.h"
 #include "klog.h"
 #include "kmutex.h"
+#include "smp.h"
 
 #define SECTOR 512
 #define DISKS 4
@@ -113,14 +114,19 @@ static disk_t* find(uint32_t number) {
 
 uint32_t usb_disk_next(uint32_t after) {
     uint32_t next = 0;
+    common_lock();
     for (int i = 0; i < DISKS; i++)
         if (disks[i].dev && disks[i].number > after && (!next || disks[i].number < next)) next = disks[i].number;
+    common_unlock();
     return next;
 }
 
 uint32_t usb_disk_sectors(uint32_t number) {
+    common_lock();
     const disk_t* k = find(number);
-    return k ? k->sectors : 0;
+    uint32_t sectors = k ? k->sectors : 0;
+    common_unlock();
+    return sectors;
 }
 
 uint32_t usb_disk_changes(void) { return changes; }
@@ -129,6 +135,7 @@ uint32_t usb_disk_changes(void) { return changes; }
 int usb_disk_transfer(uint32_t number, uint32_t lba, uint32_t count, uint8_t* in, const uint8_t* out) {
     uint8_t command[10] = { in ? 0x28 : 0x2A, 0, (uint8_t)(lba >> 24), (uint8_t)(lba >> 16), (uint8_t)(lba >> 8), (uint8_t)lba, 0, 0, (uint8_t)count };
     int r = -1;
+    common_lock();
     kmutex_lock(&in_use);
     entropy_event(ENTROPY_DISK);
     disk_t* k = find(number);
@@ -138,6 +145,7 @@ int usb_disk_transfer(uint32_t number, uint32_t lba, uint32_t count, uint8_t* in
         else if (r < 0 && xhci_unplugged(k->dev->hc, k->dev->root_port)) break;
     }
     kmutex_unlock(&in_use);
+    common_unlock();
     return r == 0 ? 0 : -1;
 }
 
@@ -145,6 +153,7 @@ int usb_disk_transfer(uint32_t number, uint32_t lba, uint32_t count, uint8_t* in
 int usb_disk_flush(uint32_t number) {
     static const uint8_t command[10] = { 0x35 };
     int r = -1;
+    common_lock();
     kmutex_lock(&in_use);
     disk_t* k = find(number);
     for (int i = 0; k && r != 0 && i < 3; i++) {
@@ -153,5 +162,6 @@ int usb_disk_flush(uint32_t number) {
         else if (r < 0 && xhci_unplugged(k->dev->hc, k->dev->root_port)) break;
     }
     kmutex_unlock(&in_use);
+    common_unlock();
     return r == 0 ? 0 : -1;
 }

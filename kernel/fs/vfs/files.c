@@ -1,6 +1,5 @@
 /* Files and folders, in whichever filesystem their path is. */
 #include "vfs_internal.h"
-#include "entropy.h"
 
 int vfs_create(const char* path, const char* data, uint32_t size) {
     place_t p;
@@ -15,20 +14,18 @@ int vfs_read(const char* path, char* buffer, uint32_t* size, uint32_t max_size) 
 }
 
 /* Whole-file stand-in for filesystems that only read and create whole files.
- * One shared buffer: the calls below run with interrupts off. */
+ * One shared buffer: whoever is here has the filesystem's lock. */
 static char whole_file[FS_MAX_FILESIZE];
 
 static int read_at_in(const vfs_ops_t* ops, const char* sub, uint32_t offset, char* buffer, uint32_t len) {
     if (ops->read_at) return ops->read_at(sub, offset, buffer, len);
     if (!ops->read) return -1;
-    uint64_t flags = arch_irq_save();
     uint32_t size = 0;
     int n = -1;
     if (ops->read(sub, whole_file, &size, sizeof(whole_file)) == 0) {
         n = offset >= size ? 0 : (int)(len < size - offset ? len : size - offset);
         if (n > 0) memcpy(buffer, whole_file + offset, (size_t)n);
     }
-    arch_irq_restore(flags);
     return n;
 }
 
@@ -41,7 +38,6 @@ int vfs_read_at(const char* path, uint32_t offset, char* buffer, uint32_t len) {
 static int write_at_in(const vfs_ops_t* ops, const char* sub, uint32_t offset, const char* data, uint32_t len) {
     if (ops->write_at) return ops->write_at(sub, offset, data, len);
     if (!ops->read || !ops->create) return -1;
-    uint64_t flags = arch_irq_save();
     uint32_t size = 0;
     int r = -1;
     if (ops->read(sub, whole_file, &size, sizeof(whole_file)) == 0 && offset <= size && len <= sizeof(whole_file) - offset) {
@@ -49,7 +45,6 @@ static int write_at_in(const vfs_ops_t* ops, const char* sub, uint32_t offset, c
         if (offset + len > size) size = offset + len;
         r = ops->create(sub, whole_file, size);
     }
-    arch_irq_restore(flags);
     return r;
 }
 

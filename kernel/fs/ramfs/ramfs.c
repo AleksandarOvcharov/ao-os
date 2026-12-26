@@ -14,23 +14,6 @@ static ramfs_file_t files[MAX_FILES];
 static int cwd_index = RAMFS_ROOT;
 static char cwd_path[FS_MAX_FILENAME] = "/";
 
-/* A background process may be reading a file (SYS_OPEN) when the shell
- * replaces or deletes it, so swapping and copying contents is done with
- * interrupts off. */
-#ifdef RAMFS_HOST_TEST
-static uint64_t lock(void) { return 0; }
-static void unlock(uint64_t flags) { (void)flags; }
-#else
-static uint64_t lock(void) {
-    uint64_t flags;
-    asm volatile("pushfq; popq %0; cli" : "=r"(flags) : : "memory");
-    return flags;
-}
-static void unlock(uint64_t flags) {
-    asm volatile("pushq %0; popfq" : : "r"(flags) : "memory", "cc");
-}
-#endif
-
 /* Contents: small ones from the kernel's heap (1 MiB for everything), big ones in whole pages. */
 #define BIG 0x10000
 
@@ -95,29 +78,23 @@ int ramfs_create(const char* name, const char* data, uint32_t size) {
      * keeps what it had. */
     char* copy = 0;
     if (size) {
-        uint64_t flags = lock();
         copy = take(size);
-        unlock(flags);
         if (!copy) return -1;
         memcpy(copy, data, size);
     }
 
-    uint64_t flags = lock();
     if (i < 0) i = alloc_entry(name, 0);
     if (i < 0) {
         give_back(copy, size);
-        unlock(flags);
         return -1;
     }
     give_back(files[i].data, files[i].size);
     files[i].data = copy;
     files[i].size = size;
-    unlock(flags);
     return 0;
 }
 
 int ramfs_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size) {
-    uint64_t flags = lock();
     int i = find(name);
     int result = -1;
     if (i >= 0 && !files[i].is_directory) {
@@ -127,35 +104,29 @@ int ramfs_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size
             result = 0;
         }
     }
-    unlock(flags);
     return result;
 }
 
 /* Up to len bytes from offset: the count, 0 at the end, -1 if there is no such file. */
 int ramfs_read_at(const char* name, uint32_t offset, char* buffer, uint32_t len) {
-    uint64_t flags = lock();
     int i = find(name);
     int n = -1;
     if (i >= 0 && !files[i].is_directory) {
         n = offset >= files[i].size ? 0 : (int)(len < files[i].size - offset ? len : files[i].size - offset);
         if (n > 0) memcpy(buffer, files[i].data + offset, (size_t)n);
     }
-    unlock(flags);
     return n;
 }
 
 /* Replaces bytes at offset (at most the end of the file) and adds what runs past it. */
 int ramfs_write_at(const char* name, uint32_t offset, const char* data, uint32_t len) {
-    uint64_t flags = lock();
     int i = find(name);
     if (i < 0 || files[i].is_directory || offset > files[i].size || len > RAMFS_MAX_BYTES - offset) {
-        unlock(flags);
         return -1;
     }
     if (offset + len > files[i].size) {           /* grow: the old contents stay if memory runs out */
         char* bigger = take(offset + len);
         if (!bigger) {
-            unlock(flags);
             return -1;
         }
         if (files[i].size) memcpy(bigger, files[i].data, files[i].size);
@@ -164,20 +135,16 @@ int ramfs_write_at(const char* name, uint32_t offset, const char* data, uint32_t
         files[i].size = offset + len;
     }
     if (len) memcpy(files[i].data + offset, data, len);
-    unlock(flags);
     return 0;
 }
 
 int ramfs_delete(const char* name) {
-    uint64_t flags = lock();
     int i = find(name);
     if (i < 0 || files[i].is_directory) {
-        unlock(flags);
         return -1;
     }
     give_back(files[i].data, files[i].size);
     memset(&files[i], 0, sizeof(files[i]));
-    unlock(flags);
     return 0;
 }
 
@@ -212,14 +179,12 @@ int ramfs_rmdir(const char* name) {
 }
 
 int ramfs_rename(const char* from, const char* to) {
-    uint64_t flags = lock();
     int i = find(from), taken = find(to);
     int ok = i >= 0 && valid_name(to) && (taken < 0 || taken == i);
     if (ok) {
         memset(files[i].name, 0, MAX_FILENAME);
         strncpy(files[i].name, to, MAX_FILENAME - 1);
     }
-    unlock(flags);
     return ok ? 0 : -1;
 }
 
