@@ -1,9 +1,9 @@
-/* Several connections at once, without waiting for any:  sockets.aob <address> <echo port> <silent port> <closed port> */
+/* Several connections at once, without waiting for any:  sockets.aob <address> <echo port> <silent port> <closed port> [how many, else 10] */
 #include "ao.h"
 
 AO_NEEDS(AO_NET);
 
-#define MANY 40
+#define MOST 40
 #define EACH 30000
 
 static int failures;
@@ -23,18 +23,18 @@ static uint16_t port(int arg) {
 static char byte(int who, int at) { return (char)(at * 7 + (at >> 8) + who * 31); }
 
 /* Each sends its own bytes and gets them back, all at the same time. */
-static int echoes(const ao_addr_t* to) {
-    ao_poll_t list[MANY];
-    int sent[MANY] = {0}, got[MANY] = {0}, open = MANY, most = 0;
+static int echoes(const ao_addr_t* to, int many) {
+    ao_poll_t list[MOST];
+    int sent[MOST] = {0}, got[MOST] = {0}, open = many, most = 0;
     static char buf[4000];
-    for (int i = 0; i < MANY; i++) {
+    for (int i = 0; i < many; i++) {
         list[i] = (ao_poll_t){ .sock = ao_connect_start(to, port(2)), .want = AO_POLL_OUT };
         if (list[i].sock < 0 || ao_nonblocking(list[i].sock) != 0) return 1;
     }
     while (open) {
-        if (ao_poll(list, MANY, 2000) <= 0) return 2;
+        if (ao_poll(list, many, 2000) <= 0) return 2;
         int busy = 0;
-        for (int i = 0; i < MANY; i++) {
+        for (int i = 0; i < many; i++) {
             if (list[i].sock < 0) continue;
             if (list[i].ready & AO_POLL_ERR) return 3;
             if (list[i].ready & AO_POLL_OUT) {
@@ -65,9 +65,9 @@ void _start(void) {
     ao_addr_t to[2];
     char c;
     if (ao_lookup(ao_argv(1), to) < 1) { ao_println("failures: no address"); ao_exit(1); }
-    int bad = echoes(&to[0]);
+    int bad = echoes(&to[0], ao_argc() > 5 ? port(5) : 10);
     if (bad) { ao_print("echoes gave "); ao_printint(bad); ao_print("\n"); }
-    check("forty at once", bad == 0);
+    check("many at once", bad == 0);
 
     /* The times of one that is silent */
     int quiet = ao_connect_host(ao_argv(1), port(3)), start = ao_uptime();

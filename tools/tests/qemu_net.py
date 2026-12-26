@@ -122,26 +122,28 @@ def fetch(port, path="/"):
         if not more: return got
         got += more
 
+def listen(handle):
+    s = socket.create_server(("127.0.0.1", 0), backlog=64)
+    def loop():
+        while True: threading.Thread(target=handle, args=(s.accept()[0],), daemon=True).start()
+    threading.Thread(target=loop, daemon=True).start()
+    return s.getsockname()[1]
+
+def echo(c):
+    time.sleep(0.3)                        # so that all are open before the first is done
+    while True:
+        data = c.recv(3000)
+        if not data: return
+        c.sendall(data); time.sleep(0.01)
+
 def sockets():
-    def serve(handle):
-        s = socket.create_server(("127.0.0.1", 0), backlog=64)
-        def loop():
-            while True: threading.Thread(target=handle, args=(s.accept()[0],), daemon=True).start()
-        threading.Thread(target=loop, daemon=True).start()
-        return s.getsockname()[1]
-    def echo(c):
-        time.sleep(0.3)                        # so that all are open before the first is done
-        while True:
-            data = c.recv(3000)
-            if not data: return
-            c.sendall(data); time.sleep(0.01)
     kept = []
     with socket.socket() as s: s.bind(("127.0.0.1", 0)); closed = s.getsockname()[1]
     outside = PORT + 200
     q = start("sockets", PORT + 4, ["-netdev", "user,id=n,hostfwd=tcp:127.0.0.1:%d-:80" % outside, "-device", "ne2k_pci,netdev=n"])
     try:
         q.wait_boot(); q.type("cd /\n"); time.sleep(1)
-        check("a program with many sockets", q, "sockets.aob 10.0.2.2 %d %d %d" % (serve(echo), serve(kept.append), closed), r"^failures: 0 of sockets", 90)
+        check("a program with many sockets", q, "sockets.aob 10.0.2.2 %d %d %d" % (listen(echo), listen(kept.append), closed), r"^failures: 0 of sockets", 90)
         background(q, "httpd.aob &")
         slow = [socket.create_connection(("127.0.0.1", outside), 20) for _ in range(3)]
         for s in slow: s.sendall(b"GET /lo")                  # and then nothing for a while
@@ -290,6 +292,10 @@ def tls():
             good("the server resumed %d of %d" % (sum(seen), len(seen)), sum(seen) >= 6 and not seen[0] and not any(fresh))
             check("wget has none of the program's sessions", q, "wget https://10.0.2.2:%d/" % often, r"session N\s+HTTP 200", 40)
             check("but its own", q, "wget https://10.0.2.2:%d/" % often, r"session R\s+HTTP 200", 40)
+        # Not with the NE2000: what forty send at once is more than its memory holds
+        kept = []
+        with socket.socket() as s: s.bind(("127.0.0.1", 0)); closed = s.getsockname()[1]
+        check("forty sockets", q, "sockets.aob 10.0.2.2 %d %d %d 40" % (listen(echo), listen(kept.append), closed), r"^failures: 0 of sockets", 90)
         check("the shell answers", q, "echo still-here", r"^still-here")
     finally: q.close()
 
