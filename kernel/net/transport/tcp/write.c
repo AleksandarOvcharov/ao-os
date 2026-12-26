@@ -15,8 +15,10 @@ static uint32_t umin(uint32_t a, uint32_t b) { return a < b ? a : b; }
 static uint32_t umax(uint32_t a, uint32_t b) { return a > b ? a : b; }
 
 void tcp_send_begin(const tcp_conn_t* c, tcp_sender_t* s, const uint8_t* bytes, uint32_t len) {
+    /* What follows at once need not start slowly again: RFC 5681 4.1. */
+    int known = c->cwnd && timer_get_ticks() - c->sent < RTO_TICKS;
     *s = (tcp_sender_t){ .bytes = bytes, .base = c->snd_nxt, .end = c->snd_nxt + len, .acked = c->snd_nxt, .recover = c->snd_nxt,
-                         .cwnd = 3u * c->mss, .ssthresh = CWND_MAX, .rto = RTO_TICKS, .deadline = timer_get_ticks() + RTO_TICKS };
+                         .cwnd = known ? umax(c->cwnd, 3u * c->mss) : 3u * c->mss, .ssthresh = known ? c->ssthresh : CWND_MAX, .rto = RTO_TICKS, .deadline = timer_get_ticks() + RTO_TICKS };
 }
 
 int tcp_send_step(tcp_conn_t* c, tcp_sender_t* s) {
@@ -33,7 +35,10 @@ int tcp_send_step(tcp_conn_t* c, tcp_sender_t* s) {
         s->rto = RTO_TICKS;
         s->deadline = timer_get_ticks() + s->rto;
     }
-    if (!seq_lt(s->acked, s->end)) return 0;
+    if (!seq_lt(s->acked, s->end)) {
+        c->cwnd = s->cwnd; c->ssthresh = s->ssthresh; c->sent = timer_get_ticks();
+        return 0;
+    }
     if (seq_lt(c->snd_nxt, una)) c->snd_nxt = una;
 
     if (c->dup_acks >= 3 && seq_le(s->recover, una)) {        /* fast retransmit */

@@ -69,6 +69,8 @@ typedef struct {
     volatile int dup_acks;
     uint32_t rcv_nxt;
     uint16_t mss;
+    uint32_t cwnd, ssthresh;     /* what the way carried when the last piece had arrived, */
+    uint32_t sent;               /* and the tick of that */
     int fin_received;
     int reset;
     uint8_t* rx;                 /* TCP_RX_SIZE bytes, a ring */

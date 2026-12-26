@@ -26,7 +26,8 @@ int net_source(net_addr_t dst, net_addr_t* src) { (void)dst; *src = net_v4(net_c
 static uint32_t ticks;
 uint32_t timer_get_ticks(void) { return ++ticks / 4; }
 
-static struct { uint32_t ack; uint16_t win; int syn; } acks[QUEUE];
+static uint32_t far_away;        /* ticks until an answer is here */
+static struct { uint32_t ack, when; uint16_t win; int syn; } acks[QUEUE];
 static int ack_head, ack_tail;
 static uint8_t received[TOTAL];
 static uint32_t peer_next, peer_got, peer_window;
@@ -39,6 +40,7 @@ static void queue_ack(int syn) {
     acks[ack_tail].ack = peer_next;
     acks[ack_tail].win = window_shut_until > (int)ticks ? 0 : (uint16_t)peer_window;
     acks[ack_tail].syn = syn;
+    acks[ack_tail].when = ticks + 4 * far_away;
     ack_tail = (ack_tail + 1) % QUEUE;
 }
 
@@ -70,7 +72,7 @@ int net_transmit(net_addr_t src, net_addr_t dst, uint8_t proto, const void* payl
 
 /* Delivers one queued ACK back into the stack, as a real segment. */
 int net_poll(void) {
-    if (ack_head == ack_tail) return 0;
+    if (ack_head == ack_tail || (int32_t)(ticks - acks[ack_head].when) < 0) return 0;
     tcp_conn_t* c = &tcp_conns[0];
     uint8_t t[24] = {0};
     int syn = acks[ack_head].syn;
@@ -144,6 +146,23 @@ int main(void) {
     CHECK(transfer(20000, 2000, 0, 0) == 20000);          /* window of little over one segment */
     CHECK(max_flight <= 2000 && t_memcmp(received, data, 20000) == 0);
 
+    /* 50 ms away, in pieces as system calls send them: not each has to find out again how much the way carries. */
+    far_away = 5;
+    uint32_t began = ticks;
+    CHECK(transfer(TOTAL, 65535, 0, 0) == TOTAL);
+    uint32_t whole = (ticks - began) / 4;
+    began = ticks;
+    CHECK(transfer(16384, 65535, 0, 0) == 16384);
+    for (uint32_t at = 16384, n; at < TOTAL; at += n) {
+        n = TOTAL - at < 16384 ? TOTAL - at : 16384;
+        CHECK(net_tcp_write(0, data + at, n) == (int)n);
+    }
+    uint32_t pieces = (ticks - began) / 4;
+    CHECK(t_memcmp(received, data, TOTAL) == 0);
+    printf("  %u ticks in one piece, %u in pieces\n", (unsigned)whole, (unsigned)pieces);
+    CHECK(pieces < 2 * whole);                            /* at least one way there and back for each */
+    far_away = 0;
+
     CHECK(transfer(1, 65535, 0, 0) == 1);
     CHECK(peer_got == 1);
 
@@ -175,7 +194,7 @@ int main(void) {
         no_neighbour = !far;
         CHECK(net_parse_addr("2001:db8::dead", &peer.a[0]));
         dead = 1;
-        uint32_t began = ticks / 4;
+        began = ticks / 4;
         int n = net_tcp_start(peer.a[0], 80, 5);
         for (int i = 0; !net_tcp_ready(n) && i < 5000; i++) { ticks += 4; tcp_tick(); }
         CHECK(net_tcp_ready(n) & NET_READY_ERR);
