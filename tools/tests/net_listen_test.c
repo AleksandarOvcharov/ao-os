@@ -141,6 +141,12 @@ int main(void) {
     CHECK(tcp_conns[h].mss == 1400);
     CHECK(net_tcp_read(h, buf, sizeof(buf), 5) == 5 && t_memcmp(buf, "hello", 5) == 0);
 
+    /* What nobody sent cannot have arrived: neither the byte after the last, nor half the numbers away. */
+    uint32_t una = tcp_conns[h].snd_una;
+    inject(4000, 80, TCP_FLAG_ACK, 5006, una + 1, 0);
+    inject(4000, 80, TCP_FLAG_ACK, 5006, una + 0x80000000u, 0);
+    CHECK(tcp_conns[h].snd_una == una);
+
     auto_ack = 1;
     ack_sport = 4000;
     CHECK(net_tcp_write(h, "world", 5) == 5);

@@ -87,7 +87,7 @@ void tcp_input(net_addr_t src, net_addr_t dst, const uint8_t* tcp, uint16_t tcp_
 
     /* ACK processing. */
     if (flags & TCP_FLAG_ACK) {
-        if (seq_le(c->snd_una, seg_ack) && seq_le(seg_ack, c->snd_max)) {
+        if (seg_ack - c->snd_una <= c->snd_max - c->snd_una) {      /* not seq_le: a number 2^31 away is on both sides */
             /* A duplicate ACK says a later segment arrived but not the next one. */
             if (seg_ack == c->snd_una && seg_ack != c->snd_max && !plen && !fin && win == c->snd_wnd)
                 c->dup_acks++;
