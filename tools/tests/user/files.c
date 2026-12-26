@@ -128,6 +128,21 @@ void _start(void) {
     static ao_dirent_t batch[32];
     check("readdir-batch", count <= 32 && ao_readdir_n(0, batch, 32) == count && ao_readdir_n(count, batch, 8) == 0
           && ao_readdir_n(count - 1, batch, 8) == 1);
+
+    /* names are UTF-8: whole for ao_readdir(), cut between two letters for programs from before */
+    char name[81];
+    for (int i = 0; i < 80; i += 2) { name[i] = '\xD0'; name[i + 1] = '\xB6'; }
+    name[80] = '\0';
+    check("name-damaged", ao_write_file("\xC6.txt", "x", 1) == -1 && ao_write_file("a\xD0", "x", 1) == -1 && ao_open("\xC0\xAE") == -1);
+    if (ao_write_file(name, "x", 1) == 0) {                 /* the ramfs has no names that long */
+        ao_short_dirent_t cut;
+        int whole = 0, before = 0;
+        for (int i = 0; ao_readdir(i, &e) == 1 && syscall(SYS_READDIR, (uint64_t)i, (uint64_t)&cut, 1) == 1; i++) {
+            whole |= ao_strcmp(e.name, name) == 0;
+            before |= ao_strlen(cut.name) == 62 && cut.size == 1;
+        }
+        check("name-long", whole && before && ao_unlink(name) == 0);
+    }
     check("unlink", ao_unlink("big.dat") == 0 && ao_open("big.dat") == -1 && ao_unlink("big.dat") == -1);
     ao_unlink("made.dat");
 

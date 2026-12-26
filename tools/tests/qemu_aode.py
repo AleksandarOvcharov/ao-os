@@ -35,7 +35,7 @@ def run(part):
     if part is folders: qemu_files.make_disk(empty, {"MINE    TXT": b"mine\n"})
     if part is cyrillic:
         text = "\u0437\u0434\u0440\u0430\u0432\u0435\u0439 \u201e\u4e2d\u201c\n".encode()
-        qemu_files.make_disk(empty, {"ODD     TXT": text, "UTF8    TXT": text[:15]})
+        qemu_files.make_disk(empty, {"ODD     TXT": text, "UTF8    TXT": text[:15], "OLD     TXT": text[:14].decode().encode("cp1251")})
     if part is busy: qemu_files.make_disk(empty, {"LOOP    AOB": LOOP})
     more = []
     if part in (browser, weather, bar): more += ["-netdev", "user,id=n", "-device", "ne2k_pci,netdev=n"]

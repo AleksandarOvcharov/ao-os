@@ -114,7 +114,7 @@ def closing(q):
 def cyrillic(q):
     word, page = "\u0437\u0434\u0440\u0430\u0432\u0435\u0439", "\u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0430"
     q.wait_boot()
-    q.say("cat /odd.txt", "\n" + word + "  \u4e2d")                  # the terminal keeps what its font does not have
+    q.say("cat /odd.txt", "\n" + word + " \u201e\u4e2d\u201c")                  # the terminal keeps what its font does not have
     q.type("clear\n"); q.type("echo "); q.key("alt-shift"); q.type("zdrawej"); q.key("alt-shift"); q.type(" abc\n"); time.sleep(0.5); q.shot("shell")
     q.check("Alt+Shift changes the letters", "\n" + word + " abc" in q.screen())
     q.type("keyb bg\n"); q.type("write "); q.type("PISMO.txt"); q.type(" strANica\n"); time.sleep(0.5); q.type("clear\n")
@@ -136,6 +136,22 @@ def cyrillic(q):
     q.check("a UTF-8 file stays UTF-8", "\u0411\u044a\u043b\u0433\u0430\u0440\u0438\u044f".encode() in data)
     q.check("a new file is UTF-8", page.encode() in data and page.encode("cp1251") not in data)
     q.check("a name is on the disk in Unicode", "\u041f\u0418\u0421\u041c\u041e".encode("utf-16-le")[:10] in data)
+
+    def bg(text): q.key("alt-shift"); q.type(text); q.key("alt-shift")
+    q.click(*icon("notepad"), 2); time.sleep(1)
+    q.key("ctrl-o"); q.type("/old.txt\n"); time.sleep(0.5); q.key("pgup"); bg("nowo "); q.key("ctrl-s"); time.sleep(1); q.key("ctrl-q"); time.sleep(1)
+    q.say("cat /old.txt", "\n\u043d\u043e\u0432\u043e " + word)
+    q.type("edit /old.txt\n"); time.sleep(1); q.key("home"); bg("da "); q.key("esc"); time.sleep(1)
+    q.check("a file from before UTF-8 stays as it was", ("\u0434\u0430 \u043d\u043e\u0432\u043e " + word).encode("cp1251") in open(q.disk, "rb").read())
+
+    q.say("ls", "\u041f\u0418\u0421\u041c\u041e.txt")
+    q.type("mv "); bg("PISMO"); q.type(".txt "); bg("drugo"); q.type(".txt\n"); time.sleep(1)
+    q.say("ls", "\u0434\u0440\u0443\u0433\u043e.txt"); q.check("a Cyrillic name can be changed", "\u041f\u0418\u0421\u041c\u041e" not in q.screen())
+    q.type("mkdir "); bg("papka"); q.type("\ncp "); bg("drugo"); q.type(".txt "); bg("papka/kopie"); q.type("\n"); time.sleep(1)
+    q.type("aode exit\n"); time.sleep(2); q.type("reboot\n"); time.sleep(3); q.wait_boot()
+    q.say("ls", "\u0434\u0440\u0443\u0433\u043e.txt")
+    q.type("clear\ncd "); bg("PAPKA"); q.type("\ncat "); bg("kop\t"); q.type("\n")
+    q.check("and it is all there after a restart", q.wait_for("\none", 5) and "cat \u043a\u043e\u043f\u0438\u0435" in q.screen())
 
 def folders(q):
     """A disk with nothing but a file on it gets the system's folders at the first start."""

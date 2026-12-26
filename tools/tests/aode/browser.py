@@ -12,6 +12,8 @@ class Site(http.server.BaseHTTPRequestHandler):
         "/sub/next.html?a=1&b=2": "<title>\u0421\u0442\u0440\u0430\u043d\u0438\u0446\u0430</title><p><a href='../'>up</a>".encode(),
         "/form": b"<title>Form</title><form action=/find><input name=q><input type=checkbox name=c><select name=s><option>one<option>two</select>"
                  b"<input type=submit value=Find></form><form action=/form method=post><input type=password name=p><button name=b value=1>Go</button></form>",
+        "/1251": "<title>\u0421\u0442\u0430\u0440\u0430</title><form action=/find><input name=q value='\u0436'><input type=hidden name=t value='\u0444'></form>".encode("cp1251"),
+        "/utf8": "<title>\u041d\u043e\u0432\u0430</title><form action=/find><input name=q value='\u0436'><input type=hidden name=t value='\u0444'></form>".encode(),
         "/new": b"<title>Moved here</title>x", "/cut": b"<title>Cut</title>x",
         "/long": b"<title>Long</title>" + b"<p>line" * 500 + b"<h2 id=there>There</h2>" + b"<p>line" * 500, "/file": b"\0\1\2",
     }
@@ -94,6 +96,10 @@ def browser(q):
     [q.key("tab") for _ in range(5)]; q.type("x&y\n"); q.check("the answer to it", titled("Thanks") and Site.asked == [0, form])
     q.key("ctrl-r"); time.sleep(1); q.check("it is not sent again without asking", len(Site.asked) == 2); q.type("n")
     q.key("backspace"); q.check("back to the form", titled("Form"))
+    for page, name, sent in ("/1251", "\u0421\u0442\u0430\u0440\u0430", "%E6%F9&t=%F4"), ("/utf8", "\u041d\u043e\u0432\u0430", "%D0%B6%D1%89&t=%D1%84"):
+        q.key("ctrl-l"); q.type("http://" + home + page + "\n"); q.check("a Cyrillic page: " + page, titled(name)); del Site.asked[:]
+        q.key("tab"); q.key("alt-shift"); q.key("bracket_right"); q.key("alt-shift"); q.shot(page[1:]); q.key("ret")
+        q.check("its form is sent in its own letters", titled("404") and Site.asked == [("/find?q=" + sent, home)] or print(Site.asked))
     q.key("ctrl-l"); q.type("http://" + home + "/login\n"); titled("Log in"); del Site.asked[:]
     q.key("tab"); q.type("me"); q.key("tab"); q.type("pw\n"); q.check("logging in works", titled("Welcome"))
     q.check("with the cookies the server gave", Site.asked == [("/login", None), (b"u=me&p=pw", "http://" + home), ("/login", "theme=dark; sid=a1b2")] or print(Site.asked))
