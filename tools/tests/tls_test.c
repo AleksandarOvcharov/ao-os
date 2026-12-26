@@ -2,6 +2,7 @@
  *   tls_test vectors                        published test vectors
  *   tls_test random                         the generator and its seeding
  *   tls_test verify ALG pub.der msg sig     one signature made by openssl
+ *   tls_test damage leaf.der inter.der pub.der msg sig     what a server sends, damaged
  *   tls_test get HOST PORT PATH out         HTTPS GET against 127.0.0.1
  * The kernel's TCP, timer and clock are replaced by sockets and libc. */
 #include <stdio.h>
@@ -218,6 +219,80 @@ static int verify(char** argv) {
     return tls_check_signature(&key, alg, msg, mn, s) == 0 ? 3 : 0;
 }
 
+static void damage(uint8_t* p, size_t len) {
+    static const uint8_t nasty[] = {0, 1, 0x7F, 0x80, 0x82, 0xFF};
+    for (int n = 1 + rand() % 3; n; n--) p[(size_t)rand() % len] = rand() % 2 ? nasty[rand() % 6] : (uint8_t)rand();
+}
+
+/* With nothing behind it that could be read unnoticed. */
+static uint8_t* alone(const uint8_t* p, size_t len) {
+    uint8_t* copy = malloc(len ? len : 1);
+    if (!copy) exit(2);
+    memcpy(copy, p, len);
+    return copy;
+}
+
+/* Anything may be refused, but nothing may crash or hang, and no certificate may be believed that was changed. */
+static int damaged(char** argv) {
+    static uint8_t der[2][2048], list[5000], pub[2048], msg[4096], sig[1024];
+    size_t n[2], len = 8, pn = slurp(argv[2], pub, sizeof(pub)), mn = slurp(argv[3], msg, sizeof(msg)), sn = slurp(argv[4], sig, sizeof(sig));
+    cert_t good, c;
+    int parsed = 0, believed = 0, hellos = 0;
+    const pubkey_t* key;
+    srand(1);
+    for (int i = 0; i < 2; i++) {                 /* the message Certificate of TLS 1.3 */
+        n[i] = slurp(argv[i], der[i], sizeof(der[i]));
+        list[len++] = 0; list[len++] = (uint8_t)(n[i] >> 8); list[len++] = (uint8_t)n[i];
+        memcpy(list + len, der[i], n[i]);
+        len += n[i] + 2;                          /* no extensions */
+    }
+    list[6] = (uint8_t)((len - 8) >> 8); list[7] = (uint8_t)(len - 8);
+    if (tls_server_certificate(list, (uint32_t)len, 1, "ao.test", &key) || x509_parse(der[0], n[0], &good)) { printf("FAIL: the undamaged chain: %s\n", tls_error()); return 1; }
+
+    for (int i = 0; i < 40000; i++) {
+        size_t cut = rand() % 4 ? n[i % 2] : (size_t)rand() % n[i % 2];
+        uint8_t* copy = alone(der[i % 2], cut);
+        if (cut) damage(copy, cut);
+        if (x509_parse(copy, cut, &c) == 0) {
+            parsed++;
+            tls_host_matches(&c, "a.wild.ao.test"); tls_host_matches(&c, "127.0.0.1"); tls_host_matches(&c, "::1");
+        }
+        free(copy);
+
+        static tls_keys_t keys;                   /* its session is all zeros, and so is the server's echo */
+        static const uint8_t extensions[] = {0, 0x2b, 0, 2, 3, 4, 0, 0x33, 0, 36, 0, 0x1d, 0, 32};
+        server_hello_t hello;
+        uint8_t m[4 + 2 + 32 + 33 + 3 + 2 + 46] = {HS_SERVER_HELLO, 0, 0, 0, 3, 3};
+        memset(m + 6, 7, 32);
+        m[38] = 32; m[71] = 0x13; m[72] = 1; m[75] = 46;
+        memcpy(m + 76, extensions, sizeof(extensions));
+        if (rand() % 8) damage(m + 4, sizeof(m) - 4);
+        cut = rand() % 4 ? sizeof(m) : 4 + (size_t)rand() % (sizeof(m) - 4);
+        copy = alone(m, cut);
+        hellos += tls_server_hello(copy, (uint32_t)cut, &keys, &hello) == 0;
+        free(copy);
+    }
+    for (int i = 0; i < 300; i++) {
+        uint8_t* copy = alone(list, len);
+        damage(copy + 4, len - 4);
+        if (tls_server_certificate(copy, (uint32_t)len, 1, "ao.test", &key) == 0) {
+            believed++;
+            if (x509_parse(copy + 11, n[0], &c) || c.tbs.n != good.tbs.n || memcmp(c.tbs.p, good.tbs.p, good.tbs.n)) { printf("FAIL: a changed certificate was believed\n"); return 1; }
+        }
+        free(copy);
+
+        copy = alone(pub, pn);                    /* the server chooses its key and the signature */
+        uint8_t* s = alone(sig, sn);
+        damage(i % 2 ? copy : s, i % 2 ? pn : sn);
+        span_t in = { copy, pn }, spki, signature = { s, sn };
+        pubkey_t k;
+        if (!der_expect(&in, DER_SEQUENCE, &spki) && !x509_parse_key(spki, &k)) tls_check_signature(&k, SIG_RSA_SHA256, msg, mn, signature);
+        free(copy); free(s);
+    }
+    printf("damaged: %d certificates read, %d chains believed, %d hellos taken\n", parsed, believed, hellos);
+    return !(parsed > 1000 && hellos > 1000);
+}
+
 static int get(const char* host, int port, const char* path, const char* out) {
     char request[512];
     static uint8_t buf[4096];
@@ -283,6 +358,7 @@ int main(int argc, char** argv) {
     }
     if (argc == 2 && strcmp(argv[1], "random") == 0) return randomness();
     if (argc == 6 && strcmp(argv[1], "verify") == 0) return verify(argv + 2);
+    if (argc == 7 && strcmp(argv[1], "damage") == 0) return damaged(argv + 2);
     if (argc == 5 && strcmp(argv[1], "many") == 0) return many(argv[2], atoi(argv[3]), argv[4]);
     if (argc == 6 && strcmp(argv[1], "get") == 0) return get(argv[2], atoi(argv[3]), argv[4], argv[5]);
     return 2;

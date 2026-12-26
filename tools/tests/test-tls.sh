@@ -102,6 +102,11 @@ for i in 1 2 3 4 5 6 7 8; do       # several: r and s vary in length
 done
 echo "signatures: ok"
 
+# ── What a server sends, damaged ─────────────────────────────────────────
+check 401 leafrsa sha256
+for c in leafrsa inter; do quiet openssl x509 -in $c.pem -outform DER -out $c.der; done
+./tls_test damage leafrsa.der inter.der pub.der msg sig
+
 # ── Handshakes ───────────────────────────────────────────────────────────
 "$PY" - <<'EOF'
 import random
