@@ -61,7 +61,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-apps test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory test-qemu-process test-qemu-disk test-qemu-net host-tools
+.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-apps test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory test-qemu-process test-qemu-disk test-qemu-net test-qemu-hardware host-tools
 
 all: iso
 
@@ -257,6 +257,10 @@ test-qemu-memory: iso host-tools
 # IPv6: through a router, and between two computers
 test-qemu-net: iso host-tools
 	$$(command -v python3 || echo python) tools/tests/qemu_net.py
+
+# Switching off and restarting
+test-qemu-hardware: iso host-tools
+	$$(command -v python3 || echo python) tools/tests/qemu_hardware.py
 
 # Threads, pipes, the handles of children and the C library, with one processor and with four
 test-qemu-process: iso host-tools

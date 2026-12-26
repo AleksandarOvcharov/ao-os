@@ -2,6 +2,11 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Hardware
+
+- `shutdown` switches real computers off, not only QEMU: it uses the registers and values from the firmware's tables (ACPI). `reboot` does what they say first, too.
+- Tests: how to switch off in `make test-kernel`, and `make test-qemu-hardware`.
+
 ## Unreleased - Damaged network input
 
 - Fixed: a server could crash the kernel with one TCP segment that acknowledges a byte 2^31 away from what was sent.

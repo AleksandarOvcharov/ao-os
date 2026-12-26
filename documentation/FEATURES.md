@@ -280,8 +280,8 @@
   - Preserves the bootloader and raw kernel in a 2048-sector FAT reserved area
   - Creates valid BPB/EBPB metadata, mirrored FATs, roots, FAT32 FSInfo, and welcome files
   - Interactive y/n confirmation
-- **reboot**: Restart the computer using keyboard controller reset
-- **shutdown**: Power off the system using ACPI (works in QEMU and some VMs)
+- **reboot**: Restart the computer the way the firmware's tables say, else with the keyboard controller
+- **shutdown**: Switch the computer off using ACPI, with the registers and values that the firmware's tables give
 
 ### Code Organization
 - **Modular Structure**: Separated into logical components

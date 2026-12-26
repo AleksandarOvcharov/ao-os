@@ -67,6 +67,7 @@ make test-browser         # The browser's addresses, pages and search results
 make test-apps            # What the programs work out: sums, tables, pictures, days, games
 make test-qemu-disk # Large files on each kind of disk, how fast, and whether others can work meanwhile, in QEMU
 make test-qemu-net # IPv6, many connections at once, the firewall and the settings, in QEMU
+make test-qemu-hardware # Switching off and restarting, in QEMU
 make test-qemu # File, memory and process calls, UTF-8 files and a slow disk, in QEMU
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make test-qemu-usb # USB keyboard, mouse, sticks and hubs in QEMU, and starting from a stick
@@ -182,7 +183,7 @@ It was made for the Geo GeoBook 2e (Celeron N3450, 4 GB, 64 GB eMMC, 1366x768), 
 | Built-in keyboard | only if the laptop presents it as PS/2 |
 | Touchpad (probably SYNA3602, on I2C) | no driver: use a USB mouse |
 | Wi-Fi (probably Realtek RTL8821CE), Bluetooth, sound, battery, sleep | no drivers |
-| `shutdown` | stops the system; hold the power button to switch off |
+| `shutdown` | switches off as the firmware says (ACPI): works in QEMU |
 
 ## TLS
 
@@ -375,7 +376,7 @@ version's. The folders and the programs that come with AO OS cannot be deleted, 
 - `sleep <seconds>`, `calc 10 + 3`, `history`, `neofetch`
 - `color <fg>` - Change text color (e.g., `color light_green`)
 - `reboot` - Reboot the system
-- `shutdown` - Shutdown the system
+- `shutdown` - Switch the computer off
 
 ### Keys
 

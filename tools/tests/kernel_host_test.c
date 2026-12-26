@@ -11,6 +11,8 @@
 #include "cp1251.h"
 #include "pci.h"
 #include "aob.h"
+#include "power.h"
+#include "timer.h"
 #include "../../kernel/drivers/iommu/dmar.h"
 
 void* malloc(__SIZE_TYPE__);
@@ -66,6 +68,29 @@ static void aob_checks(void) {
         if (aob_check(&h) == 0) { passed++; wrong += !loadable(&h); }
     }
     CHECK(passed > 100 && wrong == 0);
+}
+
+/* What power.c needs to do its work, which only a real computer can show. */
+const uint8_t* acpi_find(const char* name, uint32_t* length) { (void)name; (void)length; return 0; }
+void* vmm_map_device(uint64_t phys, uint64_t bytes) { (void)phys; (void)bytes; return 0; }
+stopwatch_t stopwatch_start(void) { return (stopwatch_t){ 0, 0, 0, 0 }; }
+int stopwatch_ms(stopwatch_t* t) { (void)t; return 0; }
+
+static int off_kinds(const char* aml, uint32_t len, int kinds[2]) {
+    uint8_t table[36 + 32] = { 0 };
+    memcpy(table + 36, aml, len);
+    return acpi_off_kinds(table, 36 + len, kinds);
+}
+
+static void power_checks(void) {
+    int k[2];
+    CHECK(off_kinds("\x08_S5_\x12\x06\x04\x00\x00\x00\x00", 12, k) == 1 && k[0] == 0 && k[1] == 0);             /* QEMU */
+    CHECK(off_kinds("\x08\\_S5_\x12\x0A\x04\x0A\x05\x0A\x07\x00\x00", 15, k) == 1 && k[0] == 5 && k[1] == 7);       /* laptops */
+    CHECK(off_kinds("\x08_S5_\x12\x40\x07\x04\x0A\x05\x0B\x05\x00\x00", 14, k) == 1 && k[0] == 5 && k[1] == 5);
+    CHECK(off_kinds("\x08_S5_\x12\x04\x01\x01\x00\x00", 10, k) == 1 && k[0] == 1);
+    CHECK(off_kinds("\x08_S5_\x12\x0A\x04\x0A\x09\x0A\x09\x00\x00", 14, k) == 0);            /* there are 8 kinds */
+    CHECK(off_kinds("\x08_S4_\x12\x06\x04\x00\x00\x00\x00", 12, k) == 0 && off_kinds("_S5_\x14\x06\x04\x00\x00", 9, k) == 0);
+    for (uint32_t n = 0; n < 15; n++) off_kinds("\x08\\_S5_\x12\xCA\x04\x0A\x05\x0C\x07\x00\x00", n, k);     /* cut off: nothing behind it is read */
 }
 
 /* One bridge, at 0:1.0, with the buses 2 to 4 behind it. */
@@ -245,6 +270,7 @@ int main(void) {
     CHECK(utf8_to_cp1251(line, 0, 1) == 0 && utf8_unfinished("ab\xD0", 3) == 1 && utf8_unfinished("a\xE2\x80", 3) == 2);
     CHECK(utf8_unfinished("\xD0\xBF", 2) == 0 && utf8_unfinished("ab", 2) == 0 && utf8_unfinished("\x80\x80\x80\x80", 4) == 0);
 
+    power_checks();
     dmar_checks();
     aob_checks();
 
