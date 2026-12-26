@@ -109,6 +109,7 @@ void smp_init(void) {
     }
 
     cpus[0].apic_id = apic_id();
+    cpus[0].online = 1;                     /* or tlb_flush_others() would leave it out */
     prepare_page();
     for (int i = 0; i < found; i++) {
         if (ids[i] == cpus[0].apic_id) continue;
