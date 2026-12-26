@@ -1,6 +1,7 @@
 /* The system calls for folders and whole files, in the program's current directory. */
 #include "syscall_internal.h"
 #include "fs.h"
+#include "utf8.h"
 
 /* Takes the filesystem and goes to dir. On -1 nothing is held and no call was made. */
 static int enter(const char* dir) {
@@ -27,11 +28,11 @@ int sys_write_file(uint64_t name_addr, uint64_t addr, uint32_t len) {
 
 /* Entries index, index+1, ... of the process's current directory, up to count
  * (0 means 1) at once: how many were filled in, 0 past the end. */
-int sys_readdir(uint32_t index, uint64_t out_addr, uint32_t count) {
+int sys_readdir(uint32_t index, uint64_t out_addr, uint32_t count, int whole_names) {
     process_t* p = process_get_current();
     if (count == 0) count = 1;
     if (count > 64) count = 64;
-    if (!p || !user_out_ok(out_addr, count * sizeof(ao_dirent_t))) return -1;
+    if (!p || !user_out_ok(out_addr, count * (whole_names ? sizeof(ao_dirent_t) : sizeof(ao_short_dirent_t)))) return -1;
     fs_file_info_t* list; int total;
     if (enter(p->cwd) != 0) return -1;          /* the listing is one shared buffer */
     int r = -1;
@@ -39,9 +40,12 @@ int sys_readdir(uint32_t index, uint64_t out_addr, uint32_t count) {
         r = 0;
         for (; r < (int)count && index + (uint32_t)r < (uint32_t)total; r++) {
             fs_file_info_t* e = &list[index + (uint32_t)r];
-            ao_dirent_t out = { .size = e->size, .is_dir = e->is_directory };
-            strncpy(out.name, e->name, sizeof out.name - 1);
-            if (copy_to_user(out_addr + (uint32_t)r * sizeof out, &out, sizeof out) != 0) { r = -1; break; }
+            ao_dirent_t whole = { .size = e->size, .is_dir = e->is_directory };
+            ao_short_dirent_t cut = { .size = e->size, .is_dir = e->is_directory };
+            strncpy(whole.name, e->name, sizeof whole.name - 1);
+            memcpy(cut.name, e->name, (size_t)utf8_cut(e->name, sizeof cut.name - 1));
+            uint32_t size = whole_names ? sizeof whole : sizeof cut;
+            if (copy_to_user(out_addr + (uint32_t)r * size, whole_names ? (void*)&whole : (void*)&cut, size) != 0) { r = -1; break; }
         }
     }
     fs_unlock();

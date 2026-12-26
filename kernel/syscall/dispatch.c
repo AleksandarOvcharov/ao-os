@@ -193,7 +193,10 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             return sys_seek((int)arg1, (int64_t)arg2, (int)arg3);
 
         case SYS_READDIR:
-            return sys_readdir((uint32_t)arg1, arg2, (uint32_t)arg3);
+            return sys_readdir((uint32_t)arg1, arg2, (uint32_t)arg3, 0);
+
+        case SYS_READNAMES:
+            return sys_readdir((uint32_t)arg1, arg2, (uint32_t)arg3, 1);
 
         case SYS_MKDIR:
             return sys_mkdir(arg1);

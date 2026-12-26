@@ -34,7 +34,7 @@ int sys_pipe(uint64_t out_addr);
 int sys_seek(int fd, int64_t offset, int whence);
 
 /* folders.c */
-int sys_readdir(uint32_t index, uint64_t out_addr, uint32_t count);
+int sys_readdir(uint32_t index, uint64_t out_addr, uint32_t count, int whole_names);
 int sys_write_file(uint64_t name_addr, uint64_t addr, uint32_t len);
 int sys_mkdir(uint64_t name_addr);
 int sys_chdir(uint64_t name_addr);

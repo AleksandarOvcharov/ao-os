@@ -39,7 +39,7 @@ static inline int ao_seek(int fd, long offset, int whence) {
  * how many were filled in, 0 past the end. One call per batch is much faster
  * than one per entry on a big directory. */
 static inline int ao_readdir_n(uint32_t index, ao_dirent_t* out, uint32_t count) {
-    return syscall(SYS_READDIR, index, (uintptr_t)out, count);
+    return syscall(SYS_READNAMES, index, (uintptr_t)out, count);
 }
 
 static inline int ao_readdir(uint32_t index, ao_dirent_t* out) {

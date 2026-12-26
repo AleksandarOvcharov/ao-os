@@ -87,6 +87,7 @@
 #define SYS_POLL        82
 #define SYS_SOUND       83
 #define SYS_VOLUME      84
+#define SYS_READNAMES   85      /* like SYS_READDIR, with whole names */
 
 #define AO_FOREVER      0xFFFFFFFFu     /* instead of a number of ticks */
 
@@ -109,12 +110,19 @@ typedef struct {
 #define AO_O_WRITE      1       /* create or empty the file */
 #define AO_O_APPEND     2       /* create if missing, write at the end */
 
-/* SYS_READDIR fills this in */
+/* SYS_READNAMES fills this in */
 typedef struct {
-    char name[64];              /* cut off at 63 characters */
+    char name[256];
     uint32_t size;
     uint32_t is_dir;
 } ao_dirent_t;
+
+/* and SYS_READDIR this, for programs from before there were letters of two bytes */
+typedef struct {
+    char name[64];              /* cut off at 63 bytes */
+    uint32_t size;
+    uint32_t is_dir;
+} ao_short_dirent_t;
 
 /* SYS_GFX_INFO and SYS_MOUSE fill these in */
 typedef struct {
