@@ -2,6 +2,16 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Damaged network input
+
+- Fixed: a server could crash the kernel with one TCP segment that acknowledges a byte 2^31 away from what was sent.
+- Fixed: when sending on a TCP connection had been given up, a program that sent again made the kernel read outside of the program's data. The connection is over then.
+- Fixed: the last acknowledgement arriving at the wrong moment could make one byte too many leave.
+- Fixed: a packet with a forged sender could make the computer answer to everyone in the network, and TCP requests to everyone were taken.
+- Fixed: over IPv6, answers went to senders without an address.
+- Fixed: a firewall rule for all of IPv4, written `::ffff:0:0/0`, was saved in a form that could not be read again, so that nothing came in after the next start. `0.0.0.0/0` is understood now.
+- Tests: `make test-net` and `make test-tls` give the network, the firewall's rules, the settings and the answers of servers random damage.
+
 ## Unreleased - Network settings
 
 - `netconf` can set a fixed IPv4 address with a gateway, the DNS server, and whether there is IPv6. The settings are in `/etc/network.cfg`; without that file all is as before.
