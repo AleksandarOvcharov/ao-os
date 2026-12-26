@@ -2,8 +2,8 @@
 """Starts AO OS from ao-os-usb.img with UEFI firmware under QEMU, on computers like the laptops of 2016 and later.
 
 Needs what qemu_aode.py needs, e2fsprogs, ao-os-usb.img (make usb), and edk2 for x86-64: it comes with QEMU, or as OVMF.
-The eMMC and the NVMe drive of the last parts are files of 4 GB in build/qemu-uefi, which the next run uses again.
-Usage: python tools/tests/qemu_uefi.py [stick|no_pit|emmc|nvme|beside|bad_drives|ext4|ext4_disk|users]
+The eMMC, the NVMe drive and the SATA disk are files of 4 GB in build/qemu-uefi, which the next run uses again.
+Usage: python tools/tests/qemu_uefi.py [stick|no_pit|emmc|nvme|sata|beside|bad_drives|ext4|ext4_disk|users]
 """
 import os, shutil, subprocess, sys, time
 import qemu_aode, qemu_files, qemu_usb
@@ -114,7 +114,7 @@ def install(here, kind, found, device, uefi):
     try:
         q3.check("UEFI starts what was installed", q3.wait_shell())
         q3.say("cat kept.txt", "it-is-here")
-        if "intel-iommu" in str(uefi): q3.type("write b.txt through\n"); q3.say("cat b.txt", "through"); q3.say("sysinfo", "IOMMU:  on, 0 stopped")
+        if "intel-iommu" in str(uefi): q3.type("write b.txt through\n"); q3.say("cat b.txt", "through"); q3.say("sysinfo", "IOMMU:  on, 0 stopped"); q3.check("the drive's interrupts come through", q3.word("device_interrupts") > 0)
     finally: q3.close()
     parts = qemu_usb.read_gpt(chip)
     q2.check("it is in a partition of the firmware's kind", parts == [(qemu_usb.EFI, 2048, size // 512 - 4096)])
@@ -131,6 +131,11 @@ def nvme(here):
     """The last time with an IOMMU before the drive."""
     drive = ["-drive", "if=none,id=m,format=raw,file=" + os.path.join(here, "disk.img"), "-device", "nvme,serial=1,drive=m"]
     return install(here, "NVMe", "NVMe drive found", drive, ["-device", "intel-iommu,aw-bits=48"] + drive)
+
+def sata(here):
+    """Behind a controller of its own, that a computer with and one without a newer chipset can have."""
+    drive = ["-drive", "if=none,id=m,format=raw,file=" + os.path.join(here, "disk.img"), "-device", "ich9-ahci,id=a", "-device", "ide-hd,drive=m,bus=a.0"]
+    return install(here, "SATA", "SATA disk found", drive, ["-device", "intel-iommu,aw-bits=48"] + drive)
 
 def beside(here):
     """Into the free space between two partitions of somebody else, and then once more over itself."""
@@ -332,7 +337,7 @@ def users(here):
     q.check("both volumes are whole", whole(disk, 0) and ext4_sound(disk, 0, os.path.getsize(disk) // 512))
     return q.failed
 
-PARTS = [stick, no_pit, emmc, nvme, beside, bad_drives, ext4, ext4_disk, users]
+PARTS = [stick, no_pit, emmc, nvme, sata, beside, bad_drives, ext4, ext4_disk, users]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)

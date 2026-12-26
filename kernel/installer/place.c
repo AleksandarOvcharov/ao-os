@@ -1,5 +1,6 @@
 /* Which disk AO OS goes to, and which part of it. */
 #include "installer_internal.h"
+#include "ahci.h"
 #include "bootinfo.h"
 #include "bootlayout.h"
 #include "commands.h"
@@ -11,11 +12,12 @@
 #define LEAST_SPACE     131072u                 /* 64 MB */
 
 /* AO OS is installed on the disk it was started from, where the boot loader and the kernel are already, or
- * on the computer's own eMMC or NVMe drive if the user picks that. Any other disk is left alone. */
+ * on one of the computer's own disks if the user picks that. Any other disk is left alone. */
 static place_t source;
 
 static const char* name_of(uint32_t disk) {
-    return disk < 2 ? "ATA disk" : disk == DISK_MMC ? "internal eMMC" : disk == DISK_NVME ? "internal NVMe drive" : "USB disk";
+    return disk < 2 ? "ATA disk" : disk == DISK_MMC ? "internal eMMC" : disk == DISK_NVME ? "internal NVMe drive" :
+           disk >= DISK_SATA ? "internal SATA disk" : "USB disk";
 }
 
 static void print_size(uint32_t sectors, const char* after) {
@@ -31,11 +33,10 @@ int choose_place(place_t* target, int has_loader) {
         return INSTALLER_NO_DISK;
     }
     disk_boot_volume(&source.start, &source.sectors);
-    place_t places[5] = { source };
-    static const uint32_t internal[] = { DISK_MMC, DISK_NVME };
+    place_t places[9] = { source };             /* one key each */
     int n = 1;
-    for (int i = 0; i < 2; i++) {
-        uint32_t disk = internal[i], start, sectors;
+    for (uint32_t disk = DISK_MMC; disk < DISK_SATA + AHCI_DISKS && n < 8; disk++) {
+        uint32_t start, sectors;
         if (disk == source.disk || !disk_is_available(disk)) continue;
         disk_select(disk);
         sectors = disk_get_sector_count();
@@ -50,7 +51,7 @@ int choose_place(place_t* target, int has_loader) {
             disk_select(places[i].disk);
             terminal_writestring("  "); terminal_putchar((char)('1' + i));
             terminal_writestring(places[i].how == FREE_SPACE ? ". Free space on this computer's internal storage (" : ". This computer's internal storage (");
-            terminal_writestring(places[i].disk == DISK_MMC ? "eMMC, " : "NVMe, ");
+            terminal_writestring(places[i].disk == DISK_MMC ? "eMMC, " : places[i].disk == DISK_NVME ? "NVMe, " : "SATA, ");
             if (places[i].how == FREE_SPACE) print_size(places[i].sectors, "). What else is on it stays\n");
             else print_size(disk_get_sector_count(), "). Windows or any other system on it is ERASED\n");
         }

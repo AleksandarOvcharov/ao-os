@@ -13,6 +13,7 @@
 #include "netconfig.h"
 #include "serial.h"
 #include "cpu.h"
+#include "ahci.h"
 #include "ata.h"
 #include "fs.h"
 #include "installer.h"
@@ -95,6 +96,7 @@ void kernel_main(void) {
     iommu_init();           /* before any driver that lets a device reach the memory */
     mmc_init();
     nvme_init();
+    ahci_init();
 
     klog_info("Looking for USB devices...");
     usb_init();

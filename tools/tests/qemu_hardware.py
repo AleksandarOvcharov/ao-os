@@ -46,7 +46,7 @@ def devices(here):
         q.check("lspci", q.wait_for("USB", 5)); time.sleep(0.5)
         have = {l[18:38].strip(): l[38:] for l in q.screen().splitlines() if l[2:3] == ":"}
         nets = sorted(l[38:] for l in q.screen().splitlines() if l[18:26] == "Ethernet")
-        for kind, driver in (("USB", "xhci"), ("NVMe drive", "nvme"), ("SD or eMMC", "-"), ("Graphics", "-"), ("SATA disks", "-")): q.check("%s: %s" % (kind, driver), have.get(kind) == driver)
+        for kind, driver in (("USB", "xhci"), ("NVMe drive", "nvme"), ("SD or eMMC", "-"), ("Graphics", "-"), ("SATA disks", "ahci")): q.check("%s: %s" % (kind, driver), have.get(kind) == driver)
         q.check("one of two network cards is used", nets == ["-", "virtio-net"])
     finally: q.close()
     return q.failed

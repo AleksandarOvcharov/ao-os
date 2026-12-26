@@ -1,5 +1,6 @@
-/* One way to all disks: ATA, USB, eMMC and NVMe */
+/* One way to all disks: ATA, USB, eMMC, NVMe and SATA */
 #include "disk.h"
+#include "ahci.h"
 #include "ata.h"
 #include "bootlayout.h"
 #include "gpt.h"
@@ -11,7 +12,8 @@
 static uint32_t selected, chosen = DISK_NONE, boot_start, boot_sectors;
 
 static uint32_t sectors_of(uint32_t disk) {
-    return disk < 2 ? ata_get_sector_count() : disk == DISK_MMC ? mmc_sectors() : disk == DISK_NVME ? nvme_sectors() : usb_disk_sectors(disk);
+    return disk < 2 ? ata_get_sector_count() : disk == DISK_MMC ? mmc_sectors() : disk == DISK_NVME ? nvme_sectors() :
+           disk >= DISK_SATA ? ahci_sectors(disk - DISK_SATA) : usb_disk_sectors(disk);
 }
 
 int disk_is_available(uint32_t disk) { return disk < 2 ? ata_is_available() : sectors_of(disk) != 0; }
@@ -25,7 +27,8 @@ static int transfer(uint32_t lba, uint32_t count, uint8_t* in, const uint8_t* ou
     for (uint32_t n; count; lba += n, count -= n) {
         n = count < DISK_MOST ? count : DISK_MOST;
         int r = selected < 2 ? ata_transfer(lba, n, in, out) : selected == DISK_MMC ? mmc_transfer(lba, n, in, out) :
-                selected == DISK_NVME ? nvme_transfer(lba, n, in, out) : usb_disk_transfer(selected, lba, n, in, out);
+                selected == DISK_NVME ? nvme_transfer(lba, n, in, out) :
+                selected >= DISK_SATA ? ahci_transfer(selected - DISK_SATA, lba, n, in, out) : usb_disk_transfer(selected, lba, n, in, out);
         if (r != 0) return -1;
         if (in) in += n * 512; else out += n * 512;
     }
@@ -38,7 +41,7 @@ int disk_read_sector(uint32_t lba, uint8_t* buffer) { return disk_read(lba, 1, b
 int disk_write_sector(uint32_t lba, const uint8_t* buffer) { return disk_write(lba, 1, buffer); }
 
 /* The other drivers do it with every write. */
-int disk_flush(void) { return selected >= 2 && selected != DISK_MMC && selected != DISK_NVME ? usb_disk_flush(selected) : 0; }
+int disk_flush(void) { return selected >= 2 && selected < DISK_MMC ? usb_disk_flush(selected) : 0; }
 
 static int kernel_at(uint32_t start) {
     extern const uint8_t _kernel_start[];       /* code: the same in memory as on the disk */
@@ -66,6 +69,7 @@ uint32_t disk_boot(void) {
     for (uint32_t d = usb_disk_next(1); d && found == DISK_NONE; d = usb_disk_next(d)) if (has_kernel(d)) found = d;
     if (found == DISK_NONE && has_kernel(DISK_MMC)) found = DISK_MMC;
     if (found == DISK_NONE && has_kernel(DISK_NVME)) found = DISK_NVME;
+    for (uint32_t d = DISK_SATA; d < DISK_SATA + AHCI_DISKS && found == DISK_NONE; d++) if (has_kernel(d)) found = d;
     disk_select(before);
     return found;
 }
