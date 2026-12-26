@@ -6,7 +6,7 @@
  * Order when several are needed: an open file's (kernel/handle/file.c), a program's memory, then the filesystem's (fs.h). */
 
 struct process;
-typedef struct { struct process* volatile owner; } kmutex_t;
+typedef struct { struct process* volatile owner; volatile int waiting; } kmutex_t;
 
 void kmutex_lock(kmutex_t* m);
 void kmutex_unlock(kmutex_t* m);

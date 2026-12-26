@@ -5,23 +5,31 @@
 #include "process.h"
 #include "thread.h"
 
-static spinlock_t lock = SPINLOCK(LOCK_MUTEX);         /* of all of them */
+static spinlock_t lock = SPINLOCK(LOCK_MUTEX);         /* for those who have to wait, for any of them */
 
+/* One that waits says so and then looks at the owner; who gives it back clears the owner and then looks whether somebody
+ * waits. So at least one of the two sees the other, and a free one costs no lock that all share. */
 void kmutex_lock(kmutex_t* m) {
     process_t* me = thread_current();
-    uint64_t flags = spin_lock(&lock);
     if (m->owner == me) panic("A kernel lock was taken twice");
     me->holds++;                        /* already now: a signal does not end the wait, and is not forgotten either */
-    while (m->owner) process_wait_on(m, &lock);
-    m->owner = me;
+    if (__sync_bool_compare_and_swap(&m->owner, 0, me)) return;
+    uint64_t flags = spin_lock(&lock);
+    __sync_fetch_and_add(&m->waiting, 1);
+    while (!__sync_bool_compare_and_swap(&m->owner, 0, me)) process_wait_on(m, &lock);
+    __sync_fetch_and_sub(&m->waiting, 1);
     spin_unlock(&lock, flags);
 }
 
 void kmutex_unlock(kmutex_t* m) {
-    uint64_t flags = spin_lock(&lock);
-    if (m->owner != thread_current()) panic("A kernel lock was given back by another thread");
-    m->owner->holds--;
+    process_t* me = thread_current();
+    if (m->owner != me) panic("A kernel lock was given back by another thread");
     m->owner = 0;
-    process_wake_all(m);
-    spin_unlock(&lock, flags);
+    __sync_synchronize();
+    if (m->waiting) {
+        uint64_t flags = spin_lock(&lock);
+        process_wake_all(m);
+        spin_unlock(&lock, flags);
+    }
+    me->holds--;
 }
