@@ -1,5 +1,5 @@
 /* What the kernel may do with its own memory: run its code but not change it, change its data but not run
- * it, and never run a program's. A page that is not there stops a stack that grows too far. */
+ * it, and never run a program's, nor touch it by accident. A page that is not there stops a stack that grows too far. */
 #include "vmm.h"
 #include "cpu.h"
 #include "klog.h"
@@ -8,6 +8,7 @@
 
 #define CR0_WP   (1ull << 16)           /* read-only is read-only for the kernel too */
 #define CR4_SMEP (1ull << 20)
+#define CR4_SMAP (1ull << 21)
 
 uint8_t cpu_smap;
 
@@ -33,7 +34,12 @@ void vmm_protect_kernel(void) {
     uint64_t cr0, cr4;
     asm volatile("mov %%cr0, %0; mov %%cr4, %1" : "=r"(cr0), "=r"(cr4));
     asm volatile("mov %0, %%cr0" :: "r"(cr0 | CR0_WP));
-    if (cpu_get_info()->features_7 & CPU_FEAT7_SMEP) asm volatile("mov %0, %%cr4" :: "r"(cr4 | CR4_SMEP));
+    uint32_t has = cpu_get_info()->features_7;
+    if (has & CPU_FEAT7_SMEP) cr4 |= CR4_SMEP;
+    if (has & CPU_FEAT7_SMAP) cr4 |= CR4_SMAP;
+    asm volatile("mov %0, %%cr4" :: "r"(cr4));          /* the other processors start with the same (smp/start.c) */
+    cpu_smap = (has & CPU_FEAT7_SMAP) != 0;
+    user_access_end();
     klog_info("The kernel's code is read-only and its data does not run");
 }
 

@@ -25,6 +25,7 @@
 
 /* CPUID leaf 7, EBX */
 #define CPU_FEAT7_SMEP  (1 << 7)    /* the kernel cannot run a program's pages */
+#define CPU_FEAT7_SMAP  (1 << 20)   /* nor read or write them, unless it says so (usercopy.h) */
 
 typedef struct {
     char vendor[13];

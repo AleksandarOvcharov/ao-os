@@ -51,7 +51,7 @@ extern exception_handler
 extern kernel_enter
 
 isr_common_stub:
-    cld
+    KERNEL_FLAGS
     ; Save all general-purpose registers
     push rax
     push rbx

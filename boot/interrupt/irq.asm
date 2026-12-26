@@ -7,7 +7,7 @@ extern kernel_enter
 extern kernel_leave
 
 %macro ENTER_KERNEL 0
-    cld
+    KERNEL_FLAGS
     push rax
     push rbx
     push rcx
@@ -81,7 +81,7 @@ SWITCHING_HANDLER nudge_handler, schedule_nudge         ; from another processor
 extern tlb_flush_interrupt
 global flush_handler
 flush_handler:
-    cld
+    KERNEL_FLAGS
     push rax
     push rcx
     push rdx
@@ -144,7 +144,7 @@ apic_spurious_handler:
 ; still needs an EOI to the master for the cascade line.
 global irq7_handler
 irq7_handler:
-    cld
+    KERNEL_FLAGS
     push rax
     mov al, 0x0B            ; OCW3: read in-service register
     out 0x20, al
@@ -159,7 +159,7 @@ irq7_handler:
 
 global irq15_handler
 irq15_handler:
-    cld
+    KERNEL_FLAGS
     push rax
     mov al, 0x0B
     out 0xA0, al

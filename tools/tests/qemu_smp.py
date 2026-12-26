@@ -29,6 +29,8 @@ def run(n):
         q.wait_boot()
         q.type("cd /\n"); q.type("cat /proc/cpus\n"); time.sleep(1)
         check("all have started", len(re.findall(r"^\d+ \d+ \S+$", q.screen(), re.M)) == n)
+        controls = [int(c, 16) for c in re.findall(r"CR4=([0-9a-f]+)", q.cmd("info registers -a"))]
+        check("each keeps the kernel from a program's memory (SMEP, SMAP)", len(controls) == n and all(c >> 20 & 3 == 3 for c in controls))
         # As many as there are processors, or as this computer can really run at once
         children = min(n, max(2, (os.cpu_count() or 2) // 2), 4)
         q.type("clear\n"); q.type("smp.aob %d\n" % children)

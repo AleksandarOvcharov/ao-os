@@ -6,6 +6,17 @@ section .text
 global idt_load
 global gdt_load
 
+; First on every way in: a program chooses its own flags. DF would turn copies around, AC would open its memory
+; to the kernel (SMAP). iretq gives them back.
+extern cpu_smap
+%macro KERNEL_FLAGS 0
+    cld
+    cmp byte [rel cpu_smap], 0
+    je  %%done                          ; the processor may not know clac
+    clac
+%%done:
+%endmacro
+
 %include "interrupt/exceptions.asm"
 %include "interrupt/irq.asm"
 %include "interrupt/syscall.asm"

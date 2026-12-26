@@ -16,7 +16,8 @@ def run(n):
     img = os.path.join(qemu_files.OUT, "user.img")
     qemu_files.make_disk(img, {"PROCESS AOB": qemu_files.program("process"), "FAMILY  AOB": qemu_files.program("family"), "SERVICE CFG": SERVICES})
     start = shutil.copy(os.path.join(ROOT, "ao-os.iso"), qemu_files.OUT)       # QEMU lets nobody else open it
-    q = Qemu(["-drive", "file=%s,format=raw,index=0,media=disk" % start, "-drive", "file=%s,format=raw,if=ide,index=1" % img, "-smp", str(n), "-m", "64"])
+    q = Qemu(["-drive", "file=%s,format=raw,index=0,media=disk" % start, "-drive", "file=%s,format=raw,if=ide,index=1" % img, "-smp", str(n), "-m", "64",
+              "-cpu", "qemu64" if n == 1 else qemu_files.SMAP])        # and once on a processor without SMAP
     failed = 0
     def check(what, ok):
         nonlocal failed

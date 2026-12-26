@@ -15,9 +15,20 @@ static void check(const char* what, int ok) {
 /* Same page-table indices as a mapped buffer, but not a canonical address. */
 #define NONCANONICAL(p) ((uint64_t)(p) | 0x0001000000000000UL)
 
+/* AC, which would open all of this to the kernel if it kept it (SMAP) */
+static void own_flag(void) { __asm__ volatile("pushfq; orq $0x40000, (%rsp); popfq"); }
+
+/* badptr.aob flag: only the first call, for a kernel that forgets to open the memory itself */
 void _start(void) {
     char buf[64];
+    if (ao_argc() > 1) own_flag();
     check("sysinfo-valid", ao_sysinfo(buf, sizeof(buf)) > 0);
+    uint64_t flags;
+    own_flag();
+    check("own-flags", ao_sysinfo(buf, sizeof(buf)) > 0);
+    __asm__ volatile("pushfq; popq %0" : "=r"(flags) :: "memory");
+    check("flags-kept", flags >> 18 & 1);
+    __asm__ volatile("pushfq; andq $~0x40000, (%rsp); popfq");
     check("print-kernel", syscall(SYS_PRINT, KERNEL_ADDR, 0, 0) == -1);
     check("write-kernel", syscall(SYS_WRITE, KERNEL_ADDR, 16, 0) == -1);
     check("write-wrap", syscall(SYS_WRITE, (uint64_t)buf, 0xFFFFFFFFUL, 0) == -1);

@@ -18,6 +18,27 @@ def damaged(good):
             "NOREL": change(56, "<I", 40, data=good[:72 + code]), "OUTSIDE": table(last, code // 8 * 8 + 8), "ORDER": table(last, last),
             "ODD": table(last - 4), "UNKNOWN": change(60, "<I", 1 << 20), "GOOD": table(last - 8, last)}
 
+def by_accident(img, check):
+    """A kernel that forgot to open the program's memory before it copies: every stac in its code does nothing.
+    The program has set the flag itself, which must not help."""
+    where = os.path.join(qemu_files.OUT, "forgets.iso")
+    d = bytearray(open(os.path.join(ROOT, "ao-os.iso"), "rb").read())
+    lba = int(re.search(r"BOOT_KERNEL_LBA\s+(\d+)", open(os.path.join(ROOT, "include", "bootlayout.h")).read()).group(1))
+    at, end = lba * 512, lba * 512 + SYMS["_text_end"] - SYMS["_kernel_start"]
+    code = bytes(d[at:end])
+    d[at:end] = code.replace(b"\x0f\x01\xcb", b"\x0f\x1f\x00")
+    open(where, "wb").write(d)
+    q = Qemu(["-drive", "file=%s,format=raw,index=0,media=disk" % where, "-drive", "file=%s,format=raw,if=ide,index=1" % img, "-m", "96"])
+    try:
+        q.wait_boot()
+        q.type("cd /\n"); q.type("clear\n"); q.type("badptr.aob flag\n")
+        q.wait_for("System halted", 15)
+        text = q.screen()
+        ok = code.count(b"\x0f\x01\xcb") > 0 and "protection violation, " in text and "kernel mode" in text and "sysinfo" not in text
+        check("the kernel is stopped when it touches a program's memory by accident", ok)
+        if not ok: print(text)
+    finally: q.close()
+
 def main():
     SYMS.update(qemu_files.kernel_symbols())
     qemu_files.PORT = 5801
@@ -63,10 +84,11 @@ def main():
         check("a page is missing below each kernel stack", not there & set(below) and {a + 4096 for a in below} <= there)
         registers = q.cmd("info registers")
         cr0, cr4 = (int(re.search(r + r"=([0-9a-f]+)", registers).group(1), 16) for r in ("CR0", "CR4"))
-        check("read-only holds for the kernel, and it cannot run a program's pages", cr0 >> 16 & 1 and cr4 >> 20 & 1)
+        check("read-only holds for the kernel, and it cannot run or touch a program's pages", cr0 >> 16 & 1 and cr4 >> 20 & 3 == 3)
         q.type("clear\n"); q.type("echo still-here\n")
         check("the shell answers", q.wait_for("\nstill-here", 5))
     finally: q.close()
+    by_accident(img, check)
     return 1 if failed else 0
 
 if __name__ == "__main__":

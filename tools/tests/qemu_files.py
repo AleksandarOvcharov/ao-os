@@ -68,6 +68,7 @@ def kernel_symbols():
     return {name: int(addr, 16) for addr, _, name in rows}
 
 SYMS = {}
+SMAP = "qemu64,+smep,+smap"                    # the kernel is stopped when it touches a program's memory by accident
 STRIDE = 240                                   # TERM_MAX_WIDTH in include/vga.h
 
 class Qemu:
@@ -75,7 +76,7 @@ class Qemu:
     greeted = False
     def __init__(self, img):
         args = ["qemu-system-x86_64"] + (img if isinstance(img, list) else ["-drive", "file=%s,format=raw,index=0,media=disk" % os.path.join(ROOT, "ao-os.iso"),
-                "-drive", "file=%s,format=raw,if=ide,index=1" % img]) + ([] if "-m" in img else ["-m", "32"]) + ([] if "-smp" in img else ["-smp", os.environ.get("AO_SMP", "2")]) + ["-accel", "tcg,tb-size=128", "-display", "none",      # it would reserve 1 GB each
+                "-drive", "file=%s,format=raw,if=ide,index=1" % img]) + ([] if "-m" in img else ["-m", "32"]) + ([] if "-smp" in img else ["-smp", os.environ.get("AO_SMP", "2")]) + ([] if "-cpu" in img else ["-cpu", SMAP]) + ["-accel", "tcg,tb-size=128", "-display", "none",      # it would reserve 1 GB each
                 "-monitor", "tcp:127.0.0.1:%d,server,nowait" % PORT]
         self.p = subprocess.Popen(args)
         try:
