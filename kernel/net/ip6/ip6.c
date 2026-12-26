@@ -60,6 +60,9 @@ void ip6_input(const uint8_t* frame, uint16_t len) {
         left = (uint16_t)(left - size);
     }
 
+    /* Without an address one can only ask whether it is free. */
+    if (net_addr_none(src) && next != IP_PROTO_ICMPV6) { net_status.dropped++; return; }
+
     switch (next) {
     case IP_PROTO_ICMPV6: icmp6_input(src, dst, ip[7], p, left); break;
     case IP_PROTO_UDP:    udp_input(src, dst, p, left); break;

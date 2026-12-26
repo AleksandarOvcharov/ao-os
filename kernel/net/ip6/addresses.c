@@ -74,7 +74,7 @@ int ip6_source(net_addr_t dst, net_addr_t* src) {
 
 /* dst itself, the router, or no address. */
 net_addr_t ip6_next_hop(net_addr_t dst) {
-    if (ip6_link_local(dst) || ip6_multicast(dst)) return dst;
+    if (ip6_link_local(dst) || ip6_multicast(dst) || net_addr_none(dst)) return dst;
     for (int i = 1; i < NET6_ADDRS; i++)
         if (a6[i].state && a6[i].on_link && memcmp(a6[i].ip.b, dst.b, 8) == 0) return dst;
     return net_cfg6.router_left ? net_cfg6.router : (net_addr_t){{0}};
