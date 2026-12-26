@@ -81,7 +81,7 @@ static int parse_ipv6(const char* s, const char* end, net_addr_t* out) {
 
 int net_parse_addr(const char* s, net_addr_t* out) {
     uint32_t ip = net_parse_ipv4(s);
-    if (ip) { *out = net_v4(ip); return 1; }
+    if (ip || strcmp(s, "0.0.0.0") == 0) { *out = net_v4(ip); return 1; }        /* that one is how a rule names everyone: 0.0.0.0/0 */
     const char* end = s + strlen(s);
     if (*s == '[' && end[-1] == ']' && end - s > 2) { s++; end--; }       /* as in a web address */
     return parse_ipv6(s, end, out);
