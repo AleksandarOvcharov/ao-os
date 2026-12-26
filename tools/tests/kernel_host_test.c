@@ -16,11 +16,13 @@
 #include "../../kernel/drivers/iommu/dmar.h"
 
 void* malloc(__SIZE_TYPE__);
+void* calloc(__SIZE_TYPE__, __SIZE_TYPE__);
 void free(void*);
 void* kmalloc(__SIZE_TYPE__ n) { return malloc(n); }
 void kfree(void* p) { free(p); }
 void klog_info(const char* m) { (void)m; }
 void klog_warn(const char* m) { (void)m; }
+void klog_error(const char* m) { (void)m; }
 uint64_t arch_irq_save(void) { return 0; }
 void arch_irq_restore(uint64_t f) { (void)f; }
 char _kernel_start[1], _kernel_end[1];
@@ -116,6 +118,44 @@ static void dmar_checks(void) {
     t[50] = 24; t[65] = 0;
     CHECK(dmar_parse(t, size, &d) == -1);
     CHECK(dmar_parse(t, 48, &d) == -1);
+}
+
+/* Memory as a computer with 6 GiB has it: a hole below 4 GiB, and something reserved in the middle. It is not there,
+ * only the place where the table of its pages goes. */
+static void pmm_checks(void) {
+    static const e820_entry_t big[] = {
+        { 0, 0x9FC00, E820_USABLE, 0 }, { 0xF0000, 0x10000, E820_RESERVED, 0 }, { 0x100000, 0x3FF00000, E820_USABLE, 0 },
+        { 0x40000000, 0x5000, E820_RESERVED, 0 }, { 0x40005800, 0x7FFFA000, E820_USABLE, 0 },           /* to 0xBFFFF800: not whole pages */
+        { 0xFD00000000ull, 0x300000000ull, E820_RESERVED, 0 }, { 0x100000000ull, 0xC0000000, E820_USABLE, 0 },
+    };
+    static const e820_entry_t small[] = { { 0, 0x9FC00, E820_USABLE, 0 }, { 0x100000, 0x1F00000, E820_USABLE, 0 } };
+    const uint64_t first = 0x1000000, table = 0x1C0000 / 8 / PAGE_SIZE;
+    uint8_t* memory = calloc(1, first + 0x100000);
+
+    pmm_use(big, 7, first, memory);
+    uint64_t below = (0x40000000 - first) / PAGE_SIZE + 0x3FFFA - table;
+    CHECK(pmm_get_free_pages() == below && pmm_get_total_memory() == 0x9FC00 + 0x3FF00000ull + 0x7FFFA000 + 0xC0000000);
+    CHECK(pmm_alloc_page() == first + table * PAGE_SIZE);                       /* above 2 GiB nothing is mapped yet */
+    pmm_add(0x80000000, 0xBFFFF800);
+    pmm_add(0x100000000ull, 0x1C0000000ull);
+    CHECK(pmm_get_free_pages() == below - 1 + 0x3FFFF + 0xC0000);
+    CHECK(pmm_alloc_page() == 0x100000000ull && pmm_alloc_pages(3) == 0x100001000ull);   /* the first 4 GiB are kept for devices */
+    CHECK(pmm_alloc_pages_low(2) == first + (table + 1) * PAGE_SIZE);
+    CHECK(pmm_alloc_pages(0xBFFFC) == 0x100004000ull && pmm_alloc_page() == first + (table + 3) * PAGE_SIZE);   /* until there are none above */
+    pmm_free_page(0x1BFFFF000ull);
+    pmm_free_page(0x100001000ull);
+    CHECK(pmm_alloc_pages_low(0x3FFF0) == 0x40006000);                          /* the reserved pages are not in it */
+    CHECK(pmm_alloc_pages_low(0x41000) == 0 && pmm_alloc_page() == 0x100001000ull && pmm_alloc_page() == 0x1BFFFF000ull);
+    pmm_free_pages(0x100000000ull, 0xC0000);
+    pmm_free_page(0x100000000ull);                                              /* twice changes nothing */
+    pmm_free_page(~0ull);
+    CHECK(pmm_get_free_pages() == below - 4 + 0x3FFFF + 0xC0000 - 0x3FFF0);
+
+    pmm_use(small, 2, first, memory);                                           /* 32 MiB: all is low */
+    CHECK(pmm_get_free_pages() == 0xFFF && pmm_alloc_page() == first + PAGE_SIZE && pmm_alloc_pages_low(0xFFE) == first + 2 * PAGE_SIZE);
+    CHECK(pmm_alloc_page() == 0 && pmm_alloc_pages_low(1) == 0 && pmm_get_free_pages() == 0);
+    pmm_free_pages(first + PAGE_SIZE, 0xFFF);
+    CHECK(pmm_get_free_pages() == 0xFFF);
 }
 
 static const vfs_ops_t ops = {
@@ -227,6 +267,8 @@ int main(void) {
     CHECK(vfs_mount("/", &usb) == 0 && vfs_mount("/usb", &usb) == 0 && vfs_go("/") == 0 && vfs_list(&list, &n) == 0);
     CHECK(strcmp(list[n - 1].name, "usb") == 0 && list[n - 1].is_directory);
     CHECK(vfs_delete("/in/f") == 0 && vfs_rmdir("/in") == 0);
+
+    pmm_checks();
 
     /* page ranges: in one piece, and a freed gap too small is skipped */
     uint64_t x = pmm_alloc_pages(3), y = pmm_alloc_pages(2);

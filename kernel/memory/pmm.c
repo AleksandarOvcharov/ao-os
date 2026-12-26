@@ -1,182 +1,160 @@
 #include "pmm.h"
-#include "string.h"
+#include "memory.h"
 #include "klog.h"
 #include "entropy.h"
 
-/* Bitmap-based physical page frame allocator.
- * 1 bit per 4KB page. Bit=1 means used, bit=0 means free. */
+/* Bitmap-based physical page frame allocator: 1 bit per 4KB page, 1 means used. The bitmap is as long as the
+ * memory found needs, and lies in that memory. */
 
-/* Only the first 2 GiB: the bootloader identity-maps nothing above, so a page
- * from there could not be touched by the kernel. */
-#define MAX_MEMORY      (2ULL * 1024 * 1024 * 1024)
-#define MAX_PAGES       (MAX_MEMORY / PAGE_SIZE)       /* 524,288 pages */
-#define BITMAP_SIZE     (MAX_PAGES / 8)                /* 64 KB bitmap */
+/* A part of the memory */
+typedef struct {
+    uint64_t from, to;          /* pages, without to */
+    uint64_t lowest;            /* no free page below this one */
+} zone_t;
 
-/* Bitmap stored in BSS (zeroed at startup = all free) */
-static uint8_t page_bitmap[BITMAP_SIZE];
+/* Some devices reach only the first 4 GiB, so all others get pages above while there are any. */
+static zone_t low, high;
 
+static uint64_t* bitmap;
+static uint64_t pages;          /* it has bits for so many */
 static uint64_t total_pages = 0;
 static uint64_t free_pages = 0;
-static uint64_t lowest_free;             /* no free page below this one */
 static uint64_t total_memory_bytes = 0;
 
-/* Linker symbols */
-extern char _kernel_start[];
+/* Linker symbol */
 extern char _kernel_end[];
 
-static inline void bitmap_set(uint64_t page) {
-    page_bitmap[page / 8] |= (1 << (page % 8));
-}
+static inline int is_used(uint64_t page) { return bitmap[page / 64] >> (page % 64) & 1; }
+static inline void set_used(uint64_t page) { bitmap[page / 64] |= 1ull << (page % 64); }
 
-static inline void bitmap_clear(uint64_t page) {
-    page_bitmap[page / 8] &= ~(1 << (page % 8));
-}
-
-static inline int bitmap_test(uint64_t page) {
-    return (page_bitmap[page / 8] >> (page % 8)) & 1;
-}
-
-/* Mark a range of pages as used */
-static void mark_region_used(uint64_t base, uint64_t length) {
-    uint64_t start_page = base / PAGE_SIZE;
-    uint64_t end_page = (base + length + PAGE_SIZE - 1) / PAGE_SIZE;
-    if (end_page > MAX_PAGES) end_page = MAX_PAGES;
-    for (uint64_t p = start_page; p < end_page; p++) {
-        if (!bitmap_test(p)) {
-            bitmap_set(p);
-            if (free_pages > 0) free_pages--;
-        }
-    }
-}
-
-/* Mark a range of pages as free */
-static void mark_region_free(uint64_t base, uint64_t length) {
-    uint64_t start_page = base / PAGE_SIZE;
-    uint64_t end_page = (base + length) / PAGE_SIZE;
-    if (end_page > MAX_PAGES) end_page = MAX_PAGES;
-    for (uint64_t p = start_page; p < end_page; p++) {
-        if (bitmap_test(p)) {
-            bitmap_clear(p);
-            free_pages++;
-        }
-    }
-}
+static uint64_t page_up(uint64_t at) { return (at + PAGE_SIZE - 1) / PAGE_SIZE; }
 
 uint32_t pmm_get_e820_count(void) {
     /* Bootloader stores count as 16-bit word at E820_MAP_ADDR */
-    return *(volatile uint16_t*)E820_MAP_ADDR;
+    uint32_t count = *(volatile uint16_t*)E820_MAP_ADDR;
+    return count > 128 ? 0 : count;     /* nobody has so many: there is no map */
 }
 
 e820_entry_t* pmm_get_e820_entries(void) {
     return (e820_entry_t*)(E820_MAP_ADDR + 4);
 }
 
-void pmm_init(void) {
-    uint32_t e820_count = pmm_get_e820_count();
-    e820_entry_t* entries = pmm_get_e820_entries();
+/* Whole pages of memory, from the page min on. 0 if there are none. */
+static int usable(const e820_entry_t* e, uint64_t min, uint64_t* from, uint64_t* to) {
+    if (e->type != E820_USABLE || e->base >= PMM_TOP) return 0;
+    uint64_t length = e->length < PMM_TOP - e->base ? e->length : PMM_TOP - e->base;
+    *from = page_up(e->base) > min ? page_up(e->base) : min;
+    *to = (e->base + length) / PAGE_SIZE;
+    return *from < *to;
+}
 
-    /* Start with all pages marked used */
-    memset(page_bitmap, 0xFF, BITMAP_SIZE);
-    lowest_free = 0x100000 / PAGE_SIZE;     /* above low memory */
-    free_pages = 0;
-    total_pages = 0;
-    total_memory_bytes = 0;
-
-    /* If no E820 data, assume 32 MB usable starting at 1 MB */
-    if (e820_count == 0 || e820_count > 128) {
-        klog_warn("No E820 memory map found, assuming 32 MB RAM");
-        total_memory_bytes = 32ULL * 1024 * 1024;
-        total_pages = total_memory_bytes / PAGE_SIZE;
-        /* Mark 1 MB to 32 MB as free */
-        mark_region_free(0x100000, 31ULL * 1024 * 1024);
-    } else {
-        /* Process E820 entries */
-        for (uint32_t i = 0; i < e820_count; i++) {
-            uint64_t base = entries[i].base;
-            uint64_t length = entries[i].length;
-            uint64_t end = base + length;
-
-            /* Only usable RAM counts toward the total. Reserved/ACPI/MMIO
-             * entries can sit far above real RAM (QEMU reports one ending at
-             * 1 TB), so taking the highest end address of every entry
-             * reported nonsense like "1048576 MB" on a 32 MB machine. */
-            if (entries[i].type == E820_USABLE) {
-                /* Only consider memory below our MAX_MEMORY */
-                if (base < MAX_MEMORY) {
-                    if (end > MAX_MEMORY) length = MAX_MEMORY - base;
-                    total_memory_bytes += length;
-                    mark_region_free(base, length);
-                }
-            }
-        }
-        total_pages = total_memory_bytes / PAGE_SIZE;
-        if (total_pages > MAX_PAGES) total_pages = MAX_PAGES;
+void pmm_add(uint64_t from, uint64_t to) {
+    for (uint64_t p = from / PAGE_SIZE; p < to / PAGE_SIZE && p < pages; p++) {
+        if (!is_used(p)) continue;
+        bitmap[p / 64] &= ~(1ull << (p % 64));
+        free_pages++;
     }
+    low.lowest = low.from;              /* they may have looked where there was none yet */
+    high.lowest = high.from;
+}
 
-    /* Reserve low memory (0 - 1 MB): BIOS, IVT, VGA, bootloader page tables, E820 map */
-    mark_region_used(0, 0x100000);
+void pmm_use(const e820_entry_t* map, uint32_t count, uint64_t first, uint8_t* memory) {
+    uint64_t from, to, start = page_up(first), mapped = PMM_MAPPED / PAGE_SIZE, below_4g = 0x100000000ull / PAGE_SIZE;
 
-    /* Reserve kernel code + data + BSS */
-    uint64_t kstart = (uint64_t)(uintptr_t)_kernel_start;
-    uint64_t kend = (uint64_t)(uintptr_t)_kernel_end;
-    mark_region_used(kstart, kend - kstart);
+    /* Only usable RAM counts toward the total. Reserved/ACPI/MMIO entries can sit far above real RAM
+     * (QEMU reports one ending at 1 TB). */
+    total_memory_bytes = pages = free_pages = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        if (!usable(&map[i], 0, &from, &to)) continue;
+        total_memory_bytes += map[i].length;
+        if (to > pages) pages = to;
+    }
+    total_pages = total_memory_bytes / PAGE_SIZE;
 
-    /* Reserve the page_bitmap itself (it's in kernel BSS, already covered above) */
+    uint64_t words = (pages + 63) / 64, own = page_up(words * 8), at = 0;
+    for (uint32_t i = 0; i < count && !at; i++)
+        if (usable(&map[i], start, &from, &to) && from + own <= (to < mapped ? to : mapped)) at = from;
+    if (!at) {
+        klog_error("No memory for the table of all pages");
+        pages = low.to = high.to = 0;
+        return;
+    }
+    bitmap = (uint64_t*)(memory + at * PAGE_SIZE);
+    for (uint64_t i = 0; i < words; i++) bitmap[i] = ~0ull;
 
+    for (uint32_t i = 0; i < count; i++)
+        if (usable(&map[i], start, &from, &to) && from < mapped) pmm_add(from * PAGE_SIZE, (to < mapped ? to : mapped) * PAGE_SIZE);
+    for (uint64_t p = at; p < at + own; p++) set_used(p);
+    free_pages -= own;
+    low = (zone_t){ start, pages < below_4g ? pages : below_4g, start };
+    high = (zone_t){ below_4g, pages, below_4g };
+}
+
+void pmm_init(void) {
+    static const e820_entry_t assumed = { 0x100000, 31ull * 1024 * 1024, E820_USABLE, 0 };
+    uint32_t count = pmm_get_e820_count();
+    const e820_entry_t* map = pmm_get_e820_entries();
+    if (count == 0) {
+        klog_warn("No E820 memory map found, assuming 32 MB RAM");
+        map = &assumed;
+        count = 1;
+    }
+    /* Before the end of the heap everything is taken: the BIOS, the bootloader's page tables, the kernel, its heap */
+    pmm_use(map, count, (uint64_t)(uintptr_t)_kernel_end + HEAP_SIZE, 0);
     klog_info("PMM initialized");
 }
 
-void pmm_mark_region_used(uint64_t base, uint64_t length) {
-    mark_region_used(base, length);
-}
-
-/* count pages in one piece, or 0. Physical memory is identity mapped, so the
- * kernel can use it as one buffer. */
-uint64_t pmm_alloc_pages(uint64_t count) {
-    if (count == 0) return 0;
-    uint64_t flags = arch_irq_save();
-    uint64_t run = 0;
-    for (uint64_t i = 0x100000 / PAGE_SIZE; i < MAX_PAGES; i++) {
-        run = bitmap_test(i) ? 0 : run + 1;
+/* count pages in one piece, or 0. */
+static uint64_t take(zone_t* z, uint64_t count) {
+    uint64_t run = 0, hole = 0;                         /* hole: the first free page */
+    for (uint64_t i = z->lowest; i < z->to; i++) {
+        if (i % 64 == 0 && bitmap[i / 64] == ~0ull) { run = 0; i += 63; continue; }
+        run = is_used(i) ? 0 : run + 1;
+        if (run && !hole) hole = i;
         if (run < count) continue;
         uint64_t first = i + 1 - count;
-        for (uint64_t p = first; p <= i; p++) bitmap_set(p);
+        for (uint64_t p = first; p <= i; p++) set_used(p);
         free_pages -= count;
-        arch_irq_restore(flags);
+        z->lowest = first == hole ? i + 1 : hole;
         return first * PAGE_SIZE;
     }
-    arch_irq_restore(flags);
+    if (!hole) z->lowest = z->to;
     return 0;
 }
+
+/* Physical memory is identity mapped, so the kernel can use it as one buffer. */
+uint64_t pmm_alloc_pages(uint64_t count) {
+    if (count == 0) return 0;
+    uint64_t flags = arch_irq_save();                   /* find and take in one step: two processes must not get the same page */
+    uint64_t at = take(&high, count);
+    if (!at) at = take(&low, count);
+    arch_irq_restore(flags);
+    return at;
+}
+
+uint64_t pmm_alloc_pages_low(uint64_t count) {
+    if (count == 0) return 0;
+    uint64_t flags = arch_irq_save();
+    uint64_t at = take(&low, count);
+    arch_irq_restore(flags);
+    return at;
+}
+
+uint64_t pmm_alloc_page(void) { return pmm_alloc_pages(1); }
 
 void pmm_free_pages(uint64_t addr, uint64_t count) {
     for (uint64_t i = 0; i < count; i++) pmm_free_page(addr + i * PAGE_SIZE);
 }
 
-uint64_t pmm_alloc_page(void) {
-    /* Test and set in one step: two processes must not get the same page. */
-    uint64_t flags = arch_irq_save();
-    for (uint64_t i = lowest_free; i < MAX_PAGES; i++) {
-        if (!bitmap_test(i)) {
-            bitmap_set(i);
-            lowest_free = i + 1;
-            free_pages--;
-            arch_irq_restore(flags);
-            return i * PAGE_SIZE;
-        }
-    }
-    arch_irq_restore(flags);
-    return 0; /* Out of memory */
-}
-
 void pmm_free_page(uint64_t addr) {
     uint64_t page = addr / PAGE_SIZE;
-    if (page >= MAX_PAGES) return;
+    if (page >= pages) return;
     uint64_t flags = arch_irq_save();
-    if (bitmap_test(page)) {
-        bitmap_clear(page);
+    if (is_used(page)) {
+        zone_t* z = page < high.from ? &low : &high;
+        bitmap[page / 64] &= ~(1ull << (page % 64));
         free_pages++;
-        if (page < lowest_free) lowest_free = page;
+        if (page < z->lowest) z->lowest = page;
     }
     arch_irq_restore(flags);
 }

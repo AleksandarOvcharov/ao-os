@@ -24,12 +24,12 @@ def firmware():
     sys.exit("no UEFI firmware for QEMU found (Debian and Ubuntu: install ovmf)")
 
 class Laptop(Desktop):
-    def __init__(self, here, disks, machine="q35"):
+    def __init__(self, here, disks, machine="q35", memory=4096):
         code, variables = firmware()
         shutil.copy(variables, os.path.join(here, "vars.fd"))
         self.log = os.path.join(here, "serial.log")
         open(self.log, "w").close()
-        super().__init__(["-machine", machine, "-m", "4096", "-net", "none", "-drive", "if=pflash,format=raw,readonly=on,file=" + code,
+        super().__init__(["-machine", machine, "-m", str(memory), "-net", "none", "-drive", "if=pflash,format=raw,readonly=on,file=" + code,
                           "-drive", "if=pflash,format=raw,file=" + os.path.join(here, "vars.fd"), "-serial", "file:" + self.log] + disks)
         self.dir = here
     def said(self, text):

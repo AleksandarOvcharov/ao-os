@@ -7,7 +7,7 @@
 
 /* 4-Level Page Table Manager for x86-64.
  *
- * The bootloader sets up identity-mapped 2MB pages for 0-2GB.
+ * The bootloader sets up identity-mapped 2MB pages for 0-2GB; memory.c adds those for the memory above.
  * We keep that mapping and provide functions to manage individual
  * 4KB pages. The existing 2MB pages remain for efficiency.
  *
@@ -17,6 +17,7 @@
  */
 
 #define PTE_PRIVATE_TABLE (1ULL << 9)
+#define HUGE_SIZE 0x200000ULL
 
 extern uint64_t vmm_kernel_pml4;
 extern int vmm_nx;                      /* pages can be marked as not to be run */

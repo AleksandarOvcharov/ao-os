@@ -66,7 +66,7 @@ int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) 
     uint64_t pd_idx = PD_INDEX(virt);
     if ((pd[pd_idx] & PTE_PRESENT) && (pd[pd_idx] & PTE_HUGE)) {
         /* Split 2MB page into 512 × 4KB pages */
-        uint64_t huge_base = pd[pd_idx] & PTE_ADDR_MASK;
+        uint64_t huge_base = pd[pd_idx] & PTE_ADDR_MASK & ~(HUGE_SIZE - 1);     /* bit 12 is part of the kind of memory */
         uint64_t huge_flags = pd[pd_idx] & ~PTE_ADDR_MASK & ~PTE_HUGE;
 
         uint64_t pt_page = vmm_alloc_table();

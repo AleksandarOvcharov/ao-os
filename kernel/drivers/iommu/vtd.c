@@ -216,7 +216,7 @@ int iommu_active(void) { return active; }
 int iommu_allow(const pci_device_t* dev, uint64_t address, uint64_t bytes) { return active ? change(source_of(dev), address, bytes, 1) : 0; }
 
 uint64_t dma_alloc(const pci_device_t* dev, uint64_t pages) {
-    uint64_t at = pmm_alloc_pages(pages);
+    uint64_t at = pmm_alloc_pages_low(pages);
     if (!at) return 0;
     memset((void*)(uintptr_t)at, 0, pages * PAGE_SIZE);
     if (iommu_allow(dev, at, pages * PAGE_SIZE) == 0) return at;

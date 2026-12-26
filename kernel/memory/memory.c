@@ -1,7 +1,6 @@
 #include "memory.h"
 #include "panic.h"
 #include "string.h"
-#include "pmm.h"
 
 /* Linker-provided symbol: end of kernel image (page-aligned) */
 extern char _kernel_end[];
@@ -12,7 +11,7 @@ static size_t total_memory = 0;
 static size_t used_memory = 0;
 
 void memory_init(void) {
-    /* Place heap right after the kernel BSS, page-aligned */
+    /* Place heap right after the kernel BSS, page-aligned. pmm_init() gives these pages to nobody. */
     heap_base = ((uint64_t)(uintptr_t)_kernel_end + 0xFFF) & ~0xFFFULL;
     heap_start = (memory_block_t*)(uintptr_t)heap_base;
     heap_start->size = HEAP_SIZE - sizeof(memory_block_t);
@@ -21,9 +20,6 @@ void memory_init(void) {
 
     total_memory = HEAP_SIZE;
     used_memory = 0;
-
-    /* Reserve heap pages in PMM so they're not given to anyone else */
-    pmm_mark_region_used(heap_base, HEAP_SIZE);
 }
 
 static memory_block_t* find_free_block(size_t size) {

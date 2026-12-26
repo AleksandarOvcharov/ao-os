@@ -61,7 +61,7 @@ DISK_IMG    = $(BUILD_DIR)/ao-os.img
 # Host compiler for the tools in tools/ (override: make HOST_CC=cc)
 HOST_CC ?= gcc
 
-.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-apps test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory test-qemu-process test-qemu-disk test-qemu-net test-qemu-hardware host-tools
+.PHONY: all clean run run-disk iso usb test-fat test-net test-kernel test-aode test-ramfs test-browser test-apps test-shell test-tls test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory test-qemu-big test-qemu-process test-qemu-disk test-qemu-net test-qemu-hardware host-tools
 
 all: iso
 
@@ -255,6 +255,10 @@ test-qemu-smp: iso host-tools
 # Memory at the first touch, mappings, what a program may not touch, and the kernel's own protection
 test-qemu-memory: iso host-tools
 	$$(command -v python3 || echo python) tools/tests/qemu_memory.py
+
+# Computers with 1 to 8 GB: all of it is used, and what needs memory that a device can reach works
+test-qemu-big: iso usb host-tools
+	$$(command -v python3 || echo python) tools/tests/qemu_big.py
 
 # IPv6: through a router, and between two computers
 test-qemu-net: iso host-tools

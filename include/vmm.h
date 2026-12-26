@@ -49,6 +49,9 @@ uint64_t vmm_get_physical_in(uint64_t cr3, uint64_t virt);
 int vmm_user_range_ok(uint64_t cr3, uint64_t virt, uint64_t size);
 int vmm_user_range_writable(uint64_t cr3, uint64_t virt, uint64_t size);
 
+/* memory.c. The memory above what the bootloader has mapped: the kernel sees it at its own address, and pmm.h gives it out. */
+void vmm_map_memory(void);
+
 /* protect.c. Before other processors start and programs run: they get what is set here. */
 void vmm_protect_kernel(void);
 void vmm_guard_page(void* at);      /* touching this page of the kernel's stops the system */
