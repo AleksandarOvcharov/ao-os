@@ -1,7 +1,13 @@
 /* The connection table, active open and closing. */
 #include "tcp_internal.h"
+#include "pmm.h"
+
+#define BUFFER_PAGES ((TCP_RX_SIZE + TCP_TX_SIZE) / PAGE_SIZE)
 
 tcp_conn_t tcp_conns[TCP_MAX_CONNS];
+/* shortcut: a buffer stays with its place in the table, so the most connections that were ever open at once keep
+ * their memory, 16 KB each; give it back in tcp_free() when nothing can still be reading there. */
+static uint8_t* buffers[TCP_MAX_CONNS];
 
 tcp_conn_t* tcp_get(int h) {
     if (h < 0 || h >= TCP_MAX_CONNS || !tcp_conns[h].in_use) return 0;
@@ -13,10 +19,14 @@ int tcp_alloc(uint64_t owner) {
     uint64_t fl = net_irq_save();
     for (int i = 0; i < TCP_MAX_CONNS; i++) {
         if (tcp_conns[i].in_use) continue;
+        if (!buffers[i]) buffers[i] = (uint8_t*)(uintptr_t)pmm_alloc_pages(BUFFER_PAGES);
+        if (!buffers[i]) break;
         memset(&tcp_conns[i], 0, sizeof(tcp_conns[i]));
         tcp_conns[i].in_use = 1;
         tcp_conns[i].owner = owner;
         tcp_conns[i].listener = -1;
+        tcp_conns[i].rx = buffers[i];
+        tcp_conns[i].tx = buffers[i] + TCP_RX_SIZE;
         h = i;
         break;
     }

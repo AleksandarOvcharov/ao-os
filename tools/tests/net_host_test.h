@@ -22,6 +22,8 @@ int random_bytes(void* out, size_t len) {
     }
     return 0;
 }
+/* The buffers of TCP connections. */
+uint64_t pmm_alloc_pages(uint64_t count) { return (uint64_t)(uintptr_t)malloc(count * 4096); }
 __attribute__((unused)) static const char* t_strstr(const char* h, const char* n) {
     size_t nl = strlen(n);
     for (; *h; h++) if (strncmp(h, n, nl) == 0) return h;

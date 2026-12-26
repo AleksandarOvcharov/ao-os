@@ -5,7 +5,7 @@
 #include "timer.h"
 #include "entropy.h"
 
-#define KIND_MAX 64             /* sockets of one kind: more than the stack has of any */
+#define KIND_MAX 64             /* sockets of one kind: the stack has no more of any (TCP_MAX_CONNS) */
 
 static sock_times_t times[4][KIND_MAX];
 

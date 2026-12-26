@@ -193,6 +193,8 @@ int  tls_ticket12(tls_session_t* s, const uint8_t* msg, uint32_t len);
 
 #define TLS_MAX_PLAIN   16384
 #define TLS_MAX_CIPHER  (16384 + 256)
+#define TLS_RX_SIZE     (5 + TLS_MAX_CIPHER)
+#define TLS_TX_SIZE     (5 + 8 + TLS_MAX_PLAIN + 1 + 16)
 
 typedef struct {
     int used, open;
@@ -209,8 +211,8 @@ typedef struct {
     traffic_t in, out;
     tls_session_t session;      /* the one offered, then the one that tickets belong to */
     uint32_t rx_len;            /* bytes of the current record so far */
-    uint8_t rx[5 + TLS_MAX_CIPHER];
-    uint8_t tx[5 + 8 + TLS_MAX_PLAIN + 1 + 16];
+    uint8_t* rx;                /* TLS_RX_SIZE bytes */
+    uint8_t* tx;                /* TLS_TX_SIZE bytes */
 } tls_conn_t;
 
 /* ── client.c ─────────────────────────────────────────────────────────── */

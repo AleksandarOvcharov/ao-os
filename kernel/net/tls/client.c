@@ -2,6 +2,7 @@
  * handshakes, which share their buffers. */
 #include "tls_internal.h"
 #include "net.h"
+#include "pmm.h"
 #include "entropy.h"
 #include "timer.h"
 
@@ -9,6 +10,10 @@
 #define NOTES         8
 
 static tls_conn_t conns[TLS_MAX_CONNS];
+/* shortcut: a buffer stays with its place in the table, so the most connections that were ever open at once keep
+ * their memory, 36 KB each; give it back in forget() when nothing can still be reading there. */
+#define BUFFER_PAGES ((TLS_RX_SIZE + TLS_TX_SIZE + PAGE_SIZE - 1) / PAGE_SIZE)
+static uint8_t* buffers[TLS_MAX_CONNS];
 tls_conn_t* tls_hs;             /* the connection shaking hands */
 static int hs_busy;
 static uint64_t hs_owner;
@@ -40,15 +45,22 @@ int tls_owned(int h, uint64_t owner) {
     return h >= 0 && h < TLS_MAX_CONNS && conns[h].open && conns[h].owner == owner;
 }
 
-static void forget(tls_conn_t* c) { memset(c, 0, sizeof(*c)); }
+static void forget(tls_conn_t* c) {
+    memset(buffers[c - conns], 0, TLS_RX_SIZE + TLS_TX_SIZE);       /* what was read is nobody's business */
+    memset(c, 0, sizeof(*c));
+}
 
+/* A place in the table; -1 = all are taken, -2 = no memory. */
 static int claim_slot(uint64_t owner) {
     int h = -1;
     uint64_t fl = arch_irq_save();
     for (int i = 0; i < TLS_MAX_CONNS && h < 0; i++) {
         if (conns[i].used) continue;
-        forget(&conns[i]);
+        if (!buffers[i]) buffers[i] = (uint8_t*)(uintptr_t)pmm_alloc_pages(BUFFER_PAGES);
+        if (!buffers[i]) { h = -2; break; }
         conns[i].used = 1;
+        conns[i].rx = buffers[i];
+        conns[i].tx = buffers[i] + TLS_RX_SIZE;
         conns[i].owner = owner;
         h = i;
     }
@@ -80,7 +92,7 @@ int tls_open(const char* host, net_host_t* to, uint16_t port) { return tls_open_
 int tls_open_for(const char* host, net_host_t* to, uint16_t port, uint64_t owner) {
     note(owner, 0);
     int h = claim_slot(owner);
-    if (h < 0) { note(owner, "too many TLS connections"); return -1; }
+    if (h < 0) { note(owner, h == -2 ? "not enough memory" : "too many TLS connections"); return -1; }
     tls_conn_t* c = &conns[h];
     if (take_turn(owner)) {
         forget(c);

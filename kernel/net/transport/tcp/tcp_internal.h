@@ -22,7 +22,7 @@
 #define TCP_FLAG_PSH 0x08
 #define TCP_FLAG_ACK 0x10
 
-#define TCP_MAX_CONNS 16
+#define TCP_MAX_CONNS 64
 #define TCP_MAX_LISTENERS 4
 #define TCP_BACKLOG   8        /* connections a listener may hold before accept */
 #define TCP_RX_SIZE   8192
@@ -71,7 +71,7 @@ typedef struct {
     uint16_t mss;
     int fin_received;
     int reset;
-    uint8_t rx[TCP_RX_SIZE];
+    uint8_t* rx;                 /* TCP_RX_SIZE bytes, a ring */
     uint32_t rx_head, rx_tail, rx_count;
 
     /* work.c */
@@ -83,7 +83,7 @@ typedef struct {
     int asked;                   /* how often for the address of the next hop, without an answer */
     uint32_t ask_next;
     tcp_sender_t send;           /* of what is in tx */
-    uint8_t tx[TCP_TX_SIZE];
+    uint8_t* tx;                 /* TCP_TX_SIZE bytes */
 } tcp_conn_t;
 
 typedef struct {

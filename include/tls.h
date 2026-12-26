@@ -9,7 +9,7 @@
 #include <stdint.h>
 #include "net.h"
 
-#define TLS_MAX_CONNS 4
+#define TLS_MAX_CONNS 16
 
 /* The owner the stack sees for the TCP connection under a process's TLS
  * connection: not the pid, so the process cannot reach it as a plain socket. */

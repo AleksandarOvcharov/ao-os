@@ -178,7 +178,7 @@ data = open('reply', 'rb').read().split(b'\r\n\r\n', 1)[1]
 sys.exit(data != open('www/big.bin', 'rb').read())" || fail "download: wrong data"
 echo "200000 byte download: ok"
 ./tls_test many ao.test "$PORT" /big.bin > client.log || { cat client.log server.log; fail "several connections"; }
-echo "four connections at once, a fifth refused: ok"
+echo "many connections at once, and one too many refused: ok"
 
 # Sessions: which are taken up again, and which must not be.
 pyserve msg
@@ -242,7 +242,7 @@ data = open('reply', 'rb').read().split(b'\r\n\r\n', 1)[1]
 sys.exit(data != open('www/big.bin', 'rb').read())" || fail "1.2 download: wrong data"
 echo "1.2 200000 byte download: ok"
 ./tls_test many ao.test "$PORT" /big.bin > client.log || { cat client.log server.log; fail "1.2 several connections"; }
-echo "1.2 four connections at once: ok"
+echo "1.2 many connections at once: ok"
 
 pyserve msg 1.2
 sessions "1.2 resumed sessions"

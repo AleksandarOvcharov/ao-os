@@ -131,7 +131,7 @@ static inline int ao_recvfrom(int sock, void* buf, uint16_t max, uint32_t* ip, u
 }
 
 /* TLS 1.3 / 1.2 with the certificate checked. The socket works with ao_send,
- * ao_recv and ao_sockclose. At most 4 TLS connections exist, system wide. */
+ * ao_recv and ao_sockclose. At most 16 TLS connections exist, system wide. */
 static inline int ao_tls_connect(const char* host, uint16_t port) {
     return syscall(SYS_TLSCONNECT, (uintptr_t)host, port, 0);
 }
