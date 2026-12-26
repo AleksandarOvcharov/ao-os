@@ -1,5 +1,6 @@
 /* ClientHello, offering TLS 1.3 and 1.2, and the server's answer to it. */
 #include "tls_internal.h"
+#include "timer.h"
 
 static uint8_t* put16(uint8_t* p, uint32_t v) { *p++ = (uint8_t)(v >> 8); *p++ = (uint8_t)v; return p; }
 
@@ -14,7 +15,7 @@ int tls_make_keys(tls_keys_t* k) {
     return 0;
 }
 
-uint32_t tls_client_hello(uint8_t* out, const char* host, const tls_keys_t* k) {
+uint32_t tls_client_hello(uint8_t* out, const char* host, const tls_keys_t* k, const tls_session_t* s) {
     size_t hlen = strlen(host);
     uint8_t* p = out + 4;
     p = put16(p, 0x0303);
@@ -55,6 +56,7 @@ uint32_t tls_client_hello(uint8_t* out, const char* host, const tls_keys_t* k) {
             0x04,0x03, 0x05,0x03, 0x08,0x04, 0x08,0x05, 0x08,0x06,
             0x04,0x01, 0x05,0x01, 0x06,0x01, 0x06,0x03,
         0x00,0x10, 0x00,0x0b, 0x00,0x09, 0x08,'h','t','t','p','/','1','.','1',   /* ALPN */
+        0x00,0x2d, 0x00,0x02, 0x01, 0x01,                       /* psk_key_exchange_modes: always with new ECDH keys */
     };
     p = put_bytes(p, fixed, sizeof(fixed));
 
@@ -69,11 +71,38 @@ uint32_t tls_client_hello(uint8_t* out, const char* host, const tls_keys_t* k) {
     p = put16(p, GROUP_P256);
     p = put16(p, 65);
     p = put_bytes(p, k->p_pub, 65);
+
+    /* session_ticket: asks a 1.2 server for one, or shows it. It says yes by repeating our session number. */
+    uint32_t old = s->version == 0x0303 ? s->ticket_len : 0;
+    p = put16(p, 0x0023);
+    p = put16(p, old);
+    p = put_bytes(p, s->ticket, old);
+
+    uint8_t* binders = 0;
+    if (s->version == 0x0304) {                      /* pre_shared_key, which has to be the last */
+        uint32_t age = (timer_get_ticks() - s->received) * (1000 / TIMER_HZ) + s->age_add;
+        p = put16(p, 0x0029);
+        p = put16(p, 2 + 2 + s->ticket_len + 4 + 35);
+        p = put16(p, 2 + s->ticket_len + 4);
+        p = put16(p, s->ticket_len);
+        p = put_bytes(p, s->ticket, s->ticket_len);
+        p = put16(p, age >> 16);
+        p = put16(p, age);
+        binders = p;
+        p = put16(p, 33);
+        *p++ = 32;
+        p += 32;
+    }
     put16(ext_len, (uint32_t)(p - ext_len - 2));
 
     uint32_t body = (uint32_t)(p - out - 4);
     out[0] = HS_CLIENT_HELLO;
     out[1] = 0; out[2] = (uint8_t)(body >> 8); out[3] = (uint8_t)body;
+    if (binders) {
+        uint8_t th[32];
+        hash(HASH_SHA256, out, (size_t)(binders - out), th);
+        tls_psk_binder(s->secret, th, binders + 3);
+    }
     return body + 4;
 }
 
@@ -101,7 +130,7 @@ int tls_server_hello(const uint8_t* msg, uint32_t len, const tls_keys_t* k, serv
     out->suite = (uint16_t)tls_number(&r, 2);
     if (tls_number(&r, 1) != 0) return tls_fail("the server wants compression");
 
-    int version = 0;
+    int version = 0, psk = 0;
     if (!r.bad && r.p < r.end) {                     /* 1.2 may send no extensions */
         uint32_t total = tls_number(&r, 2);
         reader_t ext = { r.p, r.p + total, r.bad || total > (uint32_t)(r.end - r.p) };
@@ -112,6 +141,11 @@ int tls_server_hello(const uint8_t* msg, uint32_t len, const tls_keys_t* k, serv
             if (ext.bad) break;
             if (type == 0x2b) version = (int)tls_number(&body, 2);
             if (type == 0x17) out->extended_master = 1;
+            if (type == 0x23) out->ticket = 1;
+            if (type == 0x29) {
+                if (n != 2 || tls_number(&body, 2) != 0) return tls_fail("bad TLS 1.3 ServerHello");
+                psk = 1;
+            }
             if (type == 0x33) {
                 out->group = (uint16_t)tls_number(&body, 2);
                 uint32_t share = tls_number(&body, 2);
@@ -130,15 +164,16 @@ int tls_server_hello(const uint8_t* msg, uint32_t len, const tls_keys_t* k, serv
         if (!echoed || !out->share_len || !tls13_suite(out->suite))
             return tls_fail("bad TLS 1.3 ServerHello");
         out->version = 0x0304;
+        out->resumed = psk;
         return 0;
     }
     if (version != 0 || legacy != 0x0303) return tls_fail("the server is older than TLS 1.2");
     /* A server able to do 1.3 marks its random when it is talked down to 1.2,
      * so that an attacker cannot force the older version on us. */
     if (memcmp(out->random + 24, downgrade, 7) == 0) return tls_fail("version downgrade detected");
-    if (echoed) return tls_fail("the server resumed a session that never existed");
     if (!tls12_suite(out->suite)) return tls_fail("no common cipher suite");
     out->version = 0x0303;
+    out->resumed = echoed;
     return 0;
 }
 

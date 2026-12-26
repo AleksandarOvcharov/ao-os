@@ -3,7 +3,8 @@
 
 /* TLS 1.3 and 1.2 client with certificate verification (kernel/net/tls/).
  * Up to TLS_MAX_CONNS connections; handshakes take turns, data does not.
- * Every connection has an owner: a pid, or 0 for the kernel. */
+ * Every connection has an owner: a pid, or 0 for the kernel. A second connection
+ * of one owner to the same host and port resumes the session if the server lets it. */
 
 #include <stdint.h>
 #include "net.h"

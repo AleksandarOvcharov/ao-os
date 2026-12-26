@@ -9,6 +9,7 @@
  *   message.c    handshake messages and the transcript
  *   certificate.c the server's Certificate message
  *   handshake13.c, handshake12.c  the rest of each handshake
+ *   session.c    tickets, to resume a session later
  *   record.c     record framing and encryption over TCP
  *   keys.c       the key schedules
  *   der.c        DER encoding primitives
@@ -139,16 +140,50 @@ typedef struct {
 
 void tls_set_traffic(traffic_t* t, const uint8_t secret[32], uint16_t suite);
 void tls_update_traffic(traffic_t* t, uint16_t suite);
-/* From the ECDHE result and the hash of ClientHello..ServerHello. */
-void tls_handshake_secrets(const uint8_t shared[32], const uint8_t transcript[32],
+/* From the key of a resumed session (else zeros), the ECDHE result and the hash of ClientHello..ServerHello. */
+void tls_handshake_secrets(const uint8_t psk[32], const uint8_t shared[32], const uint8_t transcript[32],
                            uint8_t client[32], uint8_t server[32], uint8_t master[32]);
 /* From the master secret and the hash up to the server's Finished. */
 void tls_application_secrets(const uint8_t master[32], const uint8_t transcript[32],
                              uint8_t client[32], uint8_t server[32]);
 void tls_finished_mac(const uint8_t secret[32], const uint8_t transcript[32], uint8_t out[32]);
+/* What later tickets are worth: from the master secret and the hash up to our Finished. */
+void tls_resumption_secret(const uint8_t master[32], const uint8_t transcript[32], uint8_t out[32]);
+/* The key that goes with one ticket. */
+void tls_resumption_psk(const uint8_t secret[32], const uint8_t* nonce, size_t nonce_len, uint8_t out[32]);
+/* Proves in ClientHello that we have the key; transcript: the hash of all that is before the binders. */
+void tls_psk_binder(const uint8_t psk[32], const uint8_t transcript[32], uint8_t out[32]);
 /* TLS 1.2: both directions' keys from the master secret. */
 void tls12_set_keys(const uint8_t master[48], const uint8_t client_random[32],
                     const uint8_t server_random[32]);
+
+/* ── session.c ────────────────────────────────────────────────────────── */
+#define TLS_HOST_MAX    200
+#define TLS_TICKET_MAX  1024      /* usual are 200 to 300; a larger one is not kept */
+#define TLS_SESSIONS    32
+
+typedef struct {
+    uint16_t version;           /* 0x0303 or 0x0304, 0 = none */
+    uint16_t suite, port;
+    uint64_t owner;
+    char host[TLS_HOST_MAX + 1];
+    uint8_t secret[48];         /* 1.2: the master secret. 1.3: the ticket's key; in a connection, what those are made from */
+    uint32_t verified;          /* tick when the certificate was checked */
+    uint64_t not_after;         /* of that certificate */
+    uint32_t received, life;    /* of the ticket, in ticks */
+    uint32_t age_add;
+    uint16_t ticket_len;
+    uint8_t ticket[TLS_TICKET_MAX];
+} tls_session_t;
+
+extern tls_session_t tls_sessions[TLS_SESSIONS];
+/* The newest session of s's owner, host and port, if any, moves to *s: nobody else can use it. */
+void tls_session_take(tls_session_t* s);
+void tls_session_keep(const tls_session_t* s, const uint8_t secret[48]);
+void tls_session_release_owner(uint64_t owner);
+/* NewSessionTicket. That of 1.3 is kept at once; one that is not right is left out. */
+void tls_ticket13(tls_session_t* s, const uint8_t* msg, uint32_t len);
+int  tls_ticket12(tls_session_t* s, const uint8_t* msg, uint32_t len);
 
 /* ── record.c ─────────────────────────────────────────────────────────── */
 #define REC_CCS        20
@@ -172,6 +207,7 @@ typedef struct {
     uint16_t version;           /* 0x0303 or 0x0304, 0 before ServerHello */
     int encrypt_in, encrypt_out;
     traffic_t in, out;
+    tls_session_t session;      /* the one offered, then the one that tickets belong to */
     uint32_t rx_len;            /* bytes of the current record so far */
     uint8_t rx[5 + TLS_MAX_CIPHER];
     uint8_t tx[5 + 8 + TLS_MAX_PLAIN + 1 + 16];
@@ -191,6 +227,7 @@ int tls_record_write(tls_conn_t* c, uint8_t type, const void* data, uint32_t len
 /* ── message.c ────────────────────────────────────────────────────────── */
 #define HS_CLIENT_HELLO         1
 #define HS_SERVER_HELLO         2
+#define HS_NEW_SESSION_TICKET   4
 #define HS_ENCRYPTED_EXTENSIONS 8
 #define HS_CERTIFICATE          11
 #define HS_SERVER_KEY_EXCHANGE  12
@@ -234,13 +271,17 @@ typedef struct {
     uint16_t version, suite;
     uint8_t random[32];
     int extended_master;            /* TLS 1.2, RFC 7627 */
+    int resumed;                    /* it took our ticket */
+    int ticket;                     /* TLS 1.2: a new one will follow */
     uint16_t group;                 /* TLS 1.3 key share */
     uint8_t share[65];
     uint32_t share_len;
 } server_hello_t;
 
 int tls_make_keys(tls_keys_t* k);
-uint32_t tls_client_hello(uint8_t* out, const char* host, const tls_keys_t* k);
+#define TLS_HELLO_MAX 2048
+/* s: the session to resume, if its version is not 0. */
+uint32_t tls_client_hello(uint8_t* out, const char* host, const tls_keys_t* k, const tls_session_t* s);
 int tls_server_hello(const uint8_t* msg, uint32_t len, const tls_keys_t* k, server_hello_t* out);
 /* The secret's length (32 or 48), or -1. */
 int tls_shared_secret(const tls_keys_t* k, uint16_t group, const uint8_t* share, uint32_t len,
@@ -250,9 +291,11 @@ int tls_shared_secret(const tls_keys_t* k, uint16_t group, const uint8_t* share,
 /* Checks the chain and host name; *key is the server's public key. */
 int tls_server_certificate(const uint8_t* msg, uint32_t len, int tls13, const char* host,
                            const pubkey_t** key);
+uint64_t tls_certificate_end(void);     /* of the one checked last */
+uint64_t tls_now(void);                 /* YYYYMMDDhhmmss */
 
 /* ── handshake*.c ─────────────────────────────────────────────────────── */
-int tls_handshake(const char* host);
+int tls_handshake(const char* host, uint16_t port);
 int tls_handshake13(const char* host, const tls_keys_t* k, const server_hello_t* sh);
 int tls_handshake12(const char* host, const tls_keys_t* k, const server_hello_t* sh);
 

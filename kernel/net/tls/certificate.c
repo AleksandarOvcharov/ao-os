@@ -5,7 +5,9 @@
 static uint8_t cert_msg[TLS_HS_BUFFER];  /* certificates are parsed in place */
 static cert_t certs[TLS_MAX_CERTS];
 
-static uint64_t now(void) {
+uint64_t tls_certificate_end(void) { return certs[0].not_after; }
+
+uint64_t tls_now(void) {
     rtc_time_t t;
     rtc_read(&t);                                    /* the clock is taken as UTC */
     return ((((((uint64_t)t.year * 100 + t.month) * 100 + t.day) * 100 + t.hour) * 100
@@ -36,7 +38,7 @@ int tls_server_certificate(const uint8_t* msg, uint32_t len, int tls13, const ch
                            const pubkey_t** key) {
     int count = read_certificates(msg, len, tls13);
     if (count < 0) return -1;
-    if (tls_verify_chain(certs, count, host, now())) return -1;
+    if (tls_verify_chain(certs, count, host, tls_now())) return -1;
     *key = &certs[0].key;
     return 0;
 }

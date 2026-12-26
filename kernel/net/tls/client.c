@@ -92,7 +92,7 @@ int tls_open_for(const char* host, net_host_t* to, uint16_t port, uint64_t owner
     c->tcp = net_tcp_open_for(to, port, TLS_TCP_OWNER(owner));
     int ok = c->tcp >= 0;
     if (!ok) tls_fail("could not connect");
-    else if (tls_handshake(host) != 0) {
+    else if (tls_handshake(host, port) != 0) {
         net_tcp_release(c->tcp);
         ok = 0;
     }
@@ -109,7 +109,7 @@ int tls_write(int h, const void* data, uint32_t len) {
     return tls_record_write(c, REC_DATA, data, len);
 }
 
-/* NewSessionTicket is ignored; KeyUpdate switches the keys. */
+/* NewSessionTicket is kept for the next connection; KeyUpdate switches the keys. */
 static int post_handshake(tls_conn_t* c, const uint8_t* p, uint32_t len) {
     while (len >= 4) {
         uint32_t n = 4 + (((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]);
@@ -123,6 +123,7 @@ static int post_handshake(tls_conn_t* c, const uint8_t* p, uint32_t len) {
                 tls_update_traffic(&c->out, c->suite);
             }
         }
+        if (c->version == 0x0304 && p[0] == HS_NEW_SESSION_TICKET) tls_ticket13(&c->session, p, n);
         p += n;
         len -= n;
     }
@@ -179,5 +180,6 @@ void tls_release_owner(uint64_t owner, int graceful) {
         if (graceful && conns[i].open) tls_close(i);
         else forget(&conns[i]);
     }
+    tls_session_release_owner(owner);
     if (hs_busy && hs_owner == owner) end_turn();    /* killed during a handshake */
 }

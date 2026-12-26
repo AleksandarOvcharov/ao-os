@@ -22,10 +22,10 @@ static void derived(const uint8_t secret[32], uint8_t out[32]) {
     hkdf_expand_label(secret, "derived", empty, 32, out, 32);
 }
 
-void tls_handshake_secrets(const uint8_t shared[32], const uint8_t transcript[32],
+void tls_handshake_secrets(const uint8_t psk[32], const uint8_t shared[32], const uint8_t transcript[32],
                            uint8_t client[32], uint8_t server[32], uint8_t master[32]) {
     uint8_t zero[32] = {0}, early[32], salt[32], handshake[32];
-    hmac_sha256(zero, 32, zero, 32, early);                 /* HKDF-Extract(salt, ikm) */
+    hmac_sha256(zero, 32, psk, 32, early);                 /* HKDF-Extract(salt, ikm) */
     derived(early, salt);
     hmac_sha256(salt, 32, shared, 32, handshake);
     hkdf_expand_label(handshake, "c hs traffic", transcript, 32, client, 32);
@@ -44,6 +44,22 @@ void tls_finished_mac(const uint8_t secret[32], const uint8_t transcript[32], ui
     uint8_t key[32];
     hkdf_expand_label(secret, "finished", 0, 0, key, 32);
     hmac_sha256(key, 32, transcript, 32, out);
+}
+
+void tls_resumption_secret(const uint8_t master[32], const uint8_t transcript[32], uint8_t out[32]) {
+    hkdf_expand_label(master, "res master", transcript, 32, out, 32);
+}
+
+void tls_resumption_psk(const uint8_t secret[32], const uint8_t* nonce, size_t nonce_len, uint8_t out[32]) {
+    hkdf_expand_label(secret, "resumption", nonce, nonce_len, out, 32);
+}
+
+void tls_psk_binder(const uint8_t psk[32], const uint8_t transcript[32], uint8_t out[32]) {
+    uint8_t zero[32] = {0}, early[32], empty[32], key[32];
+    hmac_sha256(zero, 32, psk, 32, early);
+    hash(HASH_SHA256, "", 0, empty);
+    hkdf_expand_label(early, "res binder", empty, 32, key, 32);
+    tls_finished_mac(key, transcript, out);
 }
 
 void tls12_set_keys(const uint8_t master[48], const uint8_t client_random[32],

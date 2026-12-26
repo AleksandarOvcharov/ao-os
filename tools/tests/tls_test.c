@@ -4,6 +4,8 @@
  *   tls_test verify ALG pub.der msg sig     one signature made by openssl
  *   tls_test damage leaf.der inter.der pub.der msg sig     what a server sends, damaged
  *   tls_test get HOST PORT PATH out         HTTPS GET against 127.0.0.1
+ *   tls_test twice HOST PORT PATH out       the same two times; out: the second answer
+ *   tls_test resume HOST OTHER-HOST PORT    which sessions are resumed (tls_server.py says it), and which must not be
  * The kernel's TCP, timer and clock are replaced by sockets and libc. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,8 +28,10 @@ static int failures;
 
 /* ── Kernel stand-ins ─────────────────────────────────────────────────── */
 
+static uint32_t skipped;            /* ticks that a test did not want to wait for */
+
 uint32_t timer_get_ticks(void) {
-    return (uint32_t)(clock() * 100 / CLOCKS_PER_SEC);
+    return (uint32_t)(clock() * 100 / CLOCKS_PER_SEC) + skipped;
 }
 
 void rtc_read(rtc_time_t* t) {
@@ -194,6 +198,16 @@ static void vectors(void) {
     unhex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f", data);
     x25519(out, key, data);
     expect("x25519 shared", out, "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742");
+
+    /* RFC 8448 3 and 4: the key of a ticket, and the proof of it in the next ClientHello */
+    unhex("7df235f2031d2a051287d02b0241b0bfdaf86cc856231f2d5aba46c434ec196c", key);
+    n = unhex("0000", nonce);
+    tls_resumption_psk(key, nonce, n, out);
+    expect("resumption key", out, "4ecd0eb6ec3b4d87f5d6028f922ca4c5851a277fd41311c9e62d2c9492e1c4f3");
+    memcpy(key, out, 32);
+    unhex("63224b2e4573f2d3454ca84b9d009a04f6be9e05711a8396473aefa01e924a14", data);
+    tls_psk_binder(key, data, out);
+    expect("binder", out, "3add4fb2d8fdf822a0ca3cf7678ef5e88dae990141c5924d57bb6fa31b9e5f9d");
 }
 
 /* ── Signatures and HTTPS ─────────────────────────────────────────────── */
@@ -231,6 +245,8 @@ static uint8_t* alone(const uint8_t* p, size_t len) {
     memcpy(copy, p, len);
     return copy;
 }
+
+static int damaged_tickets(void);
 
 /* Anything may be refused, but nothing may crash or hang, and no certificate may be believed that was changed. */
 static int damaged(char** argv) {
@@ -290,7 +306,7 @@ static int damaged(char** argv) {
         free(copy); free(s);
     }
     printf("damaged: %d certificates read, %d chains believed, %d hellos taken\n", parsed, believed, hellos);
-    return !(parsed > 1000 && hellos > 1000);
+    return !(parsed > 1000 && hellos > 1000) || damaged_tickets();
 }
 
 static int get(const char* host, int port, const char* path, const char* out) {
@@ -313,6 +329,104 @@ static int get(const char* host, int port, const char* path, const char* out) {
         return 1;
     }
     return 0;
+}
+
+/* ── Sessions ─────────────────────────────────────────────────────────── */
+
+static int kept(uint64_t owner) {
+    int n = 0;
+    for (int i = 0; i < TLS_SESSIONS; i++) n += tls_sessions[i].version && tls_sessions[i].owner == owner;
+    return n;
+}
+
+/* One connection: 1 = the server says that it is a resumed one, 0 = a new one, -1 = none. */
+static int visit(const char* host, int port, uint64_t owner) {
+    static char got[4096];
+    static const char request[] = "GET / HTTP/1.0\r\n\r\n";
+    int h = tls_open_for(host, &here, (uint16_t)port, owner), r;
+    uint32_t have = 0;
+    if (h < 0) return -1;
+    if (tls_write(h, request, sizeof(request) - 1)) return -1;
+    while ((r = tls_read(h, got + have, (uint32_t)sizeof(got) - 1 - have, 500)) > 0) have += (uint32_t)r;
+    got[have] = '\0';
+    tls_close(h);
+    if (r != -1) { printf("no clean end: %s\n", tls_error_for(owner)); return -2; }
+    return strstr(got, "X-Session: resumed") ? 1 : strstr(got, "X-Session: new") ? 0 : -2;
+}
+
+static void must(const char* what, int ok) { if (!ok) { printf("FAIL: %s\n", what); failures++; } }
+
+/* The next visit after this was done to all sessions that are kept. */
+#define AFTER(change, host) (__extension__ ({ \
+    for (int i_ = 0; i_ < TLS_SESSIONS; i_++) { tls_session_t* s = &tls_sessions[i_]; if (s->version) { change; } } \
+    visit(host, port, 0); }))
+
+static int resume(const char* host, const char* other, int port) {
+    must("the first is new", visit(host, port, 0) == 0 && kept(0) > 0);
+    for (int i = 0; i < 6; i++) must("the next is resumed", visit(host, port, 0) == 1);
+    must("only a few for one host", kept(0) <= 4);
+    must("another name of the same server", visit(other, port, 0) == 0);
+    must("another port", AFTER(s->port++, host) == 0);
+    must("another program", visit(host, port, 7) == 0 && visit(host, port, 7) == 1);
+    tls_release_owner(7, 1);
+    must("which has ended", kept(7) == 0 && visit(host, port, 7) == 0);
+    must("but the kernel's are still there", visit(host, port, 0) == 1);
+
+    skipped += 3600 * 100;
+    must("an hour later", visit(host, port, 0) == 1);
+    must("after its time", AFTER(s->life = 1; s->received -= 2, host) == 0);
+    must("a certificate of a week ago", AFTER(s->verified -= 7 * 86400 * 100, host) == 0);
+    must("a certificate that has expired", AFTER(s->not_after = 20200101000000ull, host) == 0);
+    must("a ticket that the server does not know", AFTER(s->ticket[s->ticket_len / 2] ^= 1, host) == 0);
+    must("of the other version", AFTER(s->version ^= 0x0303 ^ 0x0304, host) == 0);
+    must("and then again", visit(host, port, 0) == 1);
+    must("a wrong key", AFTER(s->secret[0] ^= 1, host) == -1);
+    for (int i = 0; i < 5 && kept(0); i++) visit(host, port, 0);      /* the other tickets were spoiled as well */
+    must("does no lasting harm", visit(host, port, 0) == 0 || visit(host, port, 0) == 1);
+
+    /* One program visits many places. */
+    tls_session_t s = { .version = 0x0304, .owner = 9, .life = 1000, .not_after = 99990101000000ull, .ticket_len = 1 };
+    s.received = s.verified = timer_get_ticks();
+    int before = kept(0);
+    for (int i = 0; i < 100; i++) { snprintf(s.host, sizeof(s.host), "host%d", i); tls_session_keep(&s, s.secret); }
+    must("not all of the room", kept(9) == 16 && kept(0) == before);
+    return failures != 0;
+}
+
+/* NewSessionTicket, damaged. */
+static int damaged_tickets(void) {
+    static const uint8_t good[] = {HS_NEW_SESSION_TICKET,0,0,31, 0,0,0x1c,0x20, 1,2,3,4, 2,0,0, 0,8, 1,2,3,4,5,6,7,8, 0,8, 0,0x2a,0,4,0,0,4,0};
+    tls_session_t s;
+    int taken = 0;
+    for (int i = 0; i < 100000; i++) {
+        size_t cut = (i + 1) % 4 ? sizeof(good) : 4 + (size_t)rand() % (sizeof(good) - 4);
+        uint8_t* copy = alone(good, cut);
+        if (i && cut > 4) damage(copy + 4, cut - 4);
+        memset(&s, 0, sizeof(s));
+        s.version = 0x0304; s.owner = 5; s.verified = timer_get_ticks(); s.not_after = 99990101000000ull;
+        tls_ticket13(&s, copy, (uint32_t)cut);
+        taken += kept(5) > 0;
+        if (!i && !taken) { printf("FAIL: an undamaged ticket\n"); return 1; }
+        for (int k = 0; k < TLS_SESSIONS; k++) {
+            const tls_session_t* o = &tls_sessions[k];
+            if (o->version && (!o->ticket_len || o->ticket_len > TLS_TICKET_MAX || !o->life || o->life > 7u * 86400 * 100)) { printf("FAIL: a ticket of %d bytes for %u ticks\n", o->ticket_len, (unsigned)o->life); return 1; }
+        }
+        tls_session_release_owner(5);
+        tls_ticket12(&s, copy, (uint32_t)cut);
+        free(copy);
+    }
+
+    /* No time, no ticket, and more than there is room for */
+    static uint8_t m[4 + 4 + 4 + 1 + 2 + TLS_TICKET_MAX + 1 + 2] = {HS_NEW_SESSION_TICKET};
+    for (int n = 0; n <= TLS_TICKET_MAX + 1; n++) for (int life = 0; life < 2; life++) {
+        m[7] = (uint8_t)life; m[13] = (uint8_t)(n >> 8); m[14] = (uint8_t)n;
+        s.version = 0x0304; s.owner = 5;
+        tls_ticket13(&s, m, 4 + 4 + 4 + 1 + 2 + (uint32_t)n + 2);
+        if (kept(5) != (life && n && n <= TLS_TICKET_MAX)) { printf("FAIL: a ticket of %d bytes for %d s\n", n, life); return 1; }
+        tls_session_release_owner(5);
+    }
+    printf("damaged tickets: %d taken\n", taken);
+    return taken < 1000 || taken > 99000;
 }
 
 /* As many connections as fit, read in turns: each must get its own answer. */
@@ -341,10 +455,11 @@ static int many(const char* host, int port, const char* path) {
             open--;
         }
     }
-    for (int i = 1; i < TLS_MAX_CONNS; i++)
-        if (have[i] != have[0] || memcmp(got[i], got[0], have[0])) { printf("FAIL: answers differ\n"); return 1; }
+    const size_t body = 200000;                   /* the lines before it can differ: some are resumed */
+    for (int i = 0; i < TLS_MAX_CONNS; i++)
+        if (have[i] < body || memcmp(got[i] + have[i] - body, got[0] + have[0] - body, body)) { printf("FAIL: answers differ\n"); return 1; }
     printf("%lu\n", (unsigned long)have[0]);
-    return have[0] < 200000;
+    return 0;
 }
 
 int main(int argc, char** argv) {
@@ -359,6 +474,8 @@ int main(int argc, char** argv) {
     if (argc == 2 && strcmp(argv[1], "random") == 0) return randomness();
     if (argc == 6 && strcmp(argv[1], "verify") == 0) return verify(argv + 2);
     if (argc == 7 && strcmp(argv[1], "damage") == 0) return damaged(argv + 2);
+    if (argc == 5 && strcmp(argv[1], "resume") == 0) return resume(argv[2], argv[3], atoi(argv[4]));
+    if (argc == 6 && strcmp(argv[1], "twice") == 0) return get(argv[2], atoi(argv[3]), argv[4], argv[5]) || get(argv[2], atoi(argv[3]), argv[4], argv[5]);
     if (argc == 5 && strcmp(argv[1], "many") == 0) return many(argv[2], atoi(argv[3]), argv[4]);
     if (argc == 6 && strcmp(argv[1], "get") == 0) return get(argv[2], atoi(argv[3]), argv[4], argv[5]);
     return 2;

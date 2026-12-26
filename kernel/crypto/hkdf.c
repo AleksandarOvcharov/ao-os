@@ -41,7 +41,7 @@ void hmac_sha256(const uint8_t* key, size_t key_len, const void* data, size_t le
 void hkdf_expand_label(const uint8_t secret[32], const char* label,
                        const uint8_t* context, size_t context_len, uint8_t* out, size_t out_len) {
     /* One block of HKDF-Expand is enough for every TLS 1.3 SHA-256 secret. */
-    uint8_t info[128], block[32];
+    uint8_t info[300], block[32];       /* the context can be a ticket's nonce of 255 bytes */
     size_t llen = strlen(label), n = 0;
     info[n++] = 0;
     info[n++] = (uint8_t)out_len;

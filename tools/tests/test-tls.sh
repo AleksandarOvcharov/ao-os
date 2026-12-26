@@ -129,6 +129,21 @@ page() { # host label [text the status page must contain]
     grep -q "${3:-200 ok}" reply || fail "$2: unexpected answer"
     echo "$2: ok"
 }
+again() { # host label text the status page must contain at the second visit
+    ./tls_test twice "$1" "$PORT" / reply > client.log || { cat client.log server.log; fail "$2"; }
+    grep -q "$3" reply || { grep "New\|Reused" reply; fail "$2"; }
+    echo "$2: ok"
+}
+pyserve() { # arguments after the port, certificate and key
+    stop
+    "$PY" "$ROOT/tools/tests/tls_server.py" "$PORT" fullchain.pem leafrsa.key "$@" 2>server.log &
+    SERVER=$!
+    sleep 2
+}
+sessions() { # label
+    ./tls_test resume ao.test a.wild.ao.test "$PORT" > client.log || { cat client.log server.log; fail "$1"; }
+    echo "$1: ok"
+}
 refused() { # host expected-message label
     if ./tls_test get "$1" "$PORT" / reply > client.log; then fail "$3 was accepted"; fi
     grep -q "$2" client.log || { cat client.log; fail "$3: unexpected message"; }
@@ -154,11 +169,8 @@ serve leafp256 -verify 1
 page ao.test "server asking for a client certificate"
 
 # A download of many records, byte for byte.
-stop
 cat leafrsa.pem inter.pem > fullchain.pem
-"$PY" "$ROOT/tools/tests/tls_server.py" "$PORT" fullchain.pem leafrsa.key www/big.bin 2>server.log &
-SERVER=$!
-sleep 2
+pyserve www/big.bin
 ./tls_test get ao.test "$PORT" /big.bin reply > client.log || { cat client.log server.log; fail "download"; }
 "$PY" -c "
 import sys
@@ -167,6 +179,20 @@ sys.exit(data != open('www/big.bin', 'rb').read())" || fail "download: wrong dat
 echo "200000 byte download: ok"
 ./tls_test many ao.test "$PORT" /big.bin > client.log || { cat client.log server.log; fail "several connections"; }
 echo "four connections at once, a fifth refused: ok"
+
+# Sessions: which are taken up again, and which must not be.
+pyserve msg
+sessions "resumed sessions"
+pyserve msg liar 1.3
+refused ao.test "never existed" "resuming what was not offered"
+for suite in TLS_AES_128_GCM_SHA256 TLS_CHACHA20_POLY1305_SHA256; do
+    serve leafp256 -ciphersuites "$suite"
+    again ao.test "resumed with $suite" "Reused, TLSv1.3, Cipher is $suite"
+done
+serve leafp256 -no_ticket
+again ao.test "tickets that are only numbers" "Reused, TLSv1.3"
+serve leafp256 -num_tickets 0
+again ao.test "a server without tickets" "New, TLSv1.3"
 
 serve old
 refused ao.test "expired" "expired certificate"
@@ -208,10 +234,7 @@ page ao.test "1.2 server asking for a client certificate"
 serve leafrsa -no_ems
 page ao.test "1.2 without extended master secret"
 
-stop
-"$PY" "$ROOT/tools/tests/tls_server.py" "$PORT" fullchain.pem leafrsa.key www/big.bin 1.2 2>server.log &
-SERVER=$!
-sleep 2
+pyserve www/big.bin 1.2
 ./tls_test get ao.test "$PORT" /big.bin reply > client.log || { cat client.log server.log; fail "1.2 download"; }
 "$PY" -c "
 import sys
@@ -220,6 +243,19 @@ sys.exit(data != open('www/big.bin', 'rb').read())" || fail "1.2 download: wrong
 echo "1.2 200000 byte download: ok"
 ./tls_test many ao.test "$PORT" /big.bin > client.log || { cat client.log server.log; fail "1.2 several connections"; }
 echo "1.2 four connections at once: ok"
+
+pyserve msg 1.2
+sessions "1.2 resumed sessions"
+pyserve msg liar 1.2
+refused ao.test "never existed" "1.2 resuming what was not offered"
+for suite in ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-ECDSA-AES256-GCM-SHA384 ECDHE-ECDSA-CHACHA20-POLY1305; do
+    serve leafp256 -cipher "$suite"
+    again ao.test "1.2 resumed with $suite" "Reused, TLSv1.2, Cipher is $suite"
+done
+serve leafp256 -no_ems
+again ao.test "1.2 not resumed without extended master secret" "New, TLSv1.2"
+serve leafp256 -no_ticket
+again ao.test "1.2 a server without tickets" "New, TLSv1.2"
 
 serve old
 refused ao.test "expired" "1.2 expired certificate"

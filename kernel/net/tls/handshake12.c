@@ -1,6 +1,6 @@
 /* The rest of a TLS 1.2 handshake after ServerHello (RFC 5246): ephemeral
- * ECDH only, AEAD cipher suites only, no resumption, no renegotiation, no
- * client certificate. */
+ * ECDH only, AEAD cipher suites only, no renegotiation, no client certificate.
+ * Sessions are resumed with tickets (RFC 5077), not by their number. */
 #include "tls_internal.h"
 
 static int ecdsa_suite(uint16_t s) {
@@ -52,9 +52,50 @@ static int expect_change_cipher_spec(void) {
     return 0;
 }
 
+/* Our ChangeCipherSpec and Finished. */
+static int send_finished(const uint8_t master[48], hash_alg_t h) {
+    static const uint8_t ccs[1] = {1};
+    if (tls_record_write(tls_hs, REC_CCS, ccs, sizeof(ccs))) return -1;
+    tls_hs->encrypt_out = 1;
+
+    uint8_t finished[16] = {HS_FINISHED, 0, 0, 12}, th[48];
+    size_t th_len = tls12_transcript_hash(th);
+    tls12_prf(h, master, 48, "client finished", th, th_len, finished + 4, 12);
+    tls_transcript_add(finished, sizeof(finished));
+    return tls_record_write(tls_hs, REC_HANDSHAKE, finished, sizeof(finished));
+}
+
+/* The server's, after a ticket if it has announced one. */
+static int expect_finished(const uint8_t master[48], hash_alg_t h, int ticket) {
+    uint8_t type, *msg, mac[12], th[48];
+    uint32_t len;
+    if (ticket) {
+        if (tls_next_message(&type, &msg, &len)) return -1;
+        if (type != HS_NEW_SESSION_TICKET) return tls_fail("expected NewSessionTicket");
+        tls_transcript_add(msg, len);
+        if (tls_ticket12(&tls_hs->session, msg, len)) return -1;
+    }
+    if (expect_change_cipher_spec()) return -1;
+    size_t th_len = tls12_transcript_hash(th);
+    tls12_prf(h, master, 48, "server finished", th, th_len, mac, sizeof(mac));
+    if (tls_next_message(&type, &msg, &len)) return -1;
+    if (type != HS_FINISHED || len != 16 || !crypto_equal(mac, msg + 4, 12))
+        return tls_fail("the handshake was tampered with");
+    tls_transcript_add(msg, len);
+    if (tls_messages_pending()) return tls_fail("data after Finished");
+    return 0;
+}
+
 int tls_handshake12(const char* host, const tls_keys_t* k, const server_hello_t* sh) {
     uint8_t type, *msg;
     uint32_t len;
+    hash_alg_t h = tls_suite_hash(sh->suite);
+    uint8_t* master = tls_hs->session.secret;
+
+    if (sh->resumed) {                               /* the server knows the master secret, or its Finished is wrong */
+        tls12_set_keys(master, k->random, sh->random);
+        return expect_finished(master, h, sh->ticket) || send_finished(master, h) ? -1 : 0;
+    }
 
     if (tls_next_message(&type, &msg, &len)) return -1;
     if (type != HS_CERTIFICATE) return tls_fail("expected Certificate");
@@ -107,38 +148,17 @@ int tls_handshake12(const char* host, const tls_keys_t* k, const server_hello_t*
     tls_transcript_add(cke, 5 + pub);
     if (tls_record_write(tls_hs, REC_HANDSHAKE, cke, 5 + pub)) return -1;
 
-    uint8_t master[48], seed[64], th[48];
-    hash_alg_t h = tls_suite_hash(sh->suite);
+    uint8_t seed[64], th[48];
     if (sh->extended_master) {                       /* RFC 7627 */
         size_t n = tls12_transcript_hash(th);
-        tls12_prf(h, premaster, (size_t)secret_len, "extended master secret", th, n, master, sizeof(master));
+        tls12_prf(h, premaster, (size_t)secret_len, "extended master secret", th, n, master, 48);
     } else {
         memcpy(seed, k->random, 32);
         memcpy(seed + 32, sh->random, 32);
-        tls12_prf(h, premaster, (size_t)secret_len, "master secret", seed, 64, master, sizeof(master));
+        tls12_prf(h, premaster, (size_t)secret_len, "master secret", seed, 64, master, 48);
     }
     tls12_set_keys(master, k->random, sh->random);
 
-    static const uint8_t ccs[1] = {1};
-    if (tls_record_write(tls_hs, REC_CCS, ccs, sizeof(ccs))) return -1;
-    tls_hs->encrypt_out = 1;
-
-    uint8_t finished[16] = {HS_FINISHED, 0, 0, 12};
-    size_t th_len = tls12_transcript_hash(th);
-    tls12_prf(h, master, 48, "client finished", th, th_len, finished + 4, 12);
-    tls_transcript_add(finished, sizeof(finished));
-    if (tls_record_write(tls_hs, REC_HANDSHAKE, finished, sizeof(finished))) return -1;
-
-    if (expect_change_cipher_spec()) return -1;
-    uint8_t mac[12];
-    th_len = tls12_transcript_hash(th);
-    tls12_prf(h, master, 48, "server finished", th, th_len, mac, sizeof(mac));
-    if (tls_next_message(&type, &msg, &len)) return -1;
-    if (type != HS_FINISHED || len != 16 || !crypto_equal(mac, msg + 4, 12))
-        return tls_fail("the handshake was tampered with");
-    if (tls_messages_pending()) return tls_fail("data after Finished");
-
     memset(premaster, 0, sizeof(premaster));
-    memset(master, 0, sizeof(master));
-    return 0;
+    return send_finished(master, h) || expect_finished(master, h, sh->ticket) ? -1 : 0;
 }
