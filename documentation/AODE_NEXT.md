@@ -348,7 +348,7 @@ Each one is small and its own commit. Do them in this order, and stop when the u
 
 Do not start these, even if they look easy. Each needs its own plan, and the user decides:
 image files,
-themes, sound, SMEP and SMAP.
+themes.
 
 ---
 

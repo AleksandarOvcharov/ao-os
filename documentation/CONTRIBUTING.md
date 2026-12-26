@@ -58,14 +58,15 @@ Thank you for your interest in contributing to AO OS!
 Always test your changes with:
 
 ```bash
-make iso
-make test-kernel test-aode test-fat test-ramfs test-shell test-net test-tls test-browser   # on this computer
-make test-qemu test-qemu-aode test-qemu-usb test-qemu-smp test-qemu-memory test-qemu-process test-qemu-net test-qemu-hardware                  # inside AO OS, in QEMU
+make -j8 test-quick   # while you work: about a minute
+make test-qemu-smp    # then the group of what you changed; most take one part, as in: python tools/tests/qemu_smp.py 4
+make test-qemu test-qemu-aode test-qemu-usb test-qemu-uefi test-qemu-iommu test-qemu-smp test-qemu-memory test-qemu-big test-qemu-process test-qemu-disk test-qemu-net test-qemu-hardware   # all, before a merge
 make run
 ```
 
 | Test | What it covers |
 |------|----------------|
+| `test-quick` | all tests for this computer (`test-host`), and one start in QEMU with 4 processors where files, pipes, memory, programs, signals, TCP and TLS are used at once |
 | `test-kernel` | paths, strings, page ranges, the keyboard, UTF-8, the editor's text and the headers of programs |
 | `test-browser` | the browser's addresses and pages, also damaged ones |
 | `test-aode` | the desktop's windows, menu, taskbar and settings file |
@@ -74,12 +75,16 @@ make run
 | `test-net`, `test-tls` | network messages, TCP, cryptography and TLS |
 | `test-qemu` | file, memory and process calls of a program, UTF-8 files, a slow disk |
 | `test-qemu-aode` | the desktop, its programs, the command line, several terminals, Cyrillic and the installer, by mouse and keyboard |
-| `test-qemu-smp` | 1, 2, 4 and 8 processors: speed, many processes at once, killing one that runs elsewhere |
+| `test-qemu-smp` | 1, 2, 4 and 8 processors: speed, many processes at once, killing one that runs elsewhere; files, pipes, memory, signals, TCP and TLS all at once |
+| `test-qemu-big` | 1 to 8 GB of memory, all of it used, and devices that reach only the first 4 GB; needs 6 GB free |
+| `test-qemu-disk` | large files on each kind of disk, how fast, whether others can work meanwhile, and disks that interrupt |
 | `test-qemu-memory` | program files, also damaged ones, and what a program may do; memory at the first touch, mappings, what ends a program, running out, and the kernel's own protection |
-| `test-qemu-net` | IPv6 through a router, and between two computers without one; many connections at once; the firewall; the settings |
+| `test-qemu-net` | IPv6 through a router, and between two computers without one; many connections at once; resumed TLS sessions; the firewall; the settings |
 | `test-qemu-hardware` | switching off and restarting on two chipsets, which driver has which device, and what is heard when programs play |
 | `test-qemu-process` | threads, locks, pipes, what children have as input and output, the C library, shared memory, services, how programs with threads end; with 1 and 4 processors |
 | `test-qemu-usb` | USB keyboard, mouse, sticks and hubs, pulling them out, and starting from a stick |
+
+On Linux, `make -j8 test-host HOST_CC="gcc -fsanitize=address,undefined"` also finds wrong memory accesses.
 
 GitHub runs all of them for every push to `main` and `aode-*` that changes more than documents, each QEMU group on a computer of its own, the first seven with the compiler's memory checkers.
 

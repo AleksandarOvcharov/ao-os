@@ -22,12 +22,12 @@
   - IST1 with dedicated 4KB stack for Double Fault (prevents triple-fault)
 - **Preemptive Multitasking**:
   - Round-robin scheduler with 50ms time quantum
-  - Up to 16 processors, found through the ACPI table MADT. They share the queue of ready processes; one without work halts, without a clock, and is woken when something becomes ready
-  - One processor at a time in the kernel (`kernel/smp/lock.c`); a long system call lets the others in wherever it may be interrupted
+  - Up to 16 processors, found through the ACPI table MADT. Each has a queue of threads that are ready, and takes from a longer one (`kernel/process/queue.c`); one without work halts, without a clock, and is woken when something becomes ready
+  - The kernel runs on all of them: memory, processes, pipes, files, disks and the network have locks of their own, with one order that is checked at each (`include/spinlock.h`). The screen, input, sound, windows and USB are behind a common one (`kernel/smp/lock.c`)
   - `process_wait_on`/`process_wake_all`: pipes, `waitpid` and the filesystem's lock sleep until something has happened
   - Timer-driven (100Hz: the PIT, and each further processor's own timer) preemptive context switching
   - Full register save/restore (15 GPRs + iretq frame) in assembly
-  - Up to 32 processes and threads with per-process 16KB kernel stacks
+  - Up to 256 processes and threads, each with a 16KB kernel stack that takes memory only while it runs
   - Process states: UNUSED, READY, RUNNING, BLOCKED, SLEEPING, TERMINATED
   - Detached background `.aob` jobs using shell `&`
   - `waitpid` exit-status collection and scheduler-backed sleep/wakeup ticks
@@ -76,9 +76,9 @@
 - **Memory Management**:
   - **UEFI**: `/EFI/BOOT/BOOTX64.EFI` (`bootloader/uefi/`) starts the same kernel from the same disk layout
   - **E820 Memory Map**: BIOS INT 0x15 detection in bootloader, accurate physical RAM layout
-  - **Physical Page Frame Allocator (PMM)**: Bitmap-based, manages all 4KB pages up to 4 GB
+  - **Physical Page Frame Allocator (PMM)**: Bitmap-based, as long as the memory needs; all memory is used, devices get theirs below 4 GB
   - **Virtual Memory Manager (VMM)**: 4-level page tables (PML4/PDPT/PD/PT), per-process address spaces, map/unmap 4KB pages, 2MB huge page splitting
-  - **Protection** (`kernel/memory/protect.c`): the kernel's code is read-only and nothing else runs (CR0.WP, NX), SMEP where the processor has it, a missing page below each kernel stack
+  - **Protection** (`kernel/memory/protect.c`): the kernel's code is read-only and nothing else runs (CR0.WP, NX), SMEP and SMAP where the processor has them (the kernel reaches a program's memory only through `copy_from_user`/`copy_to_user` or a short opened window, `include/usercopy.h`), a missing page below each kernel stack
   - **Kernel Heap**: 1 MB heap placed after kernel image (`_kernel_end`), backed by PMM
   - Dynamic memory allocation (kmalloc/kfree)
   - Block-based allocator with automatic merging
@@ -89,7 +89,7 @@
 
 ### Display
 - **VESA graphics**: 32-bit linear framebuffer picked by the bootloader (1920x1080 down to 640x480, chosen in the boot menu; 1024x768 by default), a status bar, `gfx.h` for drawing pixels and text with the BIOS 8x16 font; falls back to the 80x25 VGA text mode
-- **Cyrillic**: the 64 letters and the common signs of code page 1251, drawn to match the BIOS font (graphics modes only)
+- **UTF-8** (`include/utf8.h`); **Cyrillic**: 64 letters and common signs, drawn to match the BIOS font (graphics modes only)
 - **Color Support**: 16 foreground and 16 background colors
 - **Hardware Cursor**: Blinking cursor that follows typing in real-time
 - **Scrolling**: Automatic screen scrolling when text reaches bottom
@@ -156,6 +156,8 @@
 - **IOMMU**: Intel VT-d (`kernel/drivers/iommu/`), found through the ACPI table DMAR; every device with a driver has page tables of its own, `dma_alloc` gives it memory and `dma_free` takes it back
 - **eMMC**: the storage of small laptops, behind an SDHCI controller, with DMA (`kernel/drivers/storage/mmc.c`)
 - **NVMe**: the SSD of newer computers (`kernel/drivers/storage/nvme.c`), also with an IOMMU before it. AO OS starts from it on a BIOS and on UEFI
+- **SATA**: disks behind an AHCI controller (`kernel/drivers/storage/ahci.c`), also with an IOMMU before it and to start from
+- **MSI and MSI-X**: a driver asks for an interrupt with `pci_interrupt()`; NVMe and SATA disks say so when they are done
 - **GPT**: reads the table or, if it is damaged, its copy; makes one, or adds a partition to one that is whole (`kernel/drivers/storage/gpt.c`)
 - **Clock**: the PIT, or the processor's own APIC timer when the PIT does not tick (`kernel/arch/x86_64/apic.c`)
 - **USB**: up to 4 xHCI controllers, hubs, devices that come and go while running (`kernel/drivers/usb/`)
@@ -193,7 +195,7 @@
   - IPv6: link-local and global addresses with the check that they are free (NDP, SLAAC), router and DNS server from router advertisements, ICMPv6 echo and errors, MLDv2 reports, extension headers; TCP, UDP, DNS (AAAA), HTTP, HTTPS and the system calls work over it
   - A name with both kinds of address: IPv6 goes first if the computer has a global address, and if one does not answer the other is tried
   - TCP with sliding window and congestion control; HTTP/1.1 client
-  - HTTPS: TLS 1.3 and 1.2 with certificate verification (see the README for limits)
+  - HTTPS: TLS 1.3 and 1.2 with certificate verification and session resumption (see the README for limits)
   - TCP server side; TCP, UDP and TLS system calls for user programs (`examples/httpd.c`, `examples/fetch.c`), with poll, calls that do not wait, and timeouts
   - Firewall: ordered rules by direction, protocol, port and address, for new connections, datagrams and pings; answers are let in
   - Settings: a fixed IPv4 address, DNS server, IPv6 on or off, kept in `/etc/network.cfg`
@@ -277,7 +279,7 @@
 
 #### System Commands
 - **install**: Install AO OS to disk (with confirmation prompt)
-  - Installs on the disk or USB stick AO OS started from, or on the computer's eMMC or NVMe drive if asked to, all of it or only its free space, and leaves the others alone
+  - Installs on the disk or USB stick AO OS started from, or on the computer's eMMC, NVMe or SATA drive if asked to, all of it or only its free space, and leaves the others alone
   - Offers FAT12, FAT16, FAT32 and ext4 formatting; with ext4 a small FAT volume for UEFI is in front of it (`/boot`)
   - Preserves the bootloader and raw kernel in a 2048-sector FAT reserved area
   - Creates valid BPB/EBPB metadata, mirrored FATs, roots, FAT32 FSInfo, and welcome files

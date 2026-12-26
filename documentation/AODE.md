@@ -112,9 +112,9 @@ Phases 1 to 5 are the core. After phase 6 it is a usable desktop.
 - The first terminal cannot be closed, only put away: its shell is the machine's, process 0.
 - Commands that use the network take turns between terminals, and so do those that read or copy whole files (`cat`, `cp`...).
   `tcp-connect` has one connection for all of them.
-- Eight windows at once, fewer if memory runs out; opening one then fails with a message.
-- 32 processes and threads in total, the desktop included.
-- Latin and Cyrillic letters only.
+- 16 windows at once, fewer if memory runs out; opening one then fails with a message.
+- 256 processes and threads in total, the desktop included.
+- Latin and Cyrillic letters only: other characters are kept, but not seen.
 - The search knows the first 250 files and folders of the disk, and paths of up to 63 letters.
 - The battery sign says only whether there is one; only HD Audio makes sound.
 - No drag and drop. Pictures are `.bmp` only. The clipboard holds text only. In the terminal the mouse selects while the shell

@@ -7,29 +7,29 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **Custom 2-Stage Bootloader**: No GRUB dependency, boots directly into 64-bit long mode with E820 memory detection
 - **64-bit Long Mode**: Full x86-64 kernel with proper GDT, TSS, and 4-level paging
 - **Memory Management**: programs get memory when they touch it, at random addresses, and can map files; the kernel's code is read-only and its data does not run
-- **Process Management**: Process creation, background user jobs, round-robin scheduler for up to 16 processors, preemptive context switching
+- **Process Management**: up to 256 processes and threads, background user jobs, preemptive scheduler with a queue for each of up to 16 processors
 - **User Mode (Ring 3)**: User programs run in ring 3 with kernel/user separation via GDT and page tables
 - **CPU Exception Handling**: All 22 CPU exceptions (ISR 0-21); a faulting user program is killed, a kernel fault shows a blue-screen register dump
 - **Enhanced CPUID**: Brand string, feature flags (SSE, AVX, NX...), family/model/stepping
 - **VESA graphics**: 1024x768 framebuffer text (128x48 cells, 16 colors, BIOS font), 80x25 VGA text mode when the BIOS has no such mode; 1000-line scrollback (PageUp/PageDown)
 - **Interrupt-Driven Keyboard**: PS/2 keyboard via IRQ1 with ring buffer (no polling)
 - **System folders**: `/bin`, `/etc`, `/dev`, `/proc`, `/tmp`, `/usb` and `/user` (see *Folders* below); system files cannot be deleted by mistake
-- **UEFI and laptops**: `make usb` builds an image that starts on a BIOS and on UEFI; eMMC and NVMe storage; a clock without the old PIT (see *Laptops*)
+- **UEFI and laptops**: `make usb` builds an image that starts on a BIOS and on UEFI; eMMC, NVMe and SATA storage; a clock without the old PIT (see *Laptops*)
 - **IOMMU** (Intel VT-d): a device reaches only the memory its driver gives it, and nothing without a driver; `sysinfo` shows whether it is on and what it has stopped
 - **Sound**: Intel HD Audio, several programs at once, `play` for `.wav` files
 - **USB**: keyboards, mice, hubs, and sticks and disks that show up at `/usb` when plugged in (`lsusb`); needs a USB 3 (xHCI) controller
-- **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names, Cyrillic included
+- **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names
 - **ext4**: AO OS can be installed on it, and Linux disks on USB, with the journal; ext2 and ext3 for reading (`documentation/EXT4.md`)
 - **AODE, an optional desktop**: windows, icons, a taskbar, a start menu with a search and a clipboard, with a file manager, a text editor, a drawing program, tables, a planner, the weather, games and more (`aode` starts it)
 - **A web browser**: pages as text with links, forms and cookies, over HTTPS (`browser`, or its icon on the desktop); no pictures or scripts
 - **Users** with passwords, and files with owners and permissions, when AO OS is on ext4: `user add <name>`
 - **Several terminals** on the desktop, each with its own shell, history, folder and running program
-- **Cyrillic**: Bulgarian letters on the screen, in files and in file names, and a Bulgarian phonetic keyboard (Alt+Shift)
+- **UTF-8** everywhere: names, commands, files and system calls. The font has Latin and Cyrillic letters; a Bulgarian phonetic keyboard with Alt+Shift
 - **AOB executables**: the only program format, written in C against `include/ao.h` (files, heap, network, graphics and mouse system calls); each says what it needs and may do nothing else
 - **Per-Process Page Tables**: User processes run with private CR3 address spaces and isolated user pages
 - **VFS + Block Cache**: FAT/RAMFS are mounted through a VFS mount table with cached sector I/O for FAT
 - **PCI + Networking**: PCI scan, IRQ-driven NE2000 and virtio-net drivers, DHCP with lease renewal, ARP, IPv4 routing via gateway, IPv6 with addresses from the router, ICMP ping, UDP, DNS resolver, TCP with a sliding window, congestion control and fast retransmit, and an HTTP/1.1 client (`wget`) that reaches the real internet through QEMU user-mode networking
-- **HTTPS**: an own TLS 1.3 client with certificate verification (X25519, ChaCha20-Poly1305 / AES-128-GCM, RSA and ECDSA signatures, built-in root authorities) - see *TLS* below
+- **HTTPS**: an own TLS 1.3 and 1.2 client with certificate verification and session resumption (X25519, ChaCha20-Poly1305 / AES-128-GCM, RSA and ECDSA signatures, built-in root authorities) - see *TLS* below
 - **61 Shell Commands**: File operations, directory navigation, text editor, system tools, process management (`ps`, `kill`)
 - **Interactive Shell**: Command history, line editing, Tab completion, colored prompts, working directory display
 - Serial console output for debugging (COM1)
@@ -58,6 +58,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 make          # Build the OS
 make run      # Run in QEMU (with serial console output)
 make run-disk # Run with a second FAT12 floppy disk
+make -j8 test-quick # While working on something: all tests for this computer, and one start in QEMU with 4 processors at work; about a minute
 make test-fat # FAT12/16/32 boundary, multi-cluster, reuse and corruption tests
 make test-ext4 # ext2/3/4 images made by Linux, intact and damaged
 make test-net # Host unit tests for checksums, DNS, HTTP, DHCP, TCP, IPv6, the firewall and the settings, also with damaged input
@@ -72,7 +73,8 @@ make test-qemu-hardware # Switching off and restarting, which driver has what, a
 make test-qemu # File, memory and process calls, UTF-8 files and a slow disk, in QEMU
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make test-qemu-usb # USB keyboard, mouse, sticks and hubs in QEMU, and starting from a stick
-make test-qemu-smp # 1, 2, 4 and 8 processors in QEMU
+make test-qemu-smp # 1, 2, 4 and 8 processors in QEMU, and everything at once on them
+make test-qemu-big # 1 to 8 GB of memory in QEMU; needs 6 GB free
 make test-qemu-memory # The memory of programs and of the kernel in QEMU
 make test-qemu-process # Threads, pipes and the C library in QEMU
 make clean    # Clean build files
@@ -128,7 +130,7 @@ ao-os/
 │   ├── thread/          # Threads of programs, waiting for a word in memory
 │   ├── handle/          # What a program has open: files, pipes, the terminal
 │   ├── sync/            # The mutex of the kernel
-│   ├── smp/             # Several processors: starting them, the kernel's lock
+│   ├── smp/             # Several processors: starting them, the locks between them
 │   ├── syscall/         # System call dispatch and handlers
 │   ├── ipc/             # Pipes, shared memory
 │   ├── user/            # Users, passwords, logging in
@@ -180,6 +182,7 @@ It was made for the Geo GeoBook 2e (Celeron N3450, 4 GB, 64 GB eMMC, 1366x768), 
 | Clock without a PIT | works in QEMU |
 | eMMC | works in QEMU |
 | NVMe drive (other laptops) | works in QEMU |
+| SATA disk (AHCI) | works in QEMU |
 | USB keyboard, mouse, sticks | works in QEMU (xHCI) |
 | Built-in keyboard | only if the laptop presents it as PS/2 |
 | Touchpad (probably SYNA3602, on I2C) | no driver: use a USB mouse |
@@ -209,8 +212,11 @@ Know its limits before trusting it with anything that matters:
   jitter and interrupt timing, through a ChaCha20 generator. Without a hardware
   generator (QEMU's default CPU) their strength rests on that timing; if the
   clock shows no jitter at all, HTTPS is refused.
-- Up to 4 connections, shared by `wget` and programs; handshakes take turns. No
-  session resumption or client certificates.
+- Up to 16 connections, shared by `wget` and programs. No client certificates.
+- A second connection to the same host and port resumes the session with a ticket
+  (TLS 1.3 with new ECDH keys, TLS 1.2 with extended master secret), without early
+  data. Every program has its own sessions, in memory only; they end with it, and
+  after 7 days at most the certificate is checked again.
 
 ## Network programs
 
@@ -258,7 +264,7 @@ To reach the server from the host in QEMU, forward a port by adding
 `hostfwd=tcp:127.0.0.1:8080-:80` to `-netdev user,id=n0`, then open
 `http://127.0.0.1:8080/`.
 
-At most 16 TCP connections, 4 listening ports, 8 UDP sockets and 4 TLS
+At most 64 TCP connections, 4 listening ports, 8 UDP sockets and 16 TLS
 connections exist at once, shared with the kernel.
 
 ## Firewall
@@ -421,7 +427,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - **Kernel process (PID 0)** runs the shell in ring 0
 - **User processes (PID 1+)** execute AOB programs in ring 3 (user mode)
 - **Round-robin scheduler** with 50ms time quantum, at 100Hz
-- **Several processors** (up to 16): programs run on all of them at the same time; the kernel runs on one at a time (`kernel/smp/lock.c`)
+- **Several processors** (up to 16): programs and the kernel run on all of them at the same time; each has a queue of its own, and one without work takes from the others
 - **Background jobs**: `.aob` programs can run detached with `&`, allowing multiple isolated user processes to share CPU time
 - **Threads**: a program may have up to eight besides its first one; they share its memory and handles and run on several processors at the same time
 - **Handles**: files, pipes and the terminal; a child gets its input, output and errors from its parent (`ao_spawn_with`)
@@ -432,23 +438,24 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 
 ## Limitations
 
-- One processor at a time runs in the kernel: several programs that compute get faster with more processors, several that
-  mostly read files or use the network do not. All devices interrupt the first processor
+- The screen, the keyboard, the mouse, sound, windows, USB and the shell's own commands still share one lock (`kernel/smp/lock.c`), and
+  so do the network's packets and what is read from a disk, each with their own. All devices interrupt the first processor
 - Programs start children (`ao_spawn`) and wait for them; there are no
   process groups, and Ctrl+C does not reach a shell pipeline. There is no `fork`, by design
-- 32 processes and threads together. Signal handlers run in a program's first thread only
+- 256 processes and threads together. Signal handlers run in a program's first thread only
 - The C library is small: no floating point (programs have no SSE), no `FILE*`
-- Text has one byte per character (code page Windows-1251). UTF-8 files are converted by `cat`, `edit` and notepad, and
-  saved as UTF-8 again; other programs show their bytes. Other scripts are not supported
-- FAT long names use the letters of that page; a name that fits 8.3 with both small and capital letters is stored in capitals. No permissions
+- Only Latin and Cyrillic letters can be drawn; other characters are kept, but not seen. `cat`, `edit` and notepad also open old files in
+  Windows-1251, and `edit` and notepad save them as they were
+- File names have up to 255 bytes, on ramfs 63. Damaged UTF-8 is not a name. On FAT a name that fits 8.3 with both small and capital letters is stored in capitals. No permissions
 - `mount` and `umount` do not last over a restart
 - Browser: 1 MB of a page at most; pages that are made by scripts stay empty. Forms and logging in work where a site does not need scripts for it; closing the browser logs out, and two browser windows do not share it. No files can be sent, a text area is one line, and going back empties what was typed.
 - IOMMU: Intel's only, not AMD's; without one, or if it was switched off in the firmware, devices reach all memory. The graphics processor's own IOMMU stays off.
 - UEFI: 64-bit firmware without Secure Boot, a screen with 32-bit color, and no boot menu (`install` in the shell does the same).
-- `install` makes a GPT on an eMMC or NVMe drive. The disk or stick AO OS was started from stays as it is, without a table if it had none.
+- `install` makes a GPT on an eMMC, NVMe or SATA drive. The disk or stick AO OS was started from stays as it is, without a table if it had none.
 - NVMe: the first drive that works, with sectors of 512 bytes, up to 2 TB. A drive that does not answer for 10 seconds is off until the next start.
-- Disks are asked whether they are done, there are no interrupts for it: while other programs are busy, a slow disk moves at most 6 MB a second.
-  One command runs at a time, and only one program at a time is in the file system
+- SATA: up to 4 disks that are there from the start, with sectors of 512 bytes, up to 2 TB; no CD drives. One that does not answer for 30 seconds is off.
+- NVMe, SATA and IDE disks interrupt when they are done, and who waits for them sleeps. eMMC and USB disks are still asked: while other programs are busy, a slow one moves at most 6 MB a second.
+  One command runs at a time, and only one program at a time reads from a disk; what was read lately comes from memory for all at once, until a file is changed
 - USB: only xHCI controllers (computers since about 2012). Sticks need FAT12/16/32, not exFAT or NTFS, and
   512-byte sectors; only the first FAT or ext4 partition is used, in an MBR or a GPT. ext4 survives that; ext2 and ext3 are read only. Pulling a stick out during a write can damage its files.
   It is slower than the hardware allows, and a hub works at USB 2 speed
@@ -458,7 +465,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - IPv6 addresses come from what routers announce (SLAAC): there is no DHCPv6, and only one router is used at a time. They are random and new at each start. TCP over IPv6 sends at most 1220 bytes in a packet, which every path carries, instead of finding out how much fits
 - Programs are flat images without dynamic linking or shared libraries; there is no ELF support, by design. What a program may do is what it says itself (`AO_NEEDS`): that protects from its mistakes, not from its author
 - Inter-process communication: pipes, without names, and shared memory (`ao_shared`), up to 16 pieces of 4 MB, which any program with `AO_START` can open. In the shell one `|` per line, from a program or a printing command (`cat`, `ls`, ...) into a program
-- Memory: the first 2 GB are used. There is no swapping, and memory that programs were promised can run out when they touch it. A mapped file is a copy: changes are not saved
+- Memory: all of it is used, up to 16 TB; devices get theirs below 4 GB. There is no swapping, and memory that programs were promised can run out when they touch it. A mapped file is a copy: changes are not saved
 - Signals: SIGINT (Ctrl+C), SIGKILL, SIGTERM, SIGUSR1/2 and SIGCHLD. Handlers run
   one at a time; `ao_sleep_ticks`, `ao_waitpid`, `ao_accept`, `ao_poll` and the
   calls that receive from a socket return early for them, other blocking calls finish first

@@ -71,8 +71,7 @@ all. The first one's close button only puts it away. That of another one ends th
 
 Limits: `files` does not start programs that work in the terminal. `notepad` does not wrap long lines, undoes the last 256 changes, but not an undo,
 and shows a tab as one space. Without the desktop Shift does not select.
-New files have one byte per letter (Windows-1251); a UTF-8 file stays UTF-8. One with characters that the page does not
-have is shown byte by byte, so that saving it loses nothing. If the disk is too full to save, the file keeps
+New files are UTF-8; an old one in Windows-1251 stays as it was. If the disk is too full to save, the file keeps
 its old text and the new text stays in the window: a save needs room for both at once.
 
 ## Writing a program with a window
@@ -122,9 +121,9 @@ void _start(void) {
 - `ao_window_title(text)` changes the title, `ao_write_file(name, data, length)` saves a whole file and
   keeps the old one if the new one does not fit, and `ao_spawn("\"/my docs/x.aob\" \"a b\"")` takes
   names with spaces in quotes.
-- Text has one byte per character, in code page 1251 (`include/cp1251.h`). `cp1251_is_text(key)` is true for what can be
-  typed, `cp1251_latin(key)` gives the Latin letter on a key, for letters that are commands, and `utf8_to_cp1251` and
-  `cp1251_to_utf8` convert.
+- Text is UTF-8 (`include/utf8.h`, which `ao.h` brings along). A key is the number of its character; 0x80 to 0x9F are special keys such as
+  `AO_KEY_UP`. `utf8_is_text(key)` is true for what can be typed, `utf8_put` writes a character, `utf8_next` reads one, and
+  `key_latin(key)` gives the Latin letter on a key, for letters that are commands.
 - `ui_list_t` is a list with a scroll bar; see `apps/window/files/main.c`.
 - `UI_FACE`, `UI_TEXT` and the like follow the dark setting; `UI_COLOR(light, dark)` does it for a color of your own.
 - `ui_every = 100` makes `ui_wait` give a `UI_TICK` every 100 hundredths of a second. `ui_moves = 1` gives all moves of the mouse.

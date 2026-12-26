@@ -36,7 +36,7 @@ The computer's own drives are left alone, unless AO OS runs from one.
 - After every change the volume is as if it had been unmounted: a stick can be pulled out at any time.
 - A volume that was not unmounted cleanly is finished from its journal, whether Linux or AO OS left it so. If that is not possible it is not mounted.
 - A volume with a flag that only matters for writing (`ro_compat`) and that the driver does not know is mounted for reading only.
-- Text is Windows-1251 inside AO OS and UTF-8 on the disk. A character that the page does not have is shown as `?`, and the file opens under that name.
+- Names are UTF-8, as on Linux. One that is damaged UTF-8 cannot be opened.
 
 ## Steps
 

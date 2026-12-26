@@ -2,6 +2,23 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - A kernel for more
+
+- The kernel runs on all processors at once. Memory, processes, pipes, files, disks and the network have locks of their own instead of one for everything, and each processor has a queue of threads and takes from the others when it has nothing to do. Programs that read the same files, use pipes or start others get faster with more processors now, not only those that compute. Several TLS handshakes run at the same time.
+- What was read from files lately stays in memory (up to 8 MB) for all programs, until a file is changed.
+- 256 processes and threads instead of 32, 256 open files, 128 pipes and 16 windows on the desktop. A kernel stack takes memory only while it is used.
+- All of the memory is used, not only the first 2 GB.
+- SMAP: the kernel can touch a program's memory only where it means to; all system calls copy what they get and give.
+- NVMe, SATA and IDE disks interrupt when they are done, and who waits for them sleeps. Before, a slow disk moved at most 6 MB a second while others worked.
+- A driver for SATA disks (AHCI). AO OS starts from them, and `install` offers them.
+- Text is UTF-8 everywhere instead of Windows-1251: names of files with up to 255 bytes, commands, system calls and what programs save. Old files in Windows-1251 still open, and are saved as they were. For programs: `SYS_READNAMES`, and `utf8.h` in `ao.h`.
+- 64 TCP and 16 TLS connections at once instead of 16 and 4. TLS sessions are resumed with tickets.
+- A TLS server that does not answer does not hold up the handshakes of others any more.
+- TCP does not start slowly again for each piece that a program sends.
+- Fixed: a TCP connection ended when the network card was busy for a moment. The data is sent again now.
+- Fixed: the first processor was not told to forget pages that others had given back.
+- Tests: `make test-quick` for while one works, a stress test and TLS sessions in QEMU, disks that interrupt, and `make test-qemu-big` with 1 to 8 GB. The tests in QEMU type faster and do not wait for this computer's disk: a start takes 3 s instead of 7.
+
 ## Unreleased - Hardware
 
 - `shutdown` switches real computers off, not only QEMU: it uses the registers and values from the firmware's tables (ACPI). `reboot` does what they say first, too.
