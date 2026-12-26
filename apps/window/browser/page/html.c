@@ -34,7 +34,7 @@ static void element(slice_t name, int closing, const tag_t* t) {
     else if (same(name, "a")) {
         reader.link = 0;
         if (!closing && t->href.at) {
-            int from = reader.page->nhrefs, n = address(t->href, reader.page->hrefs + from, HREF_MAX - from);
+            int from = reader.page->nhrefs, n = address(t->href, 1, reader.page->hrefs + from, HREF_MAX - from);
             if (n < 0) return;
             reader.page->nhrefs += n + 1;
             new_link(from);
@@ -58,7 +58,7 @@ static int tag(int at) {
     name.n = (int)(reader.raw + i - name.at);
     tag_t t = attributes_of(&i);
     if (closing) { element(name, 1, &t); return i; }
-    if (same(name, "base") && t.href.at && !reader.page->base[0]) { if (address(t.href, reader.page->base, URL_MAX) < 0) reader.page->base[0] = '\0'; return i; }
+    if (same(name, "base") && t.href.at && !reader.page->base[0]) { if (address(t.href, 1, reader.page->base, URL_MAX) < 0) reader.page->base[0] = '\0'; return i; }
     if (same(name, "title")) {
         int end = reader.unclosed >> 31 ? -1 : find_end(i, name), n = 0;
         if (end < 0) { reader.unclosed |= 1u << 31; return i; }
@@ -66,7 +66,10 @@ static int tag(int at) {
         for (int k = i; k < end && reader.raw[k] != '<'; ) {
             uint32_t u;
             k += decode(reader.raw + k, end - k, &u);
-            for (const char* c = spelled(u); *c && n < (int)sizeof reader.page->title - 1; c++) if (*c != ' ' || (n && reader.page->title[n - 1] != ' ')) reader.page->title[n++] = *c;
+            const char* c = spelled(u);
+            int size = (int)ao_strlen(c);
+            if (n + size >= (int)sizeof reader.page->title) break;
+            if (*c != ' ' || (n && reader.page->title[n - 1] != ' ')) { ao_memcpy(reader.page->title + n, c, (size_t)size); n += size; }
         }
         reader.page->title[n] = '\0';
         return end;
@@ -79,10 +82,10 @@ static int tag(int at) {
         if (k >= 6) reader.link = 0;
         if (k == 6) list_field(&t, i, end);
         if (k == 7) {
-            int n = 0;                                  /* shortcut: one line, up to 2000 characters; an editor of its own for more */
+            int n = 0;                                  /* shortcut: one line, up to 4000 bytes; an editor of its own for more */
             while (reader.raw[i + n] != '<') n++;
             t.value = (slice_t){ reader.raw + i, n };
-            text_field(C_TEXT, &t, 2048);
+            text_field(C_TEXT, &t, 4096);
         }
         return end;
     }
@@ -99,6 +102,7 @@ static void start(page_t* p, const char* from, int n, const char* target) {
     p->nhrefs = 1;
     p->title[0] = p->base[0] = '\0';
     p->target = -1;
+    p->cp1251 = is_1251(from, n);
 }
 
 void html_read(page_t* p, const char* from, int n, const char* target) {

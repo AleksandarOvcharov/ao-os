@@ -4,7 +4,7 @@
 /* What the files that read a page share. Only they include this.
  *   html.c        elements, and the way through the page
  *   tags.c        a tag's name and attributes
- *   characters.c  UTF-8, entities, and how a character is written on this screen
+ *   characters.c  the page's encoding, entities, and how a character is written on this screen
  *   fields.c      what a form consists of
  *   output.c      puts text, links and strings into page_t; nothing is written outside it */
 
@@ -33,20 +33,21 @@ extern reader_t reader;
 static inline int is_space(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'; }
 int same(slice_t s, const char* word);                  /* word in small letters */
 int decode(const char* s, int n, uint32_t* u);          /* one character at s, at most n bytes; returns its length */
-const char* spelled(uint32_t u);                        /* with the characters the screen has */
-int address(slice_t v, char* out, int max);             /* an address or a value, with its entities written out: its length, or -1 */
+const char* spelled(uint32_t u);                        /* in UTF-8, with the characters the screen has */
+int is_1251(const char* s, int n);                      /* whether a page is in cp1251 rather than UTF-8 */
+int address(slice_t v, int link, char* out, int max);   /* an address (link) or a value in UTF-8, with its entities written out: its length, or -1 */
 
 /* tags.c */
 int find_end(int at, slice_t name);                     /* the place after "</name ... >", or -1 */
 tag_t attributes_of(int* at);                           /* the attributes from *at on, to the end of the tag */
 
 /* output.c */
-void emit(char c);                                      /* one that is seen, after the spaces and ends of lines that were due */
+void emit(uint32_t u);                                      /* one that is seen, after the spaces and ends of lines that were due */
 void say(const char* s);
 void text(const char* s, int n);                        /* as it is in the page */
 void block(int n);                                      /* at least n ends of lines before what comes next: 1 a new line, 2 an empty one between */
-int keep(slice_t v);                                    /* puts it among the page's strings: where it is, or 0, which is the empty one */
-int keep_shown(slice_t v, int room);                    /* the same in the screen's characters, with room for more */
+int keep(slice_t v, int link);                          /* puts it among the page's strings: where it is, or 0, which is the empty one */
+int keep_shown(slice_t v, int room, int typed);         /* the same as it is seen, or typed (every character stays), in room bytes */
 void new_link(int href);
 
 /* fields.c */

@@ -1,22 +1,23 @@
 #include "reader.h"
+#include "cp1251.h"
 
 /* How a character is written with those the screen has. */
 const char* spelled(uint32_t u) {
-    static char one[2];
+    static char one[UTF8_MAX + 1];
     static const char latin[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";     /* from 0xC0 on, without their accents */
     static const struct { uint16_t u; const char* s; } others[] = {
         {0x2018, "'"}, {0x2019, "'"}, {0x201A, "'"}, {0x201C, "\""}, {0x201D, "\""}, {0x201E, "\""}, {0x2026, "..."}, {0x2022, "*"}, {0xB7, "*"},
         {0x25CF, "*"}, {0x2039, "<"}, {0x203A, ">"}, {0x2190, "<-"}, {0x2192, "->"}, {0x2212, "-"}, {0x20AC, "EUR"}, {0xA3, "GBP"}, {0xA9, "(c)"},
-        {0xAE, "(R)"}, {0x2122, "(TM)"}, {0x2116, "No."}, {0x401, "\xC5"}, {0x451, "\xE5"}, {0xB1, "+-"}, {0xAD, ""}, {0x2060, ""}, {0xFEFF, ""},
+        {0xAE, "(R)"}, {0x2122, "(TM)"}, {0x2116, "No."}, {0x401, "Е"}, {0x451, "е"}, {0xB1, "+-"}, {0xAD, ""}, {0x2060, ""}, {0xFEFF, ""},
     };
     int c = cp1251_from_unicode(u);
-    if (c >= 0xC0 || c == 0xAB || c == 0xBB || c == 0xB0 || c == 0xA7 || (c > ' ' && c < 0x7F)) { one[0] = (char)c; return one; }
-    if (u >= 0xC0 && u <= 0xFF) { one[0] = latin[u - 0xC0]; return one; }
+    if (c >= 0xC0 || c == 0xAB || c == 0xBB || c == 0xB0 || c == 0xA7 || (c > ' ' && c < 0x7F)) { one[utf8_put(u, one)] = '\0'; return one; }
+    if (u >= 0xC0 && u <= 0xFF) { one[0] = latin[u - 0xC0]; one[1] = '\0'; return one; }
     if (u <= ' ' || u == 0xA0 || (u >= 0x2000 && u <= 0x200A) || u == 0x202F || u == 0x3000) return " ";
     if (u < 0xA0 || (u >= 0x200B && u <= 0x200F)) return "";
     if (u >= 0x2010 && u <= 0x2015) return "-";
     for (unsigned i = 0; i < sizeof others / sizeof others[0]; i++) if (others[i].u == u) return others[i].s;
-    return "?";
+    return "\xEF\xBF\xBD";              /* UTF8_BAD */
 }
 
 int same(slice_t s, const char* word) {
@@ -53,34 +54,66 @@ static int entity(const char* s, int n, uint32_t* u) {
     return 0;
 }
 
-/* One character at s, at most n bytes: UTF-8 or, where it is not, the page 1251 that Bulgarian sites used before it. */
+/* Bulgarian sites used the page 1251 before UTF-8, and text in one is hardly ever right in the other. What the page says of
+ * itself counts when all of it is ASCII: a form can still send other letters.
+ * shortcut: the server's "Content-Type: ...; charset=" is not looked at; when pages in a third encoding have to be read. */
+int is_1251(const char* s, int n) {
+    static const char name[] = "charset=";
+    int good = 0, bad = 0;
+    uint32_t u;
+    for (int i = 0, k; i < n; i += k) {
+        k = utf8_next(s + i, n - i, &u);
+        if (u == UTF8_BAD) bad++; else if (u >= 0x80) good++;
+    }
+    if (good || bad) return bad > good;
+    for (int i = 0; i < n && i < 4096; i++) {
+        int k = 0;
+        while (i + k < n && name[k] && (s[i + k] | 32) == (name[k] | 32)) k++;
+        if (name[k]) continue;
+        i += k;
+        if (i < n && (s[i] == '"' || s[i] == '\'')) i++;
+        return (n - i >= 12 && same((slice_t){ s + i, 12 }, "windows-1251")) || (n - i >= 6 && same((slice_t){ s + i, 6 }, "cp1251"));
+    }
+    return 0;
+}
+
+/* One character at s, at most n bytes, in the page's encoding. */
 int decode(const char* s, int n, uint32_t* u) {
     unsigned char c = (unsigned char)s[0];
     if (c == '&') { int len = entity(s, n, u); if (len) return len; }
-    int more = c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : 0;
-    uint32_t v = c & (0x3Fu >> more);
-    int i = 1;
-    while (i <= more && i < n && ((unsigned char)s[i] & 0xC0) == 0x80) v = v << 6 | ((unsigned char)s[i++] & 0x3F);
-    if (more && i > more) { *u = v; return i; }
+    if (!reader.page->cp1251) return utf8_next(s, n, u);
     *u = cp1251_to_unicode(c);
     return 1;
 }
 
-/* An address or a value in the page, with its entities written out. */
-int address(slice_t v, char* out, int max) {
-    int n = 0;
+static int percent(int c, char* out) {
+    out[0] = '%';
+    out[1] = "0123456789ABCDEF"[c >> 4];
+    out[2] = "0123456789ABCDEF"[c & 15];
+    return 3;
+}
+
+int sent_1251(uint32_t u, char* out) {
+    int c = cp1251_from_unicode(u);
+    if (c >= 0) return percent(c, out);
+    ao_strcpy(out, "%26%23");                           /* "&#8364;", as all browsers do */
+    ao_itoa((int)u, out + 6);
+    ao_strcpy(out + ao_strlen(out), "%3B");
+    return (int)ao_strlen(out);
+}
+
+/* An address or a value in the page, with its entities written out. The question in an address is in the page's encoding for the server. */
+int address(slice_t v, int link, char* out, int max) {
+    int n = 0, asks = 0;
     for (int i = 0; i < v.n; ) {
         uint32_t u = 0;
         int len = v.at[i] == '&' ? entity(v.at + i, v.n - i, &u) : 0;
-        if (n + 5 > max) return -1;
+        if (n + 21 > max) return -1;
+        if (!len && reader.page->cp1251) { u = cp1251_to_unicode((unsigned char)v.at[i]); len = 1; }
+        if (u == '?' || u == '#') asks = u == '?' && link && reader.page->cp1251;
         if (!len) out[n++] = v.at[i];
-        else if (u < 0x80) out[n++] = u ? (char)u : '?';
-        else {
-            if (u >= 0x10000) { out[n++] = (char)(0xF0 | u >> 18); out[n++] = (char)(0x80 | (u >> 12 & 63)); }
-            else if (u >= 0x800) out[n++] = (char)(0xE0 | u >> 12);
-            out[n++] = (char)(u >= 0x800 ? 0x80 | (u >> 6 & 63) : 0xC0 | u >> 6);
-            out[n++] = (char)(0x80 | (u & 63));
-        }
+        else if (asks && u >= 0x80) n += sent_1251(u, out + n);
+        else n += utf8_put(u ? u : '?', out + n);
         i += len ? len : 1;
     }
     if (n >= max) return -1;

@@ -11,9 +11,9 @@ static control_t* new_control(int type, const tag_t* t) {
     c->type = (uint8_t)type;
     c->form = reader.form;
     c->on = (uint8_t)t->on;
-    c->name = keep(t->name);
-    c->value = keep(t->value);
-    c->hint = t->hint.n ? keep_shown(t->hint, t->hint.n < 80 ? t->hint.n + 1 : 81) : 0;
+    c->name = keep(t->name, 0);
+    c->value = keep(t->value, 0);
+    c->hint = t->hint.n ? keep_shown(t->hint, t->hint.n < 60 ? 3 * t->hint.n + 1 : 181, 0) : 0;
     if (type != C_HIDDEN) { new_link(-1 - reader.page->ncontrols); c->link = reader.link; }
     reader.page->ncontrols++;
     return c;
@@ -22,13 +22,13 @@ static control_t* new_control(int type, const tag_t* t) {
 /* Room for it in the text; then it is no longer open. */
 static void place(control_t* c, int width) {
     c->width = width;
-    for (int i = 0; i < width; i++) emit('\xA0');
+    for (int i = 0; i < width; i++) emit(0xA0);
     reader.link = 0;
     control_show(reader.page, c, 0);
 }
 
 void text_field(int type, const tag_t* t, int room) {
-    int typed = keep_shown(t->value, room);
+    int typed = keep_shown(t->value, room, 1);
     control_t* c = typed ? new_control(type, t) : 0;
     if (!c) return;
     c->typed = typed;
@@ -46,7 +46,7 @@ void input_field(const tag_t* t) {
         tag_t with = *t;
         if (!with.value.at) with.value = (slice_t){ "on", 2 };
         if (!(c = new_control(box ? C_CHECK : C_RADIO, &with))) return;
-        emit(box ? '[' : '('); emit('\xA0'); emit(box ? ']' : ')');
+        emit(box ? '[' : '('); emit(0xA0); emit(box ? ']' : ')');
         reader.link = 0;
         control_show(reader.page, c, 0);
     } else if (same(t->type, "submit") || same(t->type, "image")) {
@@ -54,7 +54,7 @@ void input_field(const tag_t* t) {
         slice_t label = t->value.n ? t->value : t->alt.n ? t->alt : (slice_t){ "Send", 4 };
         emit('['); text(label.at, label.n); emit(']');
         reader.link = 0;
-    } else text_field(same(t->type, "password") ? C_PASSWORD : C_TEXT, t, 256);
+    } else text_field(same(t->type, "password") ? C_PASSWORD : C_TEXT, t, 512);
 }
 
 /* The list from at to end. */
@@ -74,14 +74,15 @@ void list_field(const tag_t* t, int at, int end) {
         while (label.n && is_space(label.at[0])) { label.at++; label.n--; }
         while (label.n && is_space(label.at[label.n - 1])) label.n--;
         if (o.disabled) continue;
-        int from = reader.page->nhrefs, n = address(o.value.at ? o.value : label, reader.page->hrefs + from, HREF_MAX - from);
+        int from = reader.page->nhrefs, n = address(o.value.at ? o.value : label, 0, reader.page->hrefs + from, HREF_MAX - from);
         if (n < 0) break;
         reader.page->nhrefs += n + 1;
-        int shown = keep_shown(label, label.n < 40 ? label.n + 1 : 41);
+        int shown = keep_shown(label, label.n < 53 ? 3 * label.n + 1 : 160, 0);
         if (!shown) { reader.page->nhrefs = from; break; }
         n = (int)ao_strlen(reader.page->hrefs + shown);
         reader.page->nhrefs = shown + n + 1;                   /* the next one comes right after it */
-        if (n > width) width = n;
+        int places = utf8_count(reader.page->hrefs + shown, n);
+        if (places > width) width = places < 40 ? places : 40;
         if (!count) first = from;
         if (o.on) chosen = count;
         if (++count == 1000) break;
@@ -98,7 +99,7 @@ void new_form(const tag_t* t) {
     reader.form = 0;
     if (reader.page->nforms == FORM_MAX) return;
     reader.form = ++reader.page->nforms;
-    reader.page->forms[reader.form] = (form_t){ keep(t->action), same(t->method, "post"), same(t->enctype, "multipart/form-data") };
+    reader.page->forms[reader.form] = (form_t){ keep(t->action, 1), same(t->method, "post"), same(t->enctype, "multipart/form-data") };
 }
 
 void start_button(const tag_t* t) {

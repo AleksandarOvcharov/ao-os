@@ -58,9 +58,14 @@ tag_t attributes_of(int* at) {
         else if (same(what, "disabled")) t.disabled = 1;
         else if (same(what, "id") || same(what, "name")) {
             if (same(what, "name")) t.name = value;
+            const char* w = reader.wanted;
             int k = 0;
-            while (k < value.n && reader.wanted[k] && reader.wanted[k] == value.at[k]) k++;
-            t.found |= reader.wanted[0] && k == value.n && !reader.wanted[k];
+            for (uint32_t u, v; k < value.n && *w; ) {
+                k += decode(value.at + k, value.n - k, &u);
+                w += utf8_next(w, UTF8_MAX, &v);
+                if (u != v) { k = -1; break; }
+            }
+            t.found |= reader.wanted[0] && k == value.n && !*w;
         }
     }
     return t;

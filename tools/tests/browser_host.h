@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "cp1251.h"
+#include "utf8.h"
 
 #define ao_strlen strlen
 #define ao_strcpy strcpy

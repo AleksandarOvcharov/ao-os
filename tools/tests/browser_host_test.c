@@ -22,11 +22,19 @@ static void read_page(const char* s, int n, const char* target) {
     free(copy);
 }
 
+/* n characters of the page from at on, as UTF-8 */
+static const char* seen(int at, int n) {
+    static char out[4096];
+    int size = 0;
+    for (int i = at; i < at + n && i < page.size && size < 4000; i++) size += utf8_put(page.text[i], out + size);
+    out[size] = '\0';
+    return out;
+}
+
 static int reads(const char* html, const char* text) {
     read_page(html, (int)ao_strlen(html), "");
-    page.text[page.size] = '\0';
-    if (ao_strcmp(page.text, text) == 0) return 1;
-    printf("[%s]\n", page.text);
+    if (ao_strcmp(seen(0, page.size), text) == 0) return 1;
+    printf("[%s]\n", seen(0, page.size));
     return 0;
 }
 
@@ -41,7 +49,7 @@ static int sound(void) {
         control_press(&page, c, 0);
         if (form_data(&page, c->form, 0, data, sizeof data) >= (int)sizeof data) return 0;
     }
-    for (int i = 0; i < page.size; i++) if ((page.attr[i] & A_LINK) > page.nlinks || ((unsigned char)page.text[i] < ' ' && page.text[i] != '\n')) return 0;
+    for (int i = 0; i < page.size; i++) if ((page.attr[i] & A_LINK) > page.nlinks || (page.text[i] < ' ' && page.text[i] != '\n')) return 0;
     return 1;
 }
 
@@ -72,7 +80,6 @@ static void form_checks(void) {
         "<input name=off value=1 disabled><input type=file name=f></form><form method=POST action=p><input type=password name=p value=ab>"
         "<textarea name=a>1\n2</textarea><button name=b value=v>Press <b>me</b></button><button type=button>no</button><button><svg></svg></button></form><input name=alone>";
     read_page(html, (int)sizeof html - 1, "");
-    page.text[page.size] = '\0';
     CHECK(sound());                                         /* this presses every control once: read it again */
     read_page(html, (int)sizeof html - 1, "");
     CHECK(page.nforms == 2 && !page.forms[1].post && page.forms[2].post && strcmp(page.hrefs + page.forms[1].action, "/s?old=1") == 0);
@@ -81,20 +88,34 @@ static void form_checks(void) {
     CHECK(sends(1, named("go"), "q=&t=%D0%B6%26%E4%B8%AD&d=2&r=1&s=B+b&go=Go%21"));
     CHECK(sends(2, 0, "p=ab&a=1%0D%0A2&b=v"));
 
-    type("q", "a \xE6+");
+    type("q", "a ж+");
     int at = page.link_at[named("q")->link];
-    CHECK(memcmp(page.text + at, "a\xA0\xE6+\xA0", 5) == 0 && (page.attr[at + 29] & A_LINK) == named("q")->link);
-    CHECK(memcmp(page.text + page.link_at[named("p")->link], "**\xA0", 3) == 0);
+    CHECK(strcmp(seen(at, 5), "a\u00A0ж+\u00A0") == 0 && (page.attr[at + 29] & A_LINK) == named("q")->link);
+    CHECK(strcmp(seen(page.link_at[named("p")->link], 3), "**\u00A0") == 0);
     type("q", "0123456789012345678901234567890123456789");      /* longer than its place: the end is seen */
-    CHECK(memcmp(page.text + at, "12345678901234567890123456789\xA0", 30) == 0);
-    type("q", "a \xE6+");
+    CHECK(strcmp(seen(at, 30), "12345678901234567890123456789\u00A0") == 0);
+    type("q", "a ж+");
     control_t *c = named("c"), *r = named("r"), *s = named("s");
     CHECK(control_press(&page, c, 0) && page.text[page.link_at[c->link] + 1] == 'x');
     CHECK(control_press(&page, r + 1, 0) && !r->on && page.text[page.link_at[r->link + 1] + 1] == '*');
-    CHECK(control_press(&page, s, 'b') && s->at == 2 && memcmp(page.text + page.link_at[s->link], "Bc", 2) == 0);
+    CHECK(control_press(&page, s, 'b') && s->at == 2 && strcmp(seen(page.link_at[s->link], 2), "Bc") == 0);
     CHECK(sends(1, 0, "q=a+%D0%B6%2B&t=%D0%B6%26%E4%B8%AD&c=on&d=2&r=2&s=x%26y"));
     CHECK(control_press(&page, s, 'z') && s->at == 2 && control_press(&page, s, 0) && s->at == 0 && !control_press(&page, named("q"), 0));
     for (int max = 1; max < 50; max++) { char data[50]; CHECK(form_data(&page, 1, 0, data, max) == -1); }
+}
+
+/* A page in cp1251: here all is UTF-8, and the server gets its own letters back. */
+static void old_page_checks(void) {
+    static const char html[] = "<a href='/\xEF\xFA\xF2?q=\xE6&amp;r=&#1078;&#20013;#\xE6'>x</a><form><input name=\xE8 value='\xE6&#20013;'><select name=s><option>\xC0\xE1<option>\xC1\xE2</select></form><p id=\xE6>y";
+    read_page(html, (int)sizeof html - 1, "ж");
+    CHECK(page.cp1251 && page.target >= 0 && page.text[page.target] == 'y');
+    CHECK(strcmp(page.hrefs + page.link_href[1], "/път?q=%E6&r=%E6%26%2320013%3B#ж") == 0);
+    CHECK(join("http://a.org", page.hrefs + page.link_href[1], "http://a.org/%D0%BF%D1%8A%D1%82?q=%E6&r=%E6%26%2320013%3B"));
+    CHECK(sends(1, 0, "%E8=%E6%26%2320013%3B&s=%C0%E1"));
+    type("и", "щ中");
+    control_t* s = named("s");
+    CHECK(control_press(&page, s, 0x431) && s->at == 1 && strcmp(seen(page.link_at[s->link], 2), "Бв") == 0);
+    CHECK(sends(1, 0, "%E8=%F9%26%2320013%3B&s=%C1%E2"));
 }
 
 static int gives(const char* url, const char* from, int post, const char* expect) {
@@ -243,8 +264,10 @@ int main(void) {
     CHECK(reads("<ul><li>x<ul><li>y</ul><li>z</ul><ol><li>p<li>q</ol>", "* x\n* y\n* z\n\n1. p\n2. q"));
     CHECK(reads("<pre>a  b\n\tc</pre>d", "a  b\n    c\n\nd"));
     CHECK(reads("<table><tr><td>1<td>2</tr><tr><td>3</table>", "1  2\n3"));
-    CHECK(reads("x<br><br>y &lt;z&gt; &#1078;&#x416; &bogus; & 1<2 AT&T", "x\n\ny <z> \xE6\xC6 &bogus; & 1<2 AT&T"));
-    CHECK(reads("\xD0\x96\xE2\x80\x93\xC3\xA9\xE2\x82\xAC\xE4\xB8\xAD \xC6\xE8\xE2", "\xC6-eEUR? \xC6\xE8\xE2"));        /* UTF-8, then the page 1251 */
+    CHECK(reads("x<br><br>y &lt;z&gt; &#1078;&#x416; &bogus; & 1<2 AT&T", "x\n\ny <z> жЖ &bogus; & 1<2 AT&T"));
+    CHECK(reads("Ж–é€\xE4\xB8\xAD \xC6\xE8 \xED\xA0\x80", "Ж-eEUR\uFFFD \uFFFD\uFFFD \uFFFD\uFFFD\uFFFD") && !page.cp1251);      /* no such character here; damaged */
+    CHECK(reads("<title>\xC6</title>\xC6\xE8\xE2 \xAB&#1078;&hellip;\xBB", "Жив «ж...»") && page.cp1251 && strcmp(page.title, "Ж") == 0);
+    CHECK(reads("<meta charset=\"Windows-1251\">a", "a") && page.cp1251 && reads("<meta charset=utf-8>a", "a") && !page.cp1251 && reads("charset=", "charset=") && !page.cp1251);
     CHECK(reads("<svg><title>no</title></svg>q<img alt='p&quot;'><select><option>1</select>", "q[p\"]"));
     CHECK(reads("<svg>open", "open") && reads("", "") && reads("<", "<") && reads("</", "</") && reads("&#", "&#"));
 
@@ -260,10 +283,10 @@ int main(void) {
     CHECK(page.target == -1);
 
     text_read(&page, "a &amp; <b>\r\n\r\nc", 16);
-    page.text[page.size] = '\0';
-    CHECK(ao_strcmp(page.text, "a &amp; <b>\n\nc") == 0);
+    CHECK(ao_strcmp(seen(0, page.size), "a &amp; <b>\n\nc") == 0);
 
     form_checks();
+    old_page_checks();
     cookie_checks();
     search_checks();
 

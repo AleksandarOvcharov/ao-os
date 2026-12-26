@@ -98,15 +98,15 @@ static void draw_line(int n, int y) {
     ao_fill_rect(x, y, indent_of(n) * 8, 16, UI_PAPER);
     x += indent_of(n) * 8;
     while (i < end) {
-        char run[256];
+        char run[255 * 3 + 1];
         uint16_t attr = page.attr[i];
-        int k = 0, link = attr & A_LINK, on = link && link == chosen;
-        while (i < end && k < 255 && page.attr[i] == attr) run[k++] = page.text[i++];
-        run[k] = '\0';
+        int k = 0, size = 0, link = attr & A_LINK, on = link && link == chosen;
+        while (i < end && k < 255 && page.attr[i] == attr) { size += utf8_put(page.text[i++], run + size); k++; }
+        run[size] = '\0';
         uint32_t color = on ? UI_SELECT_TEXT : link ? 0x0000E0 : attr & A_HEADING ? 0x800000 : attr & A_BOLD ? UI_TEXT : 0x404040;
         const control_t* c = control_of(link);
         if (is_text(c)) {
-            int first = i - k - page.link_at[link], col = (cursor < c->width ? cursor : c->width - 1) - first;
+            int first = i - k - page.link_at[link], at = utf8_count(page.hrefs + c->typed, cursor), col = (at < c->width ? at : c->width - 1) - first;
             ui_text(x, y, run, k, UI_TEXT, on ? 0xFFFFA0 : 0xE8E8E8);
             if (on && col >= 0 && col < k) ao_fill_rect(x + col * 8, y, 2, 16, UI_TEXT);
         }

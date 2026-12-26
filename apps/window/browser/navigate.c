@@ -175,22 +175,19 @@ void activate(int link) {
 
 /* The address as somebody types it: without a scheme it is https. Or words to look for. */
 void go(void) {
-    static char typed[URL_MAX * 3 + 9], to[URL_MAX];
+    static char typed[URL_MAX + 9], to[URL_MAX];
     int n = 0, has = 0;
     for (const char* p = field; *p && *p != '/'; p++) has |= p[0] == ':' && p[1] == '/' && p[2] == '/';
     if (!field[0]) return;
     if (ao_strcmp(field, HOME) == 0) { home(); return; }
     if (are_words(field)) {
-        n = cp1251_to_utf8(field, (int)ao_strlen(field), typed);
-        typed[n] = '\0';
-        if (search_address(typed, to) != 0) { ao_strcpy(status, "This is too much to look for."); return; }
+        if (search_address(field, to) != 0) { ao_strcpy(status, "This is too much to look for."); return; }
         remember();
         load(to, "", "", 0);
         return;
     }
     if (!has) { ao_strcpy(typed, "https://"); n = 8; }
-    n += cp1251_to_utf8(field, (int)ao_strlen(field), typed + n);
-    typed[n] = '\0';
+    ao_strcpy(typed + n, field);
     if (url_join("", typed, to) != 0) { ao_strcpy(status, "This is not a web address."); return; }
     remember();
     load(to, "", fragment(typed), 0);

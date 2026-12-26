@@ -65,7 +65,7 @@ static void s_address(search_out_t* o, const char* p, const char* end, int short
             for (int i = 1; i < 3; i++) { int d = lower(p[i]); c = c * 16 + (d >= 'a' && d <= 'f' ? d - 'a' + 10 : d >= '0' && d <= '9' ? d - '0' : 0); }
             p += 2;
         }
-        if (shorter && ++seen > 70) { s_put(o, "..."); return; }
+        if (shorter && (c & 0xC0) != 0x80 && ++seen > 70) { s_put(o, "..."); return; }
         if (shorter && c == '/' && p + 1 >= end) return;
         if (c == '&') s_put(o, "&amp;");
         else if (c == '"') s_put(o, "%22");

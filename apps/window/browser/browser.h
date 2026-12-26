@@ -19,7 +19,7 @@
 extern page_t page;
 extern int top, nlines;                 /* the first line that is seen, and how many there are */
 extern int chosen;                      /* the link for Enter, 0: none */
-extern int cursor;                      /* in the chosen text field */
+extern int cursor;                      /* the byte in the chosen text field */
 extern char field[URL_MAX];             /* the address as it is typed */
 extern int field_at;                    /* the cursor in it; -1: the keys are for the page */
 extern char status[URL_MAX];

@@ -11,12 +11,12 @@ static void page_key(int key) {
     else if (is_text(c) && !scrolls) {
         if (key == '\n') { send_form(c->form, 0); return; }
         ui_field_key(page.hrefs + c->typed, &cursor, c->room, key);
-        if (cp1251_is_text(key) || key == '\b' || key == AO_KEY_DELETE || key == UI_CTRL('v')) c->edited = 1;
+        if (utf8_is_text((uint32_t)key) || key == '\b' || key == AO_KEY_DELETE || key == UI_CTRL('v')) c->edited = 1;
         control_show(&page, c, cursor);
     }
     else if (key == '\n' && chosen) activate(chosen);
     else if (c && key == ' ') activate(chosen);
-    else if (c && c->type == C_SELECT && cp1251_is_text(key)) control_press(&page, c, key);
+    else if (c && c->type == C_SELECT && utf8_is_text((uint32_t)key)) control_press(&page, c, key);
     else if (key == '\b') back();
     else if (key == AO_KEY_UP) scroll_to(top - 1);
     else if (key == AO_KEY_DOWN) scroll_to(top + 1);
