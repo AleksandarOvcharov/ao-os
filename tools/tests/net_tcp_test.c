@@ -160,6 +160,7 @@ int main(void) {
 
     /* A peer that stops answering: give up, report it. */
     CHECK(transfer(20000, 65535, 1, 0) == -1);
+    CHECK(net_tcp_queue(0, data, 100) == -1 && tcp_conns[0].state == TCP_CLOSED);     /* nothing can follow what got lost */
 
     CHECK(queued(TOTAL, 65535, 0, 0) == TOTAL && t_memcmp(received, data, TOTAL) == 0);
     CHECK(max_flight > 3 * 1460 && max_flight <= TCP_TX_SIZE);

@@ -60,7 +60,6 @@ int tcp_send_step(tcp_conn_t* c, tcp_sender_t* s) {
 
     if (!net_time_before(timer_get_ticks(), s->deadline)) {
         if (++s->timeouts >= MAX_TIMEOUTS) return -1;
-        una = c->snd_una;
         if (c->snd_wnd == 0) {                                 /* zero-window probe */
             if (seq_lt(c->snd_max, una + 1)) c->snd_max = una + 1;
             tcp_send_seg(c, TCP_FLAG_ACK, una, s->bytes + (una - s->base), 1);
@@ -100,6 +99,8 @@ int net_tcp_write(int h, const void* data, uint32_t len) {
     } while (going > 0);
 
     c->snd_nxt = c->snd_max;
+    /* What did not arrive is gone with `data`, so nothing can follow it. */
+    if (going < 0) tcp_fail(c, NET_TCP_ERR_TIMEOUT);
     uint32_t done = umin(s.acked - s.base, len);
     return going < 0 && done == 0 ? -1 : (int)done;
 }

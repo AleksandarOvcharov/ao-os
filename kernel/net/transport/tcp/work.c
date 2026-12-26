@@ -5,7 +5,7 @@
 #define ASK_TICKS   50           /* between questions for the address of the next hop */
 #define LAST_TICKS  200          /* closing ends after this, whatever the peer does */
 
-static void fail(tcp_conn_t* c, int error) {
+void tcp_fail(tcp_conn_t* c, int error) {
     c->error = error;
     c->reset = 1;
     c->state = TCP_CLOSED;
@@ -18,7 +18,7 @@ static int reachable(tcp_conn_t* c) {
     if (neigh_cached(hop)) { c->asked = 0; return 1; }
     if (c->asked && net_time_before(timer_get_ticks(), c->ask_next)) return 0;
     neigh_cached_or_request(hop);
-    if (++c->asked > (c->connecting ? 3 : 20)) fail(c, NET_TCP_ERR_ROUTE);
+    if (++c->asked > (c->connecting ? 3 : 20)) tcp_fail(c, NET_TCP_ERR_ROUTE);
     c->ask_next = timer_get_ticks() + ASK_TICKS;
     return 0;
 }
@@ -26,10 +26,10 @@ static int reachable(tcp_conn_t* c) {
 static void connect_step(tcp_conn_t* c) {
     if (c->state != TCP_SYN_SENT) { c->connecting = 0; return; }
     if (net_time_before(timer_get_ticks(), c->next)) return;
-    if (c->tries == c->max_tries) { fail(c, NET_TCP_ERR_TIMEOUT); return; }
+    if (c->tries == c->max_tries) { tcp_fail(c, NET_TCP_ERR_TIMEOUT); return; }
     if (!reachable(c)) return;
     c->next = timer_get_ticks() + (100u << c->tries++);        /* 1s, 2s, 4s, 8s */
-    if (tcp_send_seg(c, TCP_FLAG_SYN, c->iss, 0, 0) < 0) fail(c, NET_TCP_ERR_NO_NIC);
+    if (tcp_send_seg(c, TCP_FLAG_SYN, c->iss, 0, 0) < 0) tcp_fail(c, NET_TCP_ERR_NO_NIC);
 }
 
 static void close_step(tcp_conn_t* c) {
@@ -57,7 +57,7 @@ void tcp_work(tcp_conn_t* c) {
     if (c->queued && reachable(c)) {
         int going = tcp_send_step(c, &c->send);
         if (going <= 0) { c->snd_nxt = c->snd_max; c->queued = 0; }
-        if (going < 0) fail(c, NET_TCP_ERR_TIMEOUT);
+        if (going < 0) tcp_fail(c, NET_TCP_ERR_TIMEOUT);
     }
     if (c->closing && !c->queued) close_step(c);
 }

@@ -102,6 +102,7 @@ tcp_conn_t* tcp_get(int h);
 int  tcp_alloc(uint64_t owner);              /* a free, zeroed slot or -1 */
 void tcp_free(tcp_conn_t* c);
 void tcp_abort(tcp_conn_t* c);               /* RST, without waiting */
+void tcp_fail(tcp_conn_t* c, int error);     /* over; its program still has to release it */
 void tcp_send_begin(const tcp_conn_t* c, tcp_sender_t* s, const uint8_t* bytes, uint32_t len);
 int  tcp_send_step(tcp_conn_t* c, tcp_sender_t* s);     /* 1 = goes on, 0 = all of it has arrived, -1 = failed */
 void tcp_work(tcp_conn_t* c);                /* never waits; with interrupts off */
