@@ -3,6 +3,7 @@
 #include "entropy.h"
 #include "process.h"
 #include "string.h"
+#include "usercopy.h"
 
 #define PIECE 64                /* rows drawn at a time: interrupts are off meanwhile */
 #define FAR 0x10000             /* beyond any screen; keeps the sums below from overflowing */
@@ -58,7 +59,7 @@ int aode_window_size(int* w, int* h) {
 
 int aode_screen(int* w, int* h) { return have_window() ? aode_window_size(w, h) : -1; }
 
-/* pixels: a picture; text: a string; neither: a filled rectangle. */
+/* pixels: a picture in the program's memory; text: a string; neither: a filled rectangle. */
 static int draw(int x, int y, int w, int h, const uint32_t* pixels, const char* text, uint32_t fg, uint32_t bg) {
     if (x < -FAR || x > FAR || y < -FAR || y > FAR || w > FAR || h > FAR) return -1;
     if (w <= 0 || h <= 0) return 0;
@@ -73,8 +74,11 @@ static int draw(int x, int y, int w, int h, const uint32_t* pixels, const char* 
         }
         if (win && top < win->h) {
             canvas_t c = { win->pixels + top * win->w, 0, top, win->w, win->h - top < PIECE ? win->h - top : PIECE };
-            if (pixels) canvas_blit(&c, x, y, w, h, pixels);
-            else if (text) canvas_text(&c, x, y, text, fg, bg);
+            if (pixels) {
+                user_access_begin();
+                canvas_blit(&c, x, y, w, h, pixels);
+                user_access_end();
+            } else if (text) canvas_text(&c, x, y, text, fg, bg);
             else canvas_fill(&c, x, y, w, h, fg);
             if (top + PIECE >= y + h || top + PIECE >= win->h) window_damage_inside(win, x, y, w, h);
         }

@@ -89,6 +89,8 @@ typedef struct process {
     int stack_area;             /* another one's stack, in the program's areas */
     int holds;                  /* locks of the kernel it has: it is not ended before it gave them back */
     int socket;                 /* the one it is sending to or waiting for, + 1; 0: none */
+    uint64_t piece;             /* user_piece() (kernel/syscall/user.c): it goes with the slot */
+    uint32_t piece_pages;
 
     /* The program */
     int threads;                /* that have not ended */

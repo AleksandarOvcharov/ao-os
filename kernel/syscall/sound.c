@@ -29,7 +29,7 @@ int sys_sound(uint64_t addr, uint32_t count) {
     uint32_t done = 0;
     while (done < count) {
         uint32_t n = count - done < PIECE ? count - done : PIECE;
-        memcpy(piece, (const void*)(uintptr_t)(addr + (uint64_t)done * 4), n * 4);
+        if (copy_from_user(piece, addr + (uint64_t)done * 4, n * 4) != 0) return -1;
         uint32_t went = play(p, piece, n);
         done += went;
         if (went < n) break;

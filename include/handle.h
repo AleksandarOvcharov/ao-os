@@ -26,7 +26,9 @@ int handle_new(struct process* p, handle_t h);          /* takes h over. Its num
 int handle_close(struct process* p, int n);
 void handle_close_all(struct process* p);
 
-/* stream.c: what works the same for a file, a pipe and the terminal. data is checked memory. */
+/* stream.c: what works the same for a file, a pipe and the terminal. data is memory of the kernel. */
+int handle_get(struct process* p, handle_t h, char* data, uint32_t len);
+int handle_put(handle_t h, const char* data, uint32_t len);
 int handle_read(struct process* p, int n, char* data, uint32_t len);
 int handle_write(struct process* p, int n, const char* data, uint32_t len);
 int handle_read_byte(struct process* p);                /* of the standard input: it, or -1 at its end */

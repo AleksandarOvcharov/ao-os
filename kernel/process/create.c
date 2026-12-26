@@ -49,6 +49,8 @@ process_t* process_claim_slot(const char* name) {
 }
 
 void process_free_slot(process_t* p) {
+    pmm_free_pages(p->piece, p->piece_pages);
+    p->piece_pages = 0;
     p->program = 0;
     p->pid = 0;
     p->detached = 0;

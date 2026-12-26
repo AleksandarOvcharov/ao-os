@@ -2,16 +2,17 @@
 #include "process_internal.h"
 #include "entropy.h"
 #include "thread.h"
+#include "usercopy.h"
 
 #define BIT(sig)    (1u << (sig))
 #define USER_FLAGS  0xCD5ULL        /* the status flags and DF, nothing else */
 
 static int user_code(uint64_t a) { return a >= current_process->image_start && a < current_process->image_end; }
 
-/* Whether a context fits on the stack there, with memory under it. */
+/* Whether a context fits on the stack there. */
 static int user_frame(uint64_t a) {
     const area_t* stack = &current_process->areas[AREA_STACK];
-    return a >= stack->start && a <= stack->end - sizeof(cpu_context_t) && process_touch(a, sizeof(cpu_context_t)) == 0;
+    return a >= stack->start && a <= stack->end - sizeof(cpu_context_t);
 }
 
 void signal_post(process_t* p, int sig) {
@@ -82,9 +83,8 @@ int signal_deliver(cpu_context_t* ctx) {
     /* Save the interrupted context on the user stack, 16-byte aligned, with
      * the restorer as the handler's return address below it. */
     uint64_t frame = (ctx->rsp - sizeof(cpu_context_t)) & ~15ULL;
-    if (!user_frame(frame) || !user_frame(frame - 8)) return s;     /* no stack left */
-    *(cpu_context_t*)(uintptr_t)frame = *ctx;
-    *(uint64_t*)(uintptr_t)(frame - 8) = p->sig_restorer;
+    if (!user_frame(frame) || !user_frame(frame - 8) || copy_to_user(frame, ctx, sizeof *ctx) != 0 ||
+        copy_to_user(frame - 8, &p->sig_restorer, sizeof p->sig_restorer) != 0) return s;       /* no stack left */
     ctx->rsp = frame - 8;
     ctx->rip = p->sig_handler[s];
     ctx->rdi = (uint64_t)s;
@@ -96,8 +96,8 @@ int signal_deliver(cpu_context_t* ctx) {
 
 int signal_return(cpu_context_t* ctx) {
     process_t* p = current_process;
-    if (thread_current() != p || !p->in_signal || !user_frame(ctx->rsp)) return -1;
-    cpu_context_t saved = *(const cpu_context_t*)(uintptr_t)ctx->rsp;
+    cpu_context_t saved;
+    if (thread_current() != p || !p->in_signal || !user_frame(ctx->rsp) || copy_from_user(&saved, ctx->rsp, sizeof saved) != 0) return -1;
     /* A non-canonical rip would fault inside the kernel's iretq. */
     if (saved.rip >= 0x0000800000000000ULL) return -1;
     saved.cs = SEL_USER_CS;

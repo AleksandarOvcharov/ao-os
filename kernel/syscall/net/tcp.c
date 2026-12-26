@@ -9,7 +9,7 @@ int sys_resolve(uint64_t name_addr, uint64_t ip_addr) {
     if (net_dns_resolve_for(name, &host, sock_pid()) != 1) return SOCK_ERR;
     for (int i = 0; i < host.n; i++) {
         uint32_t ip = net_to_v4(host.a[i]);
-        if (ip) { *(uint32_t*)(uintptr_t)ip_addr = ip; return 0; }
+        if (ip) return copy_to_user(ip_addr, &ip, sizeof ip) == 0 ? 0 : SOCK_ERR;
     }
     return SOCK_ERR;
 }
@@ -20,8 +20,7 @@ int sys_lookup(uint64_t name_addr, uint64_t out_addr) {
     net_host_t host;
     if (user_str_copy(name, name_addr, sizeof name) <= 0 || !user_out_ok(out_addr, sizeof host.a)) return SOCK_ERR;
     if (net_dns_resolve_for(name, &host, sock_pid()) != 1) return SOCK_ERR;
-    memcpy((void*)(uintptr_t)out_addr, host.a, (size_t)host.n * sizeof host.a[0]);
-    return host.n;
+    return copy_to_user(out_addr, host.a, (size_t)host.n * sizeof host.a[0]) == 0 ? host.n : SOCK_ERR;
 }
 
 int sys_connect(uint32_t ip, uint32_t port) {
@@ -34,8 +33,9 @@ int sys_connect(uint32_t ip, uint32_t port) {
 /* Does not wait: SYS_POLL says when it is connected. */
 int sys_connectstart(uint64_t ip_addr, uint32_t port) {
     uint64_t pid = sock_pid();
-    if (!pid || !port || port > 0xFFFF || !user_buf_ok(ip_addr, sizeof(net_addr_t))) return SOCK_ERR;
-    return sock_opened(net_tcp_start(*(const net_addr_t*)(uintptr_t)ip_addr, (uint16_t)port, pid));
+    net_addr_t ip;
+    if (!pid || !port || port > 0xFFFF || copy_from_user(&ip, ip_addr, sizeof ip) != 0) return SOCK_ERR;
+    return sock_opened(net_tcp_start(ip, (uint16_t)port, pid));
 }
 
 int sys_connecthost(uint64_t host_addr, uint32_t port) {
@@ -69,8 +69,8 @@ int sys_accept(int sock, uint32_t timeout_ticks) {
 }
 
 /* The bytes that the connection took before the time was over; it sends them by itself. */
-static int send_some(int sock, const uint8_t* data, uint32_t len, uint32_t limit) {
-    uint32_t start = timer_get_ticks(), done = 0, slice;
+static int send_some(int sock, const uint8_t* data, uint32_t len, uint32_t start, uint32_t limit) {
+    uint32_t done = 0, slice;
     do {
         slice = sock_slice(start, limit);
         net_poll();
@@ -88,11 +88,20 @@ int sys_send(int sock, uint64_t addr, uint32_t len) {
     if (!pid || !(tls ? tls_owned(sock - SOCK_TLS, pid) : net_tcp_owned(sock, pid))) return SOCK_ERR;
     if (len == 0) return 0;
     if (len > 0x100000 || !user_buf_ok(addr, len)) return SOCK_ERR;
-    const void* data = (const void*)(uintptr_t)addr;
-    /* shortcut: TLS always waits until all of it has arrived; queue whole records when a program needs more. */
-    if (tls) return tls_write(sock - SOCK_TLS, data, len) == 0 ? (int)len : SOCK_ERR;
-    uint32_t limit = sock_times(sock)->send;
-    return limit == AO_FOREVER ? net_tcp_write(sock, data, len) : send_some(sock, data, len, limit);
+    uint32_t start = timer_get_ticks(), limit = sock_times(sock)->send, size = len, done = 0, want;
+    void* piece = user_piece(&size);
+    if (!piece) return SOCK_ERR;
+    int n;
+    do {
+        want = len - done < size ? len - done : size;
+        if (copy_from_user(piece, addr + done, want) != 0) n = SOCK_ERR;
+        /* shortcut: TLS always waits until all of it has arrived; queue whole records when a program needs more. */
+        else if (tls) n = tls_write(sock - SOCK_TLS, piece, want) == 0 ? (int)want : SOCK_ERR;
+        else n = limit == AO_FOREVER ? net_tcp_write(sock, piece, want) : send_some(sock, piece, want, start, limit);
+        if (n > 0) done += (uint32_t)n;
+    } while (n == (int)want && done < len);
+    if (tls && n < 0) return SOCK_ERR;          /* a broken connection: what arrived does not count */
+    return done ? (int)done : n;
 }
 
 /* >0 bytes, 0 = the peer closed, SOCK_TIMEOUT = nothing yet. */
@@ -101,14 +110,15 @@ int sys_recv(int sock, uint64_t addr, uint32_t len) {
     int tls = sock_is_tls(sock);
     if (!pid || !(tls ? tls_owned(sock - SOCK_TLS, pid) : net_tcp_owned(sock, pid))) return SOCK_ERR;
     if (len == 0 || len > 0x100000 || !user_out_ok(addr, len)) return SOCK_ERR;
-    void* out = (void*)(uintptr_t)addr;
+    void* piece = user_piece(&len);
+    if (!piece) return SOCK_ERR;
     uint32_t start = timer_get_ticks(), limit = sock_times(sock)->recv, slice;
     int n;
     do {
         slice = sock_slice(start, limit);
-        n = tls ? tls_read(sock - SOCK_TLS, out, len, slice) : net_tcp_read(sock, out, len, slice);
+        n = tls ? tls_read(sock - SOCK_TLS, piece, len, slice) : net_tcp_read(sock, piece, len, slice);
     } while (n == 0 && slice);
-    if (n > 0) return n;
+    if (n > 0) return copy_to_user(addr, piece, (uint32_t)n) == 0 ? n : SOCK_ERR;
     if (n == 0) return SOCK_TIMEOUT;
     return tls && n == -2 ? SOCK_ERR : 0;       /* TLS: -1 = closed properly, -2 = cut off or broken */
 }

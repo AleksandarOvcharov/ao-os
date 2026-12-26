@@ -18,7 +18,9 @@ int sys_write_file(uint64_t name_addr, uint64_t addr, uint32_t len) {
     char name[FS_MAX_FILENAME];
     if (user_str_copy(name, name_addr, sizeof name) < 0 || !user_buf_ok(addr, len)) return -1;
     if (enter(p->cwd) != 0) return -1;
-    int r = fs_create(name, (const char*)(uintptr_t)addr, len);
+    char* data = user_whole(addr, len);         /* inside the lock: it is not ended before it gave this back */
+    int r = data ? fs_create(name, data, len) : -1;
+    if (data) user_whole_free(data, len);
     fs_unlock();
     return r == 0 ? 0 : -1;
 }
@@ -34,14 +36,12 @@ int sys_readdir(uint32_t index, uint64_t out_addr, uint32_t count) {
     if (enter(p->cwd) != 0) return -1;          /* the listing is one shared buffer */
     int r = -1;
     if (fs_list(&list, &total) == 0) {
-        ao_dirent_t* out = (ao_dirent_t*)(uintptr_t)out_addr;
         r = 0;
         for (; r < (int)count && index + (uint32_t)r < (uint32_t)total; r++) {
             fs_file_info_t* e = &list[index + (uint32_t)r];
-            strncpy(out[r].name, e->name, sizeof(out[r].name) - 1);
-            out[r].name[sizeof(out[r].name) - 1] = '\0';
-            out[r].size = e->size;
-            out[r].is_dir = e->is_directory;
+            ao_dirent_t out = { .size = e->size, .is_dir = e->is_directory };
+            strncpy(out.name, e->name, sizeof out.name - 1);
+            if (copy_to_user(out_addr + (uint32_t)r * sizeof out, &out, sizeof out) != 0) { r = -1; break; }
         }
     }
     fs_unlock();
@@ -85,9 +85,7 @@ int sys_disk(uint64_t total_addr, uint64_t free_addr) {
     if (enter(process_get_current()->cwd) != 0) return -1;
     fs_get_disk_info(&total, &used, &spare);
     fs_unlock();
-    memcpy((void*)(uintptr_t)total_addr, &total, sizeof total);
-    memcpy((void*)(uintptr_t)free_addr, &spare, sizeof spare);
-    return 0;
+    return copy_to_user(total_addr, &total, sizeof total) != 0 || copy_to_user(free_addr, &spare, sizeof spare) != 0 ? -1 : 0;
 }
 
 int sys_rmdir(uint64_t name_addr) {
@@ -118,7 +116,6 @@ int sys_getcwd(uint64_t addr, uint32_t len) {
     strcpy(cwd, p->cwd);
     fs_unlock();
     uint32_t n = (uint32_t)strlen(cwd);
-    if (n + 1 > len || !user_out_ok(addr, n + 1)) return -1;
-    memcpy((char*)(uintptr_t)addr, cwd, n + 1);
+    if (n + 1 > len || copy_to_user(addr, cwd, n + 1) != 0) return -1;
     return (int)n;
 }

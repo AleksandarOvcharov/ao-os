@@ -16,7 +16,7 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             if (!arg1) return 0;
             long slen = user_str_len(arg1);
             if (slen < 0) return -1;
-            handle_write(process_get_current(), 1, (const char*)(uintptr_t)arg1, (uint32_t)slen);
+            sys_fwrite(1, arg1, (uint32_t)slen);
             return 0;
         }
 
@@ -55,13 +55,8 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         case SYS_READ:
             return sys_read((int)arg1, arg2, (uint32_t)arg3);
 
-        case SYS_WRITE: {
-            const char* buf = (const char*)(uintptr_t)arg1;
-            uint32_t len = (uint32_t)arg2;
-            if (!buf) return -1;
-            if (len > 0 && !user_buf_ok(arg1, len)) return -1;
-            return handle_write(process_get_current(), 1, buf, len);
-        }
+        case SYS_WRITE:
+            return sys_fwrite(1, arg1, (uint32_t)arg2);
 
         case SYS_CLOSE:
             return sys_close((int)arg1);

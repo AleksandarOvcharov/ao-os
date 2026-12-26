@@ -21,17 +21,10 @@ int sys_getkey(void) {
 int sys_gfx_info(uint64_t out) {
     if (!gfx_width()) return -1;
     if (!user_out_ok(out, sizeof(ao_screen_t))) return -1;
-    ao_screen_t* s = (ao_screen_t*)(uintptr_t)out;
-    if (aode_active()) {
-        int w, h;
-        if (aode_screen(&w, &h) != 0) return -1;
-        s->width = w;
-        s->height = h;
-        return 0;
-    }
-    s->width = gfx_width();
-    s->height = gfx_height();
-    return 0;
+    int w = gfx_width(), h = gfx_height();
+    if (aode_active() && aode_screen(&w, &h) != 0) return -1;
+    ao_screen_t s = { .width = w, .height = h };
+    return copy_to_user(out, &s, sizeof s);
 }
 
 int sys_gfx_fill(uint64_t xy, uint64_t wh, uint32_t rgb) {
@@ -48,7 +41,7 @@ int sys_gfx_text(uint64_t xy, uint64_t text, uint64_t colors) {
     if (len < 0) return -1;
     char s[TEXT_MAX];
     if (len >= TEXT_MAX) len = TEXT_MAX - 1;
-    for (long i = 0; i < len; i++) s[i] = ((const char*)(uintptr_t)text)[i];
+    if (copy_from_user(s, text, (uint64_t)len) != 0) return -1;
     s[len] = '\0';
     if (aode_active()) return aode_text(lo(xy), hi(xy), s, (int)len, (uint32_t)colors & 0xFFFFFF, (uint32_t)(colors >> 32) & 0xFFFFFF);
     gfx_mark_dirty();
@@ -62,7 +55,9 @@ int sys_gfx_blit(uint64_t xy, uint64_t wh, uint64_t pixels) {
     if (!user_buf_ok(pixels, (uint64_t)w * h * 4)) return -1;
     if (aode_active()) return aode_blit(lo(xy), hi(xy), w, h, (const uint32_t*)(uintptr_t)pixels);
     gfx_mark_dirty();
+    user_access_begin();
     gfx_blit(lo(xy), hi(xy), w, h, (const uint32_t*)(uintptr_t)pixels);
+    user_access_end();
     return 0;
 }
 
@@ -76,20 +71,16 @@ int sys_put_cell(int row, int col, uint32_t cell) {
 
 int sys_mouse_event(uint64_t out) {
     if (!user_out_ok(out, sizeof(mouse_event_t))) return -1;
-    if (aode_active()) return aode_mouse_event((mouse_event_t*)(uintptr_t)out);
+    mouse_event_t e;
     process_t* self = process_get_current();
-    if (!self || !process_is_foreground(self->pid)) return 0;
-    return mouse_next_event((mouse_event_t*)(uintptr_t)out);
+    int have = aode_active() ? aode_mouse_event(&e) : self && process_is_foreground(self->pid) ? mouse_next_event(&e) : 0;
+    return have > 0 && copy_to_user(out, &e, sizeof e) != 0 ? -1 : have;
 }
 
 int sys_mouse(uint64_t out) {
-    if (!user_out_ok(out, sizeof(ao_mouse_t))) return -1;
-    ao_mouse_t* m = (ao_mouse_t*)(uintptr_t)out;
     int x, y, b;
     mouse_get(&x, &y, &b);
     if (aode_active()) aode_mouse(&x, &y, &b);
-    m->x = x;
-    m->y = y;
-    m->buttons = b;
-    return 0;
+    ao_mouse_t m = { .x = x, .y = y, .buttons = b };
+    return copy_to_user(out, &m, sizeof m);
 }

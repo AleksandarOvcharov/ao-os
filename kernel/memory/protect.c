@@ -4,9 +4,12 @@
 #include "cpu.h"
 #include "klog.h"
 #include "pmm.h"
+#include "usercopy.h"
 
 #define CR0_WP   (1ull << 16)           /* read-only is read-only for the kernel too */
 #define CR4_SMEP (1ull << 20)
+
+uint8_t cpu_smap;
 
 extern char _kernel_start[], _text_end[], _rodata_end[];
 

@@ -7,7 +7,7 @@ static int copy_title(uint64_t title, char out[32]) {
     long len = user_str_len(title);
     if (len < 0 || !aode_active()) return -1;
     if (len > 31) len = 31;
-    for (long i = 0; i < len; i++) out[i] = ((const char*)(uintptr_t)title)[i];
+    if (copy_from_user(out, title, (uint64_t)len) != 0) return -1;
     out[len] = '\0';
     return 0;
 }

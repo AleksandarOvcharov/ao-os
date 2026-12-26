@@ -19,8 +19,7 @@ _Static_assert(AO_POLL_IN == NET_READY_IN && AO_POLL_OUT == NET_READY_OUT && AO_
 int sys_poll(uint64_t list_addr, uint32_t n, uint32_t timeout_ticks) {
     ao_poll_t list[AO_POLL_MAX];
     uint64_t pid = sock_pid();
-    if (!pid || !n || n > AO_POLL_MAX || !user_out_ok(list_addr, n * sizeof list[0])) return SOCK_ERR;
-    memcpy(list, (const void*)(uintptr_t)list_addr, n * sizeof list[0]);
+    if (!pid || !n || n > AO_POLL_MAX || copy_from_user(list, list_addr, n * sizeof list[0]) != 0) return SOCK_ERR;
 
     uint32_t start = timer_get_ticks(), slice;
     int ready;
@@ -36,7 +35,5 @@ int sys_poll(uint64_t list_addr, uint32_t n, uint32_t timeout_ticks) {
         if (timer_get_ticks() - start >= SPIN_TICKS) process_sleep_ticks(1);
         else asm volatile("pause");
     }
-    if (!user_out_ok(list_addr, n * sizeof list[0])) return SOCK_ERR;       /* another thread may have given it back */
-    memcpy((void*)(uintptr_t)list_addr, list, n * sizeof list[0]);
-    return ready;
+    return copy_to_user(list_addr, list, n * sizeof list[0]) == 0 ? ready : SOCK_ERR;
 }

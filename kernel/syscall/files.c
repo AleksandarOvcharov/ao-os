@@ -15,13 +15,43 @@ int sys_open(uint64_t name_addr, uint32_t flags) {
 }
 
 int sys_read(int fd, uint64_t addr, uint32_t len) {
-    if (!addr || !user_out_ok(addr, len)) return -1;
-    return handle_read(process_get_current(), fd, (char*)(uintptr_t)addr, len);
+    process_t* p = process_get_current();
+    uint32_t size = len, done = 0, want;
+    char* piece = addr && user_out_ok(addr, len) ? user_piece(&size) : 0;
+    if (!piece) return -1;
+    handle_t h = handle_use(p, fd);
+    int got, file = h.kind == HANDLE_FILE;      /* the others would wait for more than there is */
+    if (file) fs_lock();                        /* what is read is in one piece, whoever shares the position */
+    do {
+        want = len - done < size ? len - done : size;
+        got = handle_get(p, h, piece, want);
+        if (got > 0 && copy_to_user(addr + done, piece, (uint32_t)got) != 0) got = -1;
+        if (got > 0) done += (uint32_t)got;
+    } while (file && got == (int)want && done < len);
+    if (file) fs_unlock();
+    handle_drop(h);
+    return got < 0 && !done ? -1 : (int)done;
 }
 
 int sys_fwrite(int fd, uint64_t addr, uint32_t len) {
-    if (!addr || !user_buf_ok(addr, len)) return -1;
-    return handle_write(process_get_current(), fd, (const char*)(uintptr_t)addr, len);
+    uint32_t size = len, done = 0, want;
+    char* piece = addr && user_buf_ok(addr, len) ? user_piece(&size) : 0;
+    if (!piece) return -1;
+    handle_t h = handle_use(process_get_current(), fd);
+    int put, file = h.kind == HANDLE_FILE;
+    if (file) fs_lock();
+    do {
+        want = len - done < size ? len - done : size;
+        put = copy_from_user(piece, addr + done, want) == 0 ? handle_put(h, piece, want) : -1;
+        if (put > 0) done += (uint32_t)put;
+    } while (put == (int)want && done < len);
+    if (file && put < 0 && done) {              /* a file takes all or says that it did not */
+        file_seek(h.at, -(int64_t)done, 1);
+        done = 0;
+    }
+    if (file) fs_unlock();
+    handle_drop(h);
+    return put < 0 && !done ? -1 : (int)done;
 }
 
 int sys_seek(int fd, int64_t offset, int whence) {
@@ -39,14 +69,11 @@ int sys_pipe(uint64_t out_addr) {
     if (!user_out_ok(out_addr, 2 * sizeof(int))) return -1;
     int at = pipe_create();
     if (at < 0) return -1;
-    int from = handle_new(p, (handle_t){ HANDLE_PIPE_READ, (int16_t)at });
-    int to = handle_new(p, (handle_t){ HANDLE_PIPE_WRITE, (int16_t)at });
-    if (from < 0 || to < 0) {
-        handle_close(p, from);
-        handle_close(p, to);
-        return -1;
-    }
-    ((int*)(uintptr_t)out_addr)[0] = from;
-    ((int*)(uintptr_t)out_addr)[1] = to;
-    return 0;
+    int ends[2];
+    ends[0] = handle_new(p, (handle_t){ HANDLE_PIPE_READ, (int16_t)at });
+    ends[1] = handle_new(p, (handle_t){ HANDLE_PIPE_WRITE, (int16_t)at });
+    if (ends[0] >= 0 && ends[1] >= 0 && copy_to_user(out_addr, ends, sizeof ends) == 0) return 0;
+    handle_close(p, ends[0]);
+    handle_close(p, ends[1]);
+    return -1;
 }

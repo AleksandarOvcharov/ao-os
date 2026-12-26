@@ -5,9 +5,9 @@
 #include "version.h"
 
 int sys_readline(uint64_t addr, uint32_t maxlen) {
-    char* buf = (char*)(uintptr_t)addr;
-        if (!buf || maxlen == 0) return -1;
-    if (!user_out_ok(addr, maxlen)) return -1;
+    if (!addr || maxlen == 0 || !user_out_ok(addr, maxlen)) return -1;
+    char* buf = user_piece(&maxlen);
+    if (!buf) return -1;
     process_t* self = process_get_current();
     int piped = self->handles[0].kind != HANDLE_TERMINAL;
     uint32_t i = 0;
@@ -33,13 +33,13 @@ int sys_readline(uint64_t addr, uint32_t maxlen) {
         }
     }
     buf[i] = '\0';
-    return (int)i;
+    return copy_to_user(addr, buf, i + 1) == 0 ? (int)i : -1;
 }
 
 int sys_sysinfo(uint64_t addr, uint32_t maxlen) {
-    char* buf = (char*)(uintptr_t)addr;
-        if (!buf || maxlen < 2) return -1;  /* maxlen-2 below would underflow otherwise */
-    if (!user_out_ok(addr, maxlen)) return -1;
+    if (!addr || maxlen < 2 || !user_out_ok(addr, maxlen)) return -1;     /* maxlen-2 below would underflow otherwise */
+    char* buf = user_piece(&maxlen);
+    if (!buf) return -1;
     const char* name = "AO-OS";
     const char* ver  = KERNEL_VERSION_STRING;
     uint32_t i = 0;
@@ -47,5 +47,5 @@ int sys_sysinfo(uint64_t addr, uint32_t maxlen) {
     buf[i++] = ' ';
     while (*ver  && i < maxlen - 1) buf[i++] = *ver++;
     buf[i] = '\0';
-    return (int)i;
+    return copy_to_user(addr, buf, i + 1) == 0 ? (int)i : -1;
 }

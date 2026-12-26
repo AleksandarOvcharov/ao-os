@@ -14,10 +14,8 @@ int sys_tlsconnect(uint64_t host_addr, uint32_t port) {
 /* Why the last TLS call failed. */
 int sys_tlserror(uint64_t addr, uint32_t len) {
     if (!len || len > 0x1000 || !user_out_ok(addr, len)) return SOCK_ERR;
-    char* out = (char*)(uintptr_t)addr;
     const char* why = tls_error_for(sock_pid());
-    uint32_t i = 0;
-    for (; why[i] && i + 1 < len; i++) out[i] = why[i];
-    out[i] = '\0';
-    return (int)i;
+    uint32_t n = (uint32_t)strlen(why);
+    if (n >= len) n = len - 1;
+    return copy_to_user(addr, why, n) == 0 && copy_to_user(addr + n, "", 1) == 0 ? (int)n : SOCK_ERR;
 }

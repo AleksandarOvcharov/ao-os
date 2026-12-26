@@ -167,14 +167,14 @@ static void test_threads(void) {
     check("wait-time", ao_wait(&word, 5, 10) == -2 && ao_uptime() - start >= 9 && ao_wait(&word, 4, 0) == 1);
     check("wait-bad", ao_wait((uint32_t*)0x1000, 0, 1) == -1 && ao_wait((uint32_t*)((char*)&word + 1), 0, 1) == -1 && ao_wake((uint32_t*)0x1000, 1) == -1);
 
-    /* The kernel is about to write there when it goes away */
+    /* The kernel is about to write there when it goes away: it looks again, and says so */
     char* gone = ao_mmap(0, 8192);
     ao_pipe(ends);
     t = ao_thread_start(read_pipe, gone);
     ao_sleep_ticks(5);
     ao_munmap(gone);
     good = ao_fwrite(ends[1], "hello", 5) == 5;
-    check("memory-gone-in-call", ao_thread_join(t, &code) == 0 && good && code == 5);
+    check("memory-gone-in-call", ao_thread_join(t, &code) == 0 && good && code == -1);
     /* and the pipe's end is closed while it is used */
     t = ao_thread_start(read_pipe, shared = malloc(5000));
     ao_sleep_ticks(5);

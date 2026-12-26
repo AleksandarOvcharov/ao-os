@@ -68,6 +68,19 @@ void _start(void) {
     for (int i = 0; same && i < total; i++) same = back[i] == big[i];
     check("read-all", same);
 
+    /* more than the kernel takes over at once (64 KiB): all of it in one call, or none */
+    static char huge[150000], again[150000];
+    for (int i = 0; i < (int)sizeof huge; i++) huge[i] = (char)(i * 7 + (i >> 12));
+    int whole = ao_open_mode("huge.dat", AO_O_WRITE), times = 0;
+    while (ao_fwrite(whole, huge, sizeof huge) == (int)sizeof huge) times++;
+    check("write-huge", times > 1 && ao_seek(whole, 0, 1) == times * (int)sizeof huge && ao_close(whole) == 0);
+    whole = ao_open("huge.dat");
+    same = ao_seek(whole, sizeof huge, 0) > 0 && ao_read(whole, again, sizeof again) == (int)sizeof again;
+    for (int i = 0; same && i < (int)sizeof huge; i++) same = again[i] == huge[i];
+    check("read-huge", same && ao_seek(whole, 0, 1) == 2 * (int)sizeof huge);
+    ao_close(whole);
+    ao_unlink("huge.dat");
+
     /* seek, then read from the middle; seeking while a write handle is open fails */
     check("seek", ao_seek(fd, 30000, 0) == 30000 && ao_read(fd, back, 100) == 100 && back[0] == big[30000]);
     check("seek-cur", ao_seek(fd, -50, 1) == 30050 && ao_read(fd, back, 1) == 1 && back[0] == big[30050]);

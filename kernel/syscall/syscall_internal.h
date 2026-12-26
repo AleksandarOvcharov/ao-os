@@ -6,6 +6,7 @@
 #include "syscall.h"
 #include "process.h"
 #include "string.h"
+#include "usercopy.h"
 
 /* rights.c */
 int syscall_allowed(uint64_t num, uint64_t arg1, uint64_t arg2);
@@ -14,6 +15,10 @@ int syscall_allowed(uint64_t num, uint64_t arg1, uint64_t arg2);
 int user_buf_ok(uint64_t addr, uint64_t len);
 int user_out_ok(uint64_t addr, uint64_t len);
 long user_str_len(uint64_t addr);
+#define PIECE_MAX 0x10000               /* four of TLS's largest records */
+void* user_piece(uint32_t* size);
+void* user_whole(uint64_t addr, uint32_t size);
+void user_whole_free(void* whole, uint32_t size);
 long user_str_copy(char* out, uint64_t addr, uint32_t size);
 
 /* console.c */
