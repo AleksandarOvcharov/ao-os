@@ -38,13 +38,6 @@ The computer's own drives are left alone, unless AO OS runs from one.
 - A volume with a flag that only matters for writing (`ro_compat`) and that the driver does not know is mounted for reading only.
 - Names are UTF-8, as on Linux. One that is damaged UTF-8 cannot be opened.
 
-## Steps
-
-1. **Reading** - done.
-2. **Writing, with the journal** - done.
-3. **AO OS on ext4** - done.
-4. **Owners and permissions** - done.
-
 ## AO OS on ext4
 
 `install` offers it as the fourth file system. AO OS's place on the disk (all of it, or its partition) is then:

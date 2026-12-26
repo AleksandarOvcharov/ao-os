@@ -2,7 +2,8 @@
 
 AO OS runs one kind of file: `.aob`. A program is written in C against `include/ao.h`, linked by the
 compiler, and turned into an `.aob` by `tools/aobcompile` on the computer that builds it. The structure is
-in `include/aob.h`; the kernel's check is `kernel/aob/format.c`, its loader `kernel/aob/aob.c`.
+in `include/aob.h`; the kernel's check is `kernel/aob/format.c`, its loader `kernel/aob/aob.c`. How to write programs is
+in [PROGRAMMING.md](PROGRAMMING.md).
 
 ## The file
 

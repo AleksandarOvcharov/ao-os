@@ -1,164 +1,129 @@
 # Building AO OS
 
-## Prerequisites
+- [What you need](#what-you-need)
+- [Linux and WSL](#linux-and-wsl)
+- [macOS](#macos)
+- [Windows](#windows)
+- [Build and run](#build-and-run)
+- [Other virtual machines](#other-virtual-machines)
+- [Problems](#problems)
 
-AO OS uses a custom bootloader (no GRUB) and targets x86-64 (64-bit).
+## What you need
 
-### Required Tools
+| Tool | For |
+|------|-----|
+| `nasm` | the assembly code |
+| `x86_64-elf-gcc` and its binutils | the kernel and the programs |
+| `gcc` | the small tools that run on your computer |
+| GNU Make, and a shell with `awk` | the build |
+| QEMU (`qemu-system-x86_64`) | running AO OS |
 
-- `x86_64-elf-gcc` — GCC cross-compiler for x86-64
-- `x86_64-elf-binutils` — Binutils (linker, objcopy)
-- `nasm` — Netwide Assembler
-- `make` — GNU Make
-- `qemu-system-x86_64` — QEMU for testing
-- A host C compiler — `make test-fat` builds `tools/mkfs-ao.c` (formatter) and `tools/fsck-ao.c` (checker); dosfstools/mtools are optional (`MKFS_FAT=mkfs.fat FSCK_FAT=fsck.fat make test-fat` cross-checks against them)
+Some tests also need Python 3, `openssl` and `e2fsprogs`, see [CONTRIBUTING.md](CONTRIBUTING.md#testing).
 
-### Linux (apt-based)
+## Linux and WSL
 
 ```bash
-sudo apt update
 sudo apt install build-essential nasm qemu-system-x86
+make CC=gcc LD=gcc OBJCOPY=objcopy run
 ```
 
-Then install the x86_64-elf cross-compiler:
+On x86-64 Linux the normal `gcc` can build AO OS, and this is what the tests on GitHub use. Give the three settings to every
+`make` command, or put this in your shell once:
 
 ```bash
-# Install dependencies
+alias aomake='make CC=gcc LD=gcc OBJCOPY=objcopy'
+```
+
+<details>
+<summary>With a cross-compiler instead</summary>
+
+Then plain `make` works.
+
+```bash
 sudo apt install libgmp3-dev libmpfr-dev libisl-dev libmpc-dev texinfo
 
-# Download and build binutils
 wget https://ftp.gnu.org/gnu/binutils/binutils-2.42.tar.gz
 tar -xzf binutils-2.42.tar.gz
-cd binutils-2.42
-mkdir build && cd build
+mkdir binutils-2.42/build && cd binutils-2.42/build
 ../configure --target=x86_64-elf --prefix=/usr/local --disable-nls --disable-werror
-make -j$(nproc)
-sudo make install
+make -j$(nproc) && sudo make install
 cd ../..
 
-# Download and build GCC
 wget https://ftp.gnu.org/gnu/gcc/gcc-14.1.0/gcc-14.1.0.tar.gz
 tar -xzf gcc-14.1.0.tar.gz
-cd gcc-14.1.0
-mkdir build && cd build
+mkdir gcc-14.1.0/build && cd gcc-14.1.0/build
 ../configure --target=x86_64-elf --prefix=/usr/local --disable-nls --enable-languages=c --without-headers
-make all-gcc -j$(nproc)
-make all-target-libgcc -j$(nproc)
-sudo make install-gcc
-sudo make install-target-libgcc
-cd ../..
+make -j$(nproc) all-gcc all-target-libgcc
+sudo make install-gcc install-target-libgcc
 ```
 
-### macOS (Homebrew)
+</details>
+
+## macOS
 
 ```bash
 brew install nasm x86_64-elf-gcc x86_64-elf-binutils qemu
+make run
 ```
 
-### Windows (MSYS2)
+## Windows
 
-Install MSYS2, then in the MSYS2 terminal:
+The simplest way is WSL: install Ubuntu and follow [Linux and WSL](#linux-and-wsl).
+
+Without WSL you need these programs in your `PATH`:
+
+- `x86_64-elf-gcc`, built for Windows
+- NASM and QEMU for Windows
+- MinGW-w64 with `gcc` and `mingw32-make`
+- Git for Windows, for `sh`, `awk`, `cp` and the like: add `C:\Program Files\Git\usr\bin`
+
+Then use `mingw32-make` wherever these documents say `make`.
+
+## Build and run
+
+| Command | What it does |
+|---------|--------------|
+| `make` | builds `ao-os.iso`, a disk image of 64 MB (not a CD image, despite its name) |
+| `make run` | builds and starts it in QEMU; the kernel's log appears in your terminal |
+| `make run-disk` | the same, with a second, empty disk |
+| `make usb` | builds `ao-os-usb.img` for a USB stick; it starts with BIOS and UEFI |
+| `make host-tools` | the tools and the C library for building programs |
+| `make -C examples` | the example programs |
+| `make test-quick` | the tests to run while working, about a minute with `-j8` |
+| `make clean` | deletes everything that was built |
+
+`-j8` builds with eight jobs at once.
+
+What `make` does:
+
+1. It builds the programs in `apps/` into `.aob` files and puts them into the kernel.
+2. It compiles the kernel and links `build/ao-os.elf`.
+3. It assembles the two stages of the boot loader.
+4. It puts all of them into the image ([layout](ARCHITECTURE.md#the-disk)).
+
+New `.c` files are found by themselves.
+
+## Other virtual machines
+
+AO OS is only tested in QEMU. For VirtualBox or VMware, create a 64-bit machine of the type "Other" with 64 MB of memory and
+an IDE or SATA disk, and convert the image first:
 
 ```bash
-pacman -S nasm make qemu
-```
-For WSL2, install the Linux prerequisites inside the distribution and build the
-cross-compiler using the Linux instructions above.
-
-## Building the OS
-
-```bash
-make
+qemu-img convert -O vdi ao-os.iso ao-os.vdi      # VirtualBox
+qemu-img convert -O vmdk ao-os.iso ao-os.vmdk    # VMware
 ```
 
-This will:
+There is probably no network there, because their usual network cards have no driver in AO OS.
 
-1. Assemble the 2-stage bootloader (stage1.asm, stage2.asm)
-2. Assemble kernel entry and interrupt handlers (boot.asm, interrupt.asm, gdt.asm)
-3. Compile all kernel C files
-4. Link the kernel ELF and extract flat binary
-5. Create a 64 MiB raw bootable disk image (`ao-os.iso`)
+## Problems
 
-### Initial Disk Image Layout
-
-| Sector(s) | Contents |
-|-----------|----------|
-| 0 | Stage 1 bootloader (MBR, 512 bytes) |
-| 1-6 | Stage 2 bootloader (3 KB) |
-| 7+ | Kernel flat binary followed by zero-filled image space |
-
-After installation, sectors 0-2047 form the FAT reserved area. Stage 1 keeps the
-standard BPB/EBPB window free, while stage 2 and the raw kernel remain in their
-fixed sectors. FAT tables and data begin after this reserved boot area.
-
-## Running the OS
-
-### With QEMU (Recommended)
-
-```bash
-make run          # Boot with serial console output
-make run-disk     # Boot with a second FAT12 floppy disk
-```
-
-The boot menu's reinstall path asks for FAT12, FAT16, or FAT32. The filesystem
-type is determined by the number of data clusters, as required by the FAT format,
-not merely by the text label in the boot sector.
-
-## Filesystem Tests
-
-```bash
-make test-fat
-```
-
-This builds a host test executable around the production `kernel/fs/fat/` using
-a file-backed ATA adapter. It creates and validates:
-
-| Image | Size | Coverage |
-|-------|------|----------|
-| FAT12 | 2 MiB | Small-volume boundary and FAT12 packed entries |
-| FAT16 | 32 MiB | Medium-volume cluster chains |
-| FAT32 | 128 MiB | Large-volume roots, FSInfo, and directory growth |
-
-Every format is tested with files spanning more than 37 clusters, deletion and
-cluster reuse, a directory containing 96 files, and corrupted chains (cycle,
-premature EOC, and bad-cluster reference). Clean images must pass `fsck-ao` (formatted by `mkfs-ao`);
-corrupted copies must be rejected.
-
-On WSL, the native Ubuntu compiler can also perform a verification build:
-
-```bash
-make -B CC=gcc LD=gcc OBJCOPY=objcopy
-```
-
-### With VirtualBox
-
-1. Create a new VM with type "Other/Unknown (64-bit)"
-2. Allocate at least 32 MB of RAM
-3. Add `ao-os.iso` as a hard disk image (raw format)
-4. Boot the VM
-
-### With VMware
-
-1. Create a new VM, select "Other 64-bit"
-2. Add `ao-os.iso` as a disk image
-3. Boot the VM
-
-## Cleaning Build Artifacts
-
-```bash
-make clean
-```
-
-## Troubleshooting
-
-### "x86_64-elf-gcc: command not found"
-
-You need to install the cross-compiler. Follow the installation steps above.
-
-### OS boots but no keyboard input
-
-Make sure QEMU is not capturing keyboard in a weird mode. Try clicking inside the QEMU window. The keyboard driver uses IRQ1 interrupts.
-
-### Triple fault on boot
-
-Check the serial console output (`-serial stdio`) for exception details. The kernel now handles all CPU exceptions and displays register dumps.
+| What you see | What to do |
+|--------------|------------|
+| `x86_64-elf-gcc: command not found` or `Permission denied` | on Linux and WSL use `make CC=gcc LD=gcc OBJCOPY=objcopy`; otherwise install the cross-compiler |
+| `nasm: No such file or directory` | install NASM, or add its folder to `PATH` |
+| `make: command not found` on Windows | use `mingw32-make` |
+| `awk: command not found` on Windows | add `C:\Program Files\Git\usr\bin` to `PATH` |
+| odd errors after changing the compiler | `make clean`, then build again |
+| no keys arrive | click into the QEMU window |
+| my files are gone | type `install` in AO OS first; without it files are only in memory |
+| a blue screen | the serial output in your terminal has the same registers; see [ARCHITECTURE.md](ARCHITECTURE.md#when-something-goes-wrong) |

@@ -2,14 +2,16 @@
 
 Thank you for your interest in contributing to AO OS!
 
+How the kernel is built up is in [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Development Setup
 
 1. Fork the repository
 2. Clone your fork
-3. Install the required tools (see BUILD.md)
+3. Install the required tools ([BUILD.md](BUILD.md))
 4. Create a feature branch: `git checkout -b feature-name`
 5. Make your changes
-6. Build and test your changes (see the matrix below)
+6. Build and test your changes (see [Testing](#testing))
 7. Commit your changes: `git commit -am 'Add feature'`
 8. Push to your fork: `git push origin feature-name`
 9. Create a Pull Request
@@ -36,14 +38,15 @@ Thank you for your interest in contributing to AO OS!
 
 1. Add the command handler in a file under `kernel/shell/commands/` and declare it in `include/commands.h`
 2. Add it to the command table in `kernel/shell/core/dispatch.c`
-3. Update the help command to include your new command
+3. Add it to `help` (`kernel/shell/commands/help.c`) and to [COMMANDS.md](COMMANDS.md)
 4. Test thoroughly
 
 ### Adding a New Driver
 
 1. Create header file in `include/`
 2. Create implementation in a folder of `kernel/drivers/`; the Makefile finds new `.c` files by itself
-3. Include and initialize it in `kernel/core/kernel.c`
+3. Include and initialize it in `kernel/core/kernel.c`. A PCI driver gets its devices from `pci_start()` (`include/pci.h`)
+4. Read about [locks](ARCHITECTURE.md#locks) if it is used by several processors
 
 ### Changing Storage or Filesystems
 
@@ -102,7 +105,7 @@ Test in QEMU and at least one other virtualization platform if possible.
 - Reference any related issues
 - Ensure the code compiles without warnings
 - Test all affected functionality
-- Keep README, BUILD, FEATURES, and CHANGELOG synchronized with user-visible changes
+- Describe what users see in the matching document and in CHANGELOG.md; keep the README short
 - Keep commits atomic and well-described
 
 ## License

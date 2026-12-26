@@ -1,7 +1,7 @@
 # AODE: the desktop's programs
 
-What the user sees of AODE (`kernel/aode/desktop/`)
-and the programs made for it. The plan of the whole desktop is in `AODE.md`.
+How to use the desktop and its programs, and how to write a program with a window. How the desktop works inside is in
+[AODE.md](AODE.md).
 
 ## The desktop
 
@@ -65,7 +65,7 @@ They also work without the desktop, on the whole screen. Ctrl+Q closes them.
 | `todo.aob` | things to do, kept in `/user/todo.txt` | type and Enter, Space: done, Delete |
 | `weather.aob [city]` | the weather now and for six days, from open-meteo.com; asks only for a city that was typed or remembered | type a city and Enter, Ctrl+R: again |
 
-**Terminals.** "New terminal" opens another one, with its own shell, history and folder; there is room for eight windows in
+**Terminals.** "New terminal" opens another one, with its own shell, history and folder; there is room for 16 windows in
 all. The first one's close button only puts it away. That of another one ends the program there, and then its shell; while
 `edit` is open there it waits, and a key keeps it open.
 
@@ -79,7 +79,7 @@ its old text and the new text stays in the window: a save needs room for both at
 Put a `.c` file in `apps/window/` and include `aoui.h`. A program of several files is a folder there
 with a `main.c`, like `apps/window/browser/`. The folder makes `aobcompile -w` set `AOB_FLAG_WINDOW`;
 programs in `apps/terminal/` do not have the flag, and the desktop runs them in the terminal.
-If it needs files, the network or other programs, say so with `AO_NEEDS` (`AOB.md`); this one needs nothing.
+If it needs files, the network or other programs, say so with `AO_NEEDS` ([rights](PROGRAMMING.md#rights)); this one needs nothing.
 
 ```c
 #include "aoui.h"

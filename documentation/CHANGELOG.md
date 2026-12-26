@@ -2,6 +2,12 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - Documentation
+
+- A short README, and detailed documents behind it: user guide, commands, installing, network, writing programs and architecture, with an index in `documentation/README.md`.
+- `BUILD.md` and `FEATURES.md` are written anew: Linux and WSL need no cross-compiler, and all limits are in one place. The finished work plan `AODE_NEXT.md` is gone.
+- New example `hello.c`, the first program of the guide.
+
 ## Unreleased - A kernel for more
 
 - The kernel runs on all processors at once. Memory, processes, pipes, files, disks and the network have locks of their own instead of one for everything, and each processor has a queue of threads and takes from the others when it has nothing to do. Programs that read the same files, use pipes or ask for memory get more done with more processors now, not only those that compute; what one network card carries stays the same. Several TLS handshakes run at the same time.
