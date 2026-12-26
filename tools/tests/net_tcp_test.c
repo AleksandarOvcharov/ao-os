@@ -33,6 +33,7 @@ static uint8_t received[TOTAL];
 static uint32_t peer_next, peer_got, peer_window;
 static int segments, drop_every, drop_ack_every, ack_count, max_flight, window_shut_until;
 
+static int busy_every, sent;     /* the card does not take each of these */
 static int dead;                 /* IPv6 leads nowhere; 2: and a router says so */
 
 static void queue_ack(int syn) {
@@ -55,6 +56,7 @@ int net_transmit(net_addr_t src, net_addr_t dst, uint8_t proto, const void* payl
         if (dead == 2) tcp_unreachable(dst, net_read16(t), net_read16(t + 2), seq);
         return 0;
     }
+    if (busy_every && ++sent % busy_every == 0) return -1;
     if (t[13] & TCP_FLAG_SYN) { peer_next = seq + 1; queue_ack(1); return 0; }
     if (!n) return 0;
     tcp_conn_t* c = &tcp_conns[0];
@@ -140,6 +142,15 @@ int main(void) {
     CHECK(transfer(TOTAL, 65535, 13, 0) == TOTAL);        /* lost data */
     CHECK(t_memcmp(received, data, TOTAL) == 0);
 
+    /* A card that is busy now and then: neither the connection nor time is lost. */
+    uint32_t began = ticks;
+    busy_every = 5;
+    CHECK(transfer(TOTAL, 65535, 0, 0) == TOTAL);
+    CHECK(t_memcmp(received, data, TOTAL) == 0 && ticks - began < 4 * 100);
+    busy_every = 1;
+    CHECK(net_tcp_write(0, data, 20000) == -1);           /* always: not for ever */
+    busy_every = 0;
+
     CHECK(transfer(TOTAL, 65535, 0, 3) == TOTAL);         /* lost ACKs */
     CHECK(t_memcmp(received, data, TOTAL) == 0);
 
@@ -148,7 +159,7 @@ int main(void) {
 
     /* 50 ms away, in pieces as system calls send them: not each has to find out again how much the way carries. */
     far_away = 5;
-    uint32_t began = ticks;
+    began = ticks;
     CHECK(transfer(TOTAL, 65535, 0, 0) == TOTAL);
     uint32_t whole = (ticks - began) / 4;
     began = ticks;

@@ -60,7 +60,10 @@ int tcp_send_step(tcp_conn_t* c, tcp_sender_t* s) {
         /* Count it as sent before it leaves: the ACK may arrive inside the call. */
         c->snd_nxt = seq + n;
         if (seq_lt(c->snd_max, c->snd_nxt)) c->snd_max = c->snd_nxt;
-        if (tcp_send_seg(c, TCP_FLAG_ACK | TCP_FLAG_PSH, seq, s->bytes + (seq - s->base), (uint16_t)n) < 0) return -1;
+        if (tcp_send_seg(c, TCP_FLAG_ACK | TCP_FLAG_PSH, seq, s->bytes + (seq - s->base), (uint16_t)n) < 0) {
+            c->snd_nxt = seq;                                  /* the card is busy: again at the next step, until the time below is over */
+            break;
+        }
     }
 
     if (!net_time_before(timer_get_ticks(), s->deadline)) {

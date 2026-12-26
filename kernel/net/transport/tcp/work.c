@@ -28,7 +28,7 @@ static void connect_step(tcp_conn_t* c) {
     if (c->tries == c->max_tries) { tcp_fail(c, NET_TCP_ERR_TIMEOUT); return; }
     if (!tcp_reachable(c)) return;
     c->next = timer_get_ticks() + (100u << c->tries++);        /* 1s, 2s, 4s, 8s */
-    if (tcp_send_seg(c, TCP_FLAG_SYN, c->iss, 0, 0) < 0) tcp_fail(c, NET_TCP_ERR_NO_NIC);
+    tcp_send_seg(c, TCP_FLAG_SYN, c->iss, 0, 0);               /* one that did not leave is like one that got lost */
 }
 
 static void close_step(tcp_conn_t* c) {
