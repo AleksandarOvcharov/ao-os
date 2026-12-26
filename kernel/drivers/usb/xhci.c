@@ -130,7 +130,7 @@ int xhci_wait(xhci_t* hc, volatile int* flag, int ms, int port) {
         xhci_poll(hc);
         if (*flag) return 0;
         if (hc->dead || (port && xhci_unplugged(hc, port))) return -1;
-    } while (disk_pause(&t, ms) == 0);
+    } while (disk_pause(&t, ms, 0) == 0);
     return -1;
 }
 

@@ -67,7 +67,7 @@ static int wait_status(uint32_t bits, int ms) {
         uint32_t s = rd(R_STATUS);
         if (s & ST_ERROR) return -1;
         if (s & bits) { wr(R_STATUS, bits); return 0; }
-    } while (disk_pause(&t, ms) == 0);
+    } while (disk_pause(&t, ms, 0) == 0);
     return -1;
 }
 
@@ -182,7 +182,7 @@ int mmc_transfer(uint32_t lba, uint32_t count, uint8_t* in, const uint8_t* out) 
         while (r == 0 && out) {                                             /* written once it is ready and back in its transfer state */
             if (command(13, 1u << 16, R1, 0) != 0 || rd(R_RESPONSE) & CARD_ERRORS) r = -1;
             else if ((rd(R_RESPONSE) & 0x1F00) == 0x900) break;
-            else if (disk_pause(&t, 5000) != 0) r = -1;
+            else if (disk_pause(&t, 5000, 0) != 0) r = -1;
         }
     }
     return r;

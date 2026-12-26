@@ -20,7 +20,7 @@ static void ata_settle(void) { for (int i = 0; i < 4; i++) inb(ATA_REG_STATUS); 
 static int ata_wait_bsy(void) {
     ata_settle();
     stopwatch_t t = stopwatch_start();
-    while (inb(ATA_REG_STATUS) & ATA_STATUS_BSY) if (disk_pause(&t, ATA_TIMEOUT_MS) != 0) return -1;
+    while (inb(ATA_REG_STATUS) & ATA_STATUS_BSY) if (disk_pause(&t, ATA_TIMEOUT_MS, 0) != 0) return -1;
     return 0;
 }
 

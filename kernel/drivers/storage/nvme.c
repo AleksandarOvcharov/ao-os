@@ -1,5 +1,5 @@
 /* An SSD behind an NVMe controller on PCI. Commands go into a queue in memory and answers come back in another.
- * shortcut: one command at a time, without interrupts; give it more of the queue if it is too slow.
+ * shortcut: one command at a time; give it more of the queue if it is too slow.
  * shortcut: the first drive that works, its first namespace, sectors of 512 bytes, 2 TB; look further when a computer needs it. */
 #include "nvme.h"
 #include "disk.h"
@@ -11,7 +11,7 @@
 #include "timer.h"
 
 #define R_CAPS       0x00
-#define R_MASK       0x0C                       /* interrupts that stay away */
+#define R_MASK       0x0C                       /* interrupts that stay away; not to be touched with MSI-X */
 #define R_CONTROL    0x14
 #define R_STATUS     0x1C
 #define R_SIZES      0x24                       /* of the first pair of queues, and where they are */
@@ -46,6 +46,8 @@ static queue_t queues[2];
 static uint8_t* data;                           /* the pages that the drive reads and writes, */
 static uint64_t* list;                          /* and where they are, from the second on */
 static uint32_t sectors, stride, most;          /* most: sectors in a command */
+static int interrupts;                          /* it has them */
+static volatile int rang;
 
 static uint32_t rd(uint32_t r) { return *(volatile uint32_t*)(base + r); }
 static void wr(uint32_t r, uint32_t v) { *(volatile uint32_t*)(base + r) = v; }
@@ -63,11 +65,12 @@ static int run(int queue, uint32_t what, uint32_t space, const volatile void* pa
     volatile answer_t* a = &q->answers[q->at];
     q->commands[q->at] = (command_t){ .what = what, .space = space, .data = (uintptr_t)page, .data2 = more, .arg = { (uint32_t)arg, (uint32_t)(arg >> 32), arg2 } };
     q->at = (q->at + 1) % ENTRIES;
+    rang = 0;
     asm volatile("" : : : "memory");
     wr(R_DOORBELLS + 2 * (uint32_t)queue * stride, q->at);
     stopwatch_t t = stopwatch_start();
     while ((a->status >> 16 & 1) != q->phase) {
-        if (disk_pause(&t, TIMEOUT_MS) != 0) {  /* it may still write into the page: no more commands */
+        if (disk_pause(&t, TIMEOUT_MS, interrupts ? &rang : 0) != 0) {  /* it may still write into the page: no more commands */
             wr(R_CONTROL, 0);
             sectors = 0;
             klog_error("The NVMe drive does not answer and is switched off");
@@ -80,6 +83,8 @@ static int run(int queue, uint32_t what, uint32_t space, const volatile void* pa
     wr(R_DOORBELLS + (2 * (uint32_t)queue + 1) * stride, q->at);
     return error ? -1 : 0;
 }
+
+static void answered(void) { disk_rang(&rang); }
 
 static int start(const pci_device_t* dev) {
     if (sectors || !(base = pci_registers(dev, REGISTERS))) return -1;
@@ -96,7 +101,8 @@ static int start(const pci_device_t* dev) {
     list = (uint64_t*)(uintptr_t)(memory + 4 * PAGE_SIZE);
     data = (uint8_t*)(uintptr_t)(memory + 5 * PAGE_SIZE);
     for (uint32_t i = 1; i < DATA_PAGES; i++) list[i - 1] = (uintptr_t)data + i * PAGE_SIZE;
-    wr(R_MASK, 0xFFFFFFFF);
+    interrupts = pci_interrupt(dev, answered) == 0;
+    if (!interrupts) wr(R_MASK, 0xFFFFFFFF);
     wr(R_SIZES, (ENTRIES - 1) << 16 | (ENTRIES - 1));
     wr64(R_COMMANDS, (uintptr_t)queues[ADMIN].commands);
     wr64(R_ANSWERS, (uintptr_t)queues[ADMIN].answers);
@@ -115,7 +121,7 @@ static int start(const pci_device_t* dev) {
         goto off;
     }
     uint32_t queue = (ENTRIES - 1) << 16 | DISK;
-    if (!size || run(ADMIN, MAKE_ANSWERS, 0, queues[DISK].answers, 0, queue | 1ull << 32, 0) != 0 ||
+    if (!size || run(ADMIN, MAKE_ANSWERS, 0, queues[DISK].answers, 0, queue | (uint64_t)(interrupts ? 3 : 1) << 32, 0) != 0 ||
         run(ADMIN, MAKE_COMMANDS, 0, queues[DISK].commands, 0, queue | (uint64_t)(DISK << 16 | 1) << 32, 0) != 0) goto off;
     sectors = size > 0xFFFFFFFF ? 0xFFFFFFFF : (uint32_t)size;
     return 0;
