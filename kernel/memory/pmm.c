@@ -1,7 +1,7 @@
 #include "pmm.h"
 #include "memory.h"
 #include "klog.h"
-#include "entropy.h"
+#include "spinlock.h"
 
 /* Bitmap-based physical page frame allocator: 1 bit per 4KB page, 1 means used. The bitmap is as long as the
  * memory found needs, and lies in that memory. */
@@ -20,6 +20,7 @@ static uint64_t pages;          /* it has bits for so many */
 static uint64_t total_pages = 0;
 static uint64_t free_pages = 0;
 static uint64_t total_memory_bytes = 0;
+static spinlock_t lock = SPINLOCK(LOCK_PAGES);         /* for all of this, once pmm_init() is over */
 
 /* Linker symbol */
 extern char _kernel_end[];
@@ -125,18 +126,18 @@ static uint64_t take(zone_t* z, uint64_t count) {
 /* Physical memory is identity mapped, so the kernel can use it as one buffer. */
 uint64_t pmm_alloc_pages(uint64_t count) {
     if (count == 0) return 0;
-    uint64_t flags = arch_irq_save();                   /* find and take in one step: two processes must not get the same page */
+    uint64_t flags = spin_lock(&lock);                   /* find and take in one step: two processes must not get the same page */
     uint64_t at = take(&high, count);
     if (!at) at = take(&low, count);
-    arch_irq_restore(flags);
+    spin_unlock(&lock, flags);
     return at;
 }
 
 uint64_t pmm_alloc_pages_low(uint64_t count) {
     if (count == 0) return 0;
-    uint64_t flags = arch_irq_save();
+    uint64_t flags = spin_lock(&lock);
     uint64_t at = take(&low, count);
-    arch_irq_restore(flags);
+    spin_unlock(&lock, flags);
     return at;
 }
 
@@ -149,14 +150,14 @@ void pmm_free_pages(uint64_t addr, uint64_t count) {
 void pmm_free_page(uint64_t addr) {
     uint64_t page = addr / PAGE_SIZE;
     if (page >= pages) return;
-    uint64_t flags = arch_irq_save();
+    uint64_t flags = spin_lock(&lock);
     if (is_used(page)) {
         zone_t* z = page < high.from ? &low : &high;
         bitmap[page / 64] &= ~(1ull << (page % 64));
         free_pages++;
         if (page < z->lowest) z->lowest = page;
     }
-    arch_irq_restore(flags);
+    spin_unlock(&lock, flags);
 }
 
 uint64_t pmm_get_total_pages(void) {

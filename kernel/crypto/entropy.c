@@ -4,6 +4,7 @@
 #include "entropy.h"
 #include "crypto.h"
 #include "rtc.h"
+#include "spinlock.h"
 #include "string.h"
 
 #define SAMPLES_NEEDED  2048      /* usable ones: well over 256 bits */
@@ -11,20 +12,23 @@
 
 static uint64_t pool[8];
 static uint32_t events;
+static spinlock_t lock = SPINLOCK(LOCK_ENTROPY);
 
 void entropy_event(uint32_t source) {
+    uint64_t flags = spin_lock(&lock);
     uint32_t i = events++ & 7;
     pool[i] = ((pool[i] << 19) | (pool[i] >> 45)) ^ arch_cycles()
               ^ ((uint64_t)source << 56) ^ pool[(i + 3) & 7];
+    spin_unlock(&lock, flags);
 }
 
 uint32_t entropy_events(void) { return events; }
 
 void entropy_snapshot(uint8_t out[32]) {
     uint64_t copy[9];
-    uint64_t flags = arch_irq_save();
+    uint64_t flags = spin_lock(&lock);
     memcpy(copy, pool, sizeof(pool));
-    arch_irq_restore(flags);
+    spin_unlock(&lock, flags);
     copy[8] = arch_cycles();
     hash(HASH_SHA256, copy, sizeof(copy), out);
 }

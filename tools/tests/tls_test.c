@@ -23,6 +23,7 @@
 #include "tls_internal.h"
 #include "rtc.h"
 #include "entropy.h"
+#include "spinlock.h"
 
 static int failures;
 
@@ -82,6 +83,8 @@ uint64_t arch_cycles(void) { return stopped_clock ? frozen : __builtin_ia32_rdts
 uint32_t arch_pit_count(void) { return (uint32_t)clock(); }
 int arch_hw_random(uint64_t* out) { (void)out; return 0; }
 uint64_t arch_irq_save(void) { return 0; }
+uint64_t spin_lock(spinlock_t* l) { (void)l; return 0; }
+void spin_unlock(spinlock_t* l, uint64_t f) { (void)l; (void)f; }
 void arch_irq_restore(uint64_t flags) { (void)flags; }
 
 /* ── The random generator ─────────────────────────────────────────────── */

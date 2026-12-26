@@ -1,5 +1,6 @@
 #include "memory.h"
 #include "panic.h"
+#include "spinlock.h"
 #include "string.h"
 
 /* Linker-provided symbol: end of kernel image (page-aligned) */
@@ -9,6 +10,7 @@ static memory_block_t* heap_start = NULL;
 static uint64_t heap_base = 0;
 static size_t total_memory = 0;
 static size_t used_memory = 0;
+static spinlock_t lock = SPINLOCK(LOCK_HEAP);
 
 void memory_init(void) {
     /* Place heap right after the kernel BSS, page-aligned. pmm_init() gives these pages to nobody. */
@@ -67,9 +69,11 @@ void* kmalloc(size_t size) {
 
     size_t aligned_size = (size + BLOCK_SIZE - 1) & ~(BLOCK_SIZE - 1);
 
+    uint64_t flags = spin_lock(&lock);
     memory_block_t* block = find_free_block(aligned_size);
 
     if (block == NULL) {
+        spin_unlock(&lock, flags);
         return NULL;
     }
 
@@ -77,6 +81,7 @@ void* kmalloc(size_t size) {
 
     block->is_free = 0;
     used_memory += block->size + sizeof(memory_block_t);
+    spin_unlock(&lock, flags);
 
     return (void*)((uint8_t*)block + sizeof(memory_block_t));
 }
@@ -94,6 +99,7 @@ void kfree(void* ptr) {
         return;
     }
 
+    uint64_t flags = spin_lock(&lock);
     if (block->is_free) {
         panic("Double free detected");
         return;
@@ -103,6 +109,7 @@ void kfree(void* ptr) {
     used_memory -= block->size + sizeof(memory_block_t);
 
     merge_free_blocks();
+    spin_unlock(&lock, flags);
 }
 
 size_t memory_get_free(void) {

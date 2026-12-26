@@ -7,6 +7,7 @@
 #include "string.h"
 #include "keyboard.h"
 #include "scancode.h"
+#include "spinlock.h"
 #include "../../kernel/editor/editor_internal.h"
 #include "utf8.h"
 #include "pci.h"
@@ -24,6 +25,8 @@ void klog_info(const char* m) { (void)m; }
 void klog_warn(const char* m) { (void)m; }
 void klog_error(const char* m) { (void)m; }
 uint64_t arch_irq_save(void) { return 0; }
+uint64_t spin_lock(spinlock_t* l) { (void)l; return 0; }
+void spin_unlock(spinlock_t* l, uint64_t f) { (void)l; (void)f; }
 void arch_irq_restore(uint64_t f) { (void)f; }
 char _kernel_start[1], _kernel_end[1];
 

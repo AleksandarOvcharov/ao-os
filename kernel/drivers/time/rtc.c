@@ -1,8 +1,11 @@
 #include "rtc.h"
 #include "io.h"
+#include "spinlock.h"
 
 #define CMOS_ADDR 0x70
 #define CMOS_DATA 0x71
+
+static spinlock_t lock = SPINLOCK(LOCK_PORTS);
 
 static uint8_t cmos_read(uint8_t reg) {
     outb(CMOS_ADDR, reg);
@@ -20,7 +23,11 @@ static int cmos_updating(void) {
 
 void rtc_read(rtc_time_t* time) {
     // Wait until CMOS is not updating
-    while (cmos_updating());
+    uint64_t flags = spin_lock(&lock);
+    while (cmos_updating()) {
+        spin_unlock(&lock, flags);          // it can take 2 ms
+        flags = spin_lock(&lock);
+    }
 
     uint8_t sec  = cmos_read(0x00);
     uint8_t min  = cmos_read(0x02);
@@ -30,6 +37,9 @@ void rtc_read(rtc_time_t* time) {
     uint8_t year = cmos_read(0x09);
     uint8_t wday = cmos_read(0x06);
     uint8_t regb = cmos_read(0x0B);
+    spin_unlock(&lock, flags);
+
+    int afternoon = hour & 0x80;
 
     // Convert BCD to binary if needed
     if (!(regb & 0x04)) {
@@ -43,7 +53,7 @@ void rtc_read(rtc_time_t* time) {
     }
 
     // Handle 12-hour format
-    if (!(regb & 0x02) && (cmos_read(0x04) & 0x80)) {
+    if (!(regb & 0x02) && afternoon) {
         hour = ((hour & 0x7F) + 12) % 24;
     }
 

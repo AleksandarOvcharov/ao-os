@@ -2,6 +2,7 @@
 #include "apic.h"
 #include "entropy.h"
 #include "io.h"
+#include "spinlock.h"
 
 uint64_t arch_cycles(void) {
     uint32_t lo, hi;
@@ -23,11 +24,12 @@ void arch_irq_restore(uint64_t flags) {
 uint32_t arch_pit_count(void) {
     uint32_t count;
     if (apic_timer_count(&count)) return count;
-    uint64_t flags = arch_irq_save();
+    static spinlock_t lock = SPINLOCK(LOCK_PORTS);
+    uint64_t flags = spin_lock(&lock);
     outb(0x43, 0x00);
     uint32_t low = inb(0x40);
     uint32_t high = inb(0x40);
-    arch_irq_restore(flags);
+    spin_unlock(&lock, flags);
     return low | (high << 8);
 }
 

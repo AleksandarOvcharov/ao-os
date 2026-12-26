@@ -22,6 +22,7 @@ typedef struct {
     process_t idle;             /* runs when nothing else can; not in the process table */
     uint32_t apic_id;
     volatile int online;
+    uint32_t locks;             /* the spinlocks it has, a bit for each rank */
     volatile int flush;         /* it must forget the pages it remembers */
     volatile int halted;        /* waits for an interrupt, without the kernel */
     int was_halted;             /* when the last interrupt came */
