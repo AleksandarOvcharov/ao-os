@@ -4,7 +4,7 @@ All notable changes to AO OS will be documented in this file.
 
 ## Unreleased - A kernel for more
 
-- The kernel runs on all processors at once. Memory, processes, pipes, files, disks and the network have locks of their own instead of one for everything, and each processor has a queue of threads and takes from the others when it has nothing to do. Programs that read the same files, use pipes or start others get faster with more processors now, not only those that compute. Several TLS handshakes run at the same time.
+- The kernel runs on all processors at once. Memory, processes, pipes, files, disks and the network have locks of their own instead of one for everything, and each processor has a queue of threads and takes from the others when it has nothing to do. Programs that read the same files, use pipes or ask for memory get more done with more processors now, not only those that compute; what one network card carries stays the same. Several TLS handshakes run at the same time.
 - What was read from files lately stays in memory (up to 8 MB) for all programs, until a file is changed.
 - 256 processes and threads instead of 32, 256 open files, 128 pipes and 16 windows on the desktop. A kernel stack takes memory only while it is used.
 - All of the memory is used, not only the first 2 GB.
