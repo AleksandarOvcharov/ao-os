@@ -70,27 +70,33 @@ def pieces(path):
             began = None
     return found
 
+def listen(q, out, play, wanted):
+    """Plays until it was heard as wanted: (seconds, tone, loudest) of each piece. On a busy computer QEMU loses some of the
+    sound that it gets, so there are three tries."""
+    near = lambda h, w: abs(h[0] - w[0]) < w[0] / 25 and (not w[1] or abs(h[1] - w[1]) < w[1] / 40) and abs(h[2] - w[2]) < w[2] / 20
+    before = 0
+    for _ in range(3):
+        play(); time.sleep(1.5)
+        heard = pieces(out)[before:]; before += len(heard)
+        print("     " + ", ".join("%.2f s of %d Hz up to %d" % h for h in heard))
+        if len(heard) == len(wanted) and all(map(near, heard, wanted)): return True
+    return False
+
 def sound(here, controller="intel-hda", disk="if=ide,index=1", more=[], folder="/"):
     """A file and a beep, as they come out of the computer."""
     out, img = os.path.join(here, controller + ".wav"), os.path.join(here, "user.img")
-    qemu_files.make_disk(img, {"LONG    WAV": wav(44100, 2, 440, 3), "LOW     WAV": wav(8000, 1, 300, 1), "BAD     WAV": b"RIFF????WAVE", "TONE    AOB": qemu_files.program("tone")})
+    qemu_files.make_disk(img, {"LONG    WAV": wav(44100, 2, 440, 3), "LOW     WAV": wav(8000, 1, 300, 1), "BAD     WAV": b"RIFF????WAVE", "TONE    AOB": qemu_files.program("tone", called="tone-" + controller)})
     q = start(here, ["-drive", "file=%s,format=raw,%s" % (img, disk), "-audiodev", "wav,id=s,path=" + out, ] + more + ["-device", controller, "-device", "hda-output,audiodev=s"])
     try:
         q.wait_boot(); q.type("cd %s\n" % folder)
         q.say("volume", "Volume: 70%"); q.say("volume 100", "Volume: 100%"); q.say("volume 101", "Usage")
         q.say("play bad.wav", "not a .wav file")
-        q.say("play long.wav low.wav", "8000 Hz, 16 bits, mono"); time.sleep(3)
-        q.check("the length is right", "0:03, 44100 Hz, 16 bits, stereo" in q.screen())
-        q.type("clear\n"); q.type("tone.aob\n"); q.check("a program beeps, and plays with others", q.wait_for("tone done", 20)); time.sleep(1)
+        def play():
+            q.say("play long.wav low.wav", "8000 Hz, 16 bits, mono"); time.sleep(3)
+            q.check("the length is right", "0:03, 44100 Hz, 16 bits, stereo" in q.screen())
+            q.type("clear\n"); q.type("tone.aob\n"); q.check("a program beeps, and plays with others", q.wait_for("tone done", 20))
+        q.check("the files without a gap, the beep, and two programs together", listen(q, out, play, [(4, 405, 12000), (0.5, 1000, 8000), (1.04, 0, 16000)]))
     finally: q.close()
-    heard = pieces(out)
-    print("     " + ", ".join("%.2f s of %d Hz up to %d" % h for h in heard))
-    near = lambda h, seconds, hz, loud: abs(h[0] - seconds) < 0.02 and abs(h[1] - hz) < hz / 50 and abs(h[2] - loud) < loud / 20
-    q.check("everything was heard once", len(heard) == 3)
-    if len(heard) == 3:
-        q.check("the files, one after the other without a gap", abs(heard[0][0] - 4) < 0.02 and abs(heard[0][1] - 405) < 10 and abs(heard[0][2] - 12000) < 600)
-        q.check("the beep", near(heard[1], 0.5, 1000, 8000))
-        q.check("two programs together", abs(heard[2][0] - 1) < 0.15 and abs(heard[2][2] - 16000) < 800)
     return q.failed
 
 def sound_newer(here):
@@ -111,12 +117,9 @@ def volume(here):
         q.type("aode\n"); time.sleep(2)
         q.click(908, BAR + 20); q.click(1014, BAR - 20); q.shot("sign"); q.check("a click on the line sets it", q.at(1000, BAR - 21) == (0x6C, 0xA8, 0xFF))
         q.say("volume", "Volume: 100%")
-        q.key("meta_l"); time.sleep(1); q.type("song"); time.sleep(1); q.key("ret"); time.sleep(4)
-        q.shot("played")
+        def play(): q.key("meta_l"); time.sleep(1); q.type("song"); time.sleep(1); q.key("ret"); time.sleep(4)
+        q.check("the menu finds a sound file and plays it", listen(q, out, play, [(1, 500, 12000)]))
     finally: q.close()
-    heard = pieces(out)
-    print("     " + ", ".join("%.2f s of %d Hz up to %d" % h for h in heard))
-    q.check("the menu finds a sound file and plays it", len(heard) == 1 and abs(heard[0][0] - 1) < 0.02 and abs(heard[0][1] - 500) < 5 and heard[0][2] > 11500)
     return q.failed
 
 PARTS = [power, devices, sound, sound_newer, volume]

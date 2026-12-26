@@ -31,13 +31,19 @@ static const node_t nodes[] = {
 };
 #define NODES (int)(sizeof nodes / sizeof nodes[0])
 static uint32_t set[NODES][16], volume_in[NODES][16], volume_out[NODES], stream[NODES], format[NODES];
-static int wide, dead, headphones;
+static int wide, dead, headphones, circles, asked;
 
 uint32_t hda_command(int codec, int node, uint32_t verb) {
     static const node_t none;
     const node_t* n = node < NODES ? &nodes[node] : &none;
     uint32_t v = verb >> 8, p = verb & 0xFF;
+    asked++;
     if (codec != 2 || dead) return 0xFFFFFFFF;
+    if (circles && verb == 0xF0009 && node > 1) return node > 0x18 ? 0x40010D : 0x20010B;
+    if (circles && verb == 0xF000E) return 8;
+    if (circles && v == 0xF02) return 0x8308 + (p << 24 | 0x100000);
+    if (circles && verb == 0xF000C) return 0x10;
+    if (circles && v == 0xF1C) return 0;
     if (verb >> 16 == 2) { format[node] = verb & 0xFFFF; return 0; }
     if (verb >> 16 == 3) {
         if (verb & 0x8000) volume_out[node] = verb & 0xFF;
@@ -75,6 +81,7 @@ static void codec_checks(void) {
         headphones = 0; codec_check(); CHECK(set[0x14][7] == 0x140);
         headphones = 1; codec_start(2); CHECK(set[0x14][7] == 0x100);                           /* plugged in from the start */
     }
+    circles = 1; asked = 0; CHECK(codec_start(2) == -1 && asked < 200000); circles = 0;
     dead = 1; CHECK(codec_start(2) == -1);
 }
 

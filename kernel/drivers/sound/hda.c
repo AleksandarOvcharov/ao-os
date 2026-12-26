@@ -60,6 +60,8 @@ static int wait_for(volatile uint8_t* r, uint16_t mask, uint16_t value, int ms) 
 }
 static int wait(volatile uint8_t* r, uint16_t mask, uint16_t value) { return wait_for(r, mask, value, TIMEOUT_MS); }
 
+static void start_commands(uint64_t memory);
+
 uint32_t hda_command(int codec, int node, uint32_t verb) {
     commands[++at] = (uint32_t)codec << 28 | (uint32_t)node << 20 | verb;
     asm volatile("" : : : "memory");
@@ -67,7 +69,7 @@ uint32_t hda_command(int codec, int node, uint32_t verb) {
     stopwatch_t t = stopwatch_start();
     while ((rd16(R_ANSWERED) & 0xFF) != at) {
         if (stopwatch_ms(&t) <= TIMEOUT_MS) continue;
-        at = (uint8_t)rd16(R_ANSWERED);         /* the next one goes where the controller is */
+        start_commands((uintptr_t)commands);    /* it has taken the command, so both rings begin anew */
         return 0xFFFFFFFF;
     }
     base[R_ANSWER_CAME] = 5;

@@ -43,10 +43,11 @@ enum { LINE, SPEAKER, HEADPHONES };             /* what a pin is for */
 #define SOURCES 32
 #define DEPTH   6                               /* parts between an output and its converter */
 #define PINS    8
+#define PARTS_SEEN 300                          /* for one output: a strange chip must not keep the computer from starting */
 
 static int chip, group;
 static struct { int node, purpose, senses; uint32_t on; } pins[PINS];
-static int npins, plugged;
+static int npins, plugged, seen;
 
 static uint32_t ask(int node, uint32_t verb) { return hda_command(chip, node, verb); }
 
@@ -71,6 +72,7 @@ static uint32_t neutral(int node, uint32_t kind, uint32_t which) { return ask(OW
 /* Opens a way from a converter to this node, and through it. 0, or -1 if there is none. */
 static int open_way(int node, int depth) {
     uint8_t from[SOURCES];
+    if (++seen > PARTS_SEEN) return -1;
     uint32_t kind = ask(node, GET(KIND));
     if (kind == 0xFFFFFFFF || DIGITAL(kind)) return -1;
     if (HAS_POWER(kind)) ask(node, SET_POWER_ON);
@@ -92,6 +94,7 @@ static int open_way(int node, int depth) {
 static void add_pin(int node) {
     uint32_t can = ask(node, GET(PIN)), purpose = ask(node, GET_PURPOSE), what = purpose >> 20 & 15;
     if (npins == PINS || !(can & 1u << 4) || purpose >> 30 == 1 || what > HEADPHONES) return;      /* no output, or connected to nothing */
+    seen = 0;
     if (open_way(node, DEPTH) != 0) return;
     uint32_t on = PIN_ON | (what == HEADPHONES && can & 1u << 3 ? PIN_HEADPHONES : 0);
     ask(node, SET_PIN(on));
@@ -125,8 +128,8 @@ int codec_start(int codec) {
 void codec_check(void) {
     int now = 0;
     for (int i = 0; i < npins; i++) {
-        uint32_t seen = pins[i].purpose == HEADPHONES && pins[i].senses ? ask(pins[i].node, GET_PLUGGED) : 0;
-        if (seen != 0xFFFFFFFF && seen >> 31) now = 1;
+        uint32_t sense = pins[i].purpose == HEADPHONES && pins[i].senses ? ask(pins[i].node, GET_PLUGGED) : 0;
+        if (sense != 0xFFFFFFFF && sense >> 31) now = 1;
     }
     if (now == plugged) return;
     plugged = now;
