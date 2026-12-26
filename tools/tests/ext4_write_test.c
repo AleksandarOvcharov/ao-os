@@ -126,9 +126,11 @@ static void all(void) {
     for (int i = 0; i < 400; i++) { snprintf(name, sizeof name, "a file with quite a long name, number %d", i); CHECK(i % 3 ? has(name, name, (uint32_t)strlen(name)) : !there(name)); }
     memset(name, 'n', 255); name[255] = 0;
     CHECK(ext4_create(name, "longest", 7) == 0 && has(name, "longest", 7));
-    memset(name, '\xC0', 128); name[128] = 0;                           /* 256 bytes in UTF-8 */
+    for (int i = 0; i < 128; i++) memcpy(name + 2 * i, "я", 2);          /* 256 bytes */
+    name[256] = 0;
     CHECK(ext4_create(name, "", 0) == -1);
-    CHECK(ext4_create("\xC7\xE4\xF0\xE0\xE2\xE5\xE9", "cyrillic", 8) == 0 && has("\xC7\xE4\xF0\xE0\xE2\xE5\xE9", "cyrillic", 8));
+    CHECK(ext4_create("Здравей", "cyrillic", 8) == 0 && has("Здравей", "cyrillic", 8) && !there("здравей"));
+    CHECK(ext4_create("\xC7\xE4", "", 0) == -1 && ext4_create("a\xC0\xAF" "b", "", 0) == -1 && ext4_create("a\x01", "", 0) == -1);
     CHECK(ext4_create("a/b", "", 0) == -1 && ext4_create("..", "", 0) == -1 && ext4_create("", "", 0) == -1 && ext4_mkdir("..") == -1);
     CHECK(ext4_mkdir("inner") == 0 && ext4_chdir("inner") == 0 && ext4_create("deep", "deep", 4) == 0 && ext4_chdir("..") == 0);
     CHECK(ext4_rmdir("inner") == -1 && ext4_delete("inner") == -1 && ext4_create("inner", "", 0) == -1);

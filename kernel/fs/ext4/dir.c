@@ -1,6 +1,6 @@
 /* Names: directories, the current one, and symbolic links. */
 #include "ext4_internal.h"
-#include "cp1251.h"
+#include "utf8.h"
 #include "vfs.h"
 
 #define MAX_LIST  512
@@ -11,7 +11,7 @@ typedef struct { uint32_t inode; uint16_t len; uint8_t name_len, kind; } entry_t
 /* The block that a walk_t is in stays in memory: everything here runs under fs_lock(). */
 static uint8_t block[MAX_BLOCK];
 
-/* The next name, in AO OS's letters. 1, 0 at the end, -1: damaged. */
+/* The next name; what is no text in it is a '?'. 1, 0 at the end, -1: damaged. */
 static int next_name(walk_t* w, uint32_t* number, char name[FS_MAX_FILENAME]) {
     while (w->at < w->node.size) {
         uint32_t in = (uint32_t)(w->at % vol->block_size);
@@ -23,10 +23,14 @@ static int next_name(walk_t* w, uint32_t* number, char name[FS_MAX_FILENAME]) {
         w->here = w->at;
         w->at += e.len;
         if (!e.inode || !e.name_len) continue;
-        memcpy(name, block + in + 8, e.name_len);
-        int n = utf8_to_cp1251(name, e.name_len, 1);
-        if (n < 0) n = e.name_len;              /* not UTF-8 */
-        for (int i = 0; i < n; i++) if (!cp1251_is_text((unsigned char)name[i]) || name[i] == '/') name[i] = '?';
+        const char* raw = (const char*)block + in + 8;
+        int n = 0;
+        uint32_t u;
+        for (int i = 0, k; i < e.name_len; i += k) {
+            k = utf8_next(raw + i, e.name_len - i, &u);
+            if (!utf8_is_text(u) || u == '/' || !utf8_ok(raw + i, k)) name[n++] = '?';
+            else for (int j = 0; j < k; j++) name[n++] = raw[i + j];
+        }
         name[n] = '\0';
         *number = e.inode;
         return 1;
@@ -73,7 +77,6 @@ int path_find(const char* path, uint32_t* number, inode_t* node) {
         if (n < sizeof node->map) memcpy(link, node->map, n);
         else if (inode_data(node, 0, link, (uint32_t)n) != 0) return -1;
         link[n] = '\0';
-        utf8_to_cp1251(link, (int)n + 1, 1);
         n = strlen(link);
         if (left) link[n++] = '/';
         memcpy(link + n, p, left + 1);

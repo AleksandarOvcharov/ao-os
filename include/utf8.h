@@ -70,6 +70,17 @@ static inline int utf8_is_text(uint32_t u) {
     return u >= ' ' && !(u >= 0x7F && u < 0xA0) && !(u >= 0xD800 && u < 0xE000) && u <= 0x10FFFF;
 }
 
+/* A name for a file: UTF-8, nothing that cannot be seen and no '/'. So two names that look alike are not one with damaged bytes. */
+static inline int utf8_is_name(const char* s) {
+    uint32_t u;
+    const char* p = s;
+    while (*p) {
+        p += utf8_next(p, UTF8_MAX, &u);
+        if (!utf8_is_text(u) || u == '/') return 0;
+    }
+    return p > s && utf8_ok(s, (int)(p - s));
+}
+
 /* ── Places in a text ───────────────────────────────────────────────────── */
 
 /* How many characters n bytes have, which is how many places they take on the screen. */

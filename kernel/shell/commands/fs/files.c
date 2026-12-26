@@ -64,9 +64,14 @@ void cmd_cat(const char* args) {
     if (n >= 0) {
         uint32_t offset = 0;
         for (; n > 0; n = fs_read_at(args, offset, chunk, sizeof(chunk))) {
-            int cut = utf8_unfinished(chunk, n), length = utf8_to_cp1251(chunk, n - cut, 1);
-            if (length <= 0) { cut = 0; length = n; }       /* not UTF-8: as it is */
-            terminal_write(chunk, (size_t)length);
+            int cut = utf8_unfinished(chunk, n);
+            if (cut == n || !utf8_ok(chunk, n - cut)) cut = 0;
+            int mark = !offset && n >= 3 && memcmp(chunk, "\xEF\xBB\xBF", 3) == 0 ? 3 : 0;        /* which some editors put in front */
+            if (utf8_ok(chunk, n - cut)) terminal_write(chunk + mark, (size_t)(n - cut - mark));
+            else for (int i = 0; i < n; i++) {              /* a file from before UTF-8 */
+                char text[UTF8_MAX];
+                terminal_write(text, (size_t)cp1251_to_utf8(chunk + i, 1, text));
+            }
             offset += (uint32_t)(n - cut);
         }
         terminal_writestring("\n");

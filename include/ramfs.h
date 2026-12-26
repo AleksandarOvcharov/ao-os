@@ -5,7 +5,7 @@
 #include "fs.h"
 
 #define MAX_FILES 128
-#define MAX_FILENAME 32
+#define MAX_FILENAME 64
 #define MAX_FILESIZE FS_MAX_FILESIZE
 #define RAMFS_MAX_BYTES 0x400000          /* the largest ramfs file, 4 MiB: a picture of the screen fits */
 

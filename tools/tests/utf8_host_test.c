@@ -106,6 +106,7 @@ static void places(void) {
     CHECK(!utf8_same("\xFF", "\xFE") && !utf8_same("\xFF", "\xEF\xBF\xBD") && !utf8_same("\xC0\xAF", "/") && !utf8_same("\xD0\xB0", "a"));
     CHECK(utf8_alike("\xD0\x9F\xD0\xB0", "\xD0\xBF\xD0\xB1") == 2 && utf8_alike("ab", "Ac") == 1);       /* never half a character */
 
+    CHECK(utf8_is_name("a \xD0\xBF") && !utf8_is_name("") && !utf8_is_name("a/b") && !utf8_is_name("a\xC0\xAF") && !utf8_is_name("a\n") && !utf8_is_name("\xC2\x85") && !utf8_is_name("\xD0"));
     CHECK(utf8_is_text(' ') && utf8_is_text(0x43F) && utf8_is_text(0x1F600) && !utf8_is_text(0x7F) && !utf8_is_text(0x80) && !utf8_is_text(0x9F) && !utf8_is_text('\n') && !utf8_is_text(0xD800));
     CHECK(key_latin(0x42F) == 'q' && key_latin(0x434) == 'd' && key_latin('Y') == 'y' && key_latin(0x80) == 0x80 && key_latin(0x4E2D) == 0x4E2D);
 }

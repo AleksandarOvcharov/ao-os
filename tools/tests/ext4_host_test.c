@@ -12,7 +12,7 @@
 #include <unistd.h>
 
 #include "block_cache.h"
-#include "cp1251.h"
+#include "utf8.h"
 #include "disk.h"
 #include "ext4.h"
 #include "klog.h"
@@ -72,7 +72,7 @@ static void same_folder(const char* folder) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
         snprintf(path, sizeof path, "%s/%s", folder, e->d_name);
         strcpy(name, e->d_name);
-        CHECK(utf8_to_cp1251(name, (int)strlen(name) + 1, 1) > 0, path);
+        CHECK(utf8_is_name(name), path);
         there++;
         fs_file_info_t* files;
         int link = lstat(path, &s) == 0 && S_ISLNK(s.st_mode), at = 0;

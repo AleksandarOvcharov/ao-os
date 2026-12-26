@@ -1,6 +1,6 @@
 /* Putting names into directories and taking them out. */
 #include "ext4_internal.h"
-#include "cp1251.h"
+#include "utf8.h"
 
 enum { N_INODE = 0, N_LEN = 4, N_NAME_LEN = 6, N_KIND = 7, N_NAME = 8 };
 #define TAIL (vol->checksums == CRC32C ? 12u : 0u)      /* a nameless entry at the end of each block has its checksum */
@@ -62,13 +62,11 @@ static void touch(const node_t* n) {
 
 int entry_add(uint32_t number, const char* name, uint32_t child, int kind) {
     static uint8_t look[MAX_BLOCK];
-    char text[3 * FS_MAX_FILENAME];
     node_t n;
     size_t len = strlen(name);
-    if (!len || len >= FS_MAX_FILENAME) return -1;
-    for (size_t i = 0; i < len; i++) if (!cp1251_is_text((unsigned char)name[i]) || name[i] == '/') return -1;
-    uint32_t bs = vol->block_size, bytes = (uint32_t)cp1251_to_utf8(name, (int)len, text), need = room_for(bytes);
-    if (bytes > 255 || node_open(number, &n) != 0) return -1;
+    if (len > 255 || !utf8_is_name(name)) return -1;
+    uint32_t bs = vol->block_size, bytes = (uint32_t)len, need = room_for(bytes);
+    if (node_open(number, &n) != 0) return -1;
     uint32_t seed = inode_seed(number, n.raw);
     if (get32(n.raw + I_FLAGS) & FLAG_INDEX && drop_index(&n, seed) != 0) return -1;
 
@@ -84,7 +82,7 @@ int entry_add(uint32_t number, const char* name, uint32_t child, int kind) {
             uint8_t* b = open_block(&n, at);
             if (!b) return -1;
             if (used) put16(b + i + N_LEN, used);
-            put_entry(b + i + used, child, step - used, text, bytes, kind);
+            put_entry(b + i + used, child, step - used, name, bytes, kind);
             seal(seed, b);
             touch(&n);
             return 0;
@@ -96,7 +94,7 @@ int entry_add(uint32_t number, const char* name, uint32_t child, int kind) {
     block = blocks_take(near + 1, 1, &got);
     uint8_t* b = block && node_add(&n, at, block, 1) == 0 ? change_new(block) : 0;
     if (!b) return -1;
-    put_entry(b, child, bs - TAIL, text, bytes, kind);
+    put_entry(b, child, bs - TAIL, name, bytes, kind);
     seal(seed, b);
     put32(n.raw + I_SIZE, (uint32_t)dir.size + bs);
     touch(&n);

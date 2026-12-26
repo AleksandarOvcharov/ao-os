@@ -1,10 +1,13 @@
 /* Long file names (VFAT): the entries that precede an 8.3 entry, and the
- * named view of a directory. A long name with characters that the code page
- * does not have shows as its 8.3 alias. */
+ * named view of a directory. They are UTF-16 on the disk and UTF-8 here.
+ * shortcut: one of up to 255 characters that takes more than 255 bytes (120 Cyrillic letters are fine) shows as its
+ * 8.3 alias, until FS_MAX_FILENAME grows. */
 #include "fat_internal.h"
-#include "cp1251.h"
+#include "utf8.h"
 
 #define LFN_CHARS 13
+#define LFN_UNITS 260                           /* of UTF-16, in the 20 entries that a name can have */
+#define ALIAS_MAX 24                            /* "NAME.EXT" with letters of two bytes, and the 0 */
 #define LFN_LAST  0x40
 
 /* Where the 13 UTF-16 characters sit in an entry. */
@@ -17,20 +20,58 @@ static uint8_t checksum(const fat_dir_entry_t* e) {
     return sum;
 }
 
-static int same_name(const char* a, const char* b) {
-    while (*a && cp1251_upper(*a) == cp1251_upper(*b)) { a++; b++; }
-    return !*a && !*b;
+/* 0, or -1 if it is damaged, too long or has what is not text. */
+static int from_utf16(const uint16_t* in, char out[FS_MAX_FILENAME]) {
+    int n = 0;
+    for (; *in; in++) {
+        uint32_t u = *in;
+        char text[UTF8_MAX];
+        if (u >= 0xD800 && u < 0xDC00 && in[1] >= 0xDC00 && in[1] < 0xE000) u = 0x10000 + ((u - 0xD800) << 10) + (*++in - 0xDC00u);
+        int k = utf8_put(u, text);
+        if (!utf8_is_text(u) || u == '/' || n + k >= FS_MAX_FILENAME) return -1;
+        memcpy(out + n, text, (size_t)k);
+        n += k;
+    }
+    out[n] = 0;
+    return n ? 0 : -1;
+}
+
+/* name is UTF-8 of at most 255 bytes. How many units it has; out ends with a 0. */
+static int to_utf16(const char* name, uint16_t out[LFN_UNITS]) {
+    int n = 0;
+    uint32_t u;
+    while (*name) {
+        name += utf8_next(name, UTF8_MAX, &u);
+        if (u > 0xFFFF) {
+            out[n++] = (uint16_t)(0xD800 + ((u - 0x10000) >> 10));
+            u = 0xDC00 + (u & 0x3FF);
+        }
+        out[n++] = (uint16_t)u;
+    }
+    out[n] = 0;
+    return n;
 }
 
 static char lower_if(int lower, char c) { return lower && c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
 
+/* A letter of an 8.3 name, which other systems write in a code page of DOS: 866, the Cyrillic one, is as good a guess as any. */
+static int short_letter(char c, char* out) {
+    uint8_t b = (uint8_t)c;
+    if (b < 0x80) { *out = b < ' ' || b == 0x7F ? '?' : c; return 1; }
+    uint32_t u = b < 0xB0 ? 0x410u + b - 0x80 : b >= 0xE0 && b < 0xF0 ? 0x440u + b - 0xE0 : b == 0xF0 ? 0x401 : b == 0xF1 ? 0x451 : '?';
+    return utf8_put(u, out);
+}
+
 /* "NAME.EXT" of an 8.3 entry. */
-static void short_name(const fat_dir_entry_t* e, char* out) {
+static void short_name(const fat_dir_entry_t* e, char out[ALIAS_MAX]) {
     int p = 0;
-    for (int i = 0; i < 8 && e->name[i] != ' '; i++) out[p++] = lower_if(e->nt_reserved & LOWER_NAME, e->name[i]);
+    for (int i = 0; i < 8 && e->name[i] != ' '; i++) {
+        char c = !i && e->name[0] == 5 ? (char)0xE5 : e->name[i];       /* 0xE5 itself means deleted */
+        p += short_letter(lower_if(e->nt_reserved & LOWER_NAME, c), out + p);
+    }
     if (e->ext[0] != ' ') {
         out[p++] = '.';
-        for (int i = 0; i < 3 && e->ext[i] != ' '; i++) out[p++] = lower_if(e->nt_reserved & LOWER_EXT, e->ext[i]);
+        for (int i = 0; i < 3 && e->ext[i] != ' '; i++) p += short_letter(lower_if(e->nt_reserved & LOWER_EXT, e->ext[i]), out + p);
     }
     out[p] = 0;
 }
@@ -40,6 +81,7 @@ static void short_name(const fat_dir_entry_t* e, char* out) {
 static int dir_next(uint32_t dir, int* index, fat_dir_entry_t* e, char long_name[FS_MAX_FILENAME]) {
     int expect = 0, known = 0;              /* the next ordinal of a run */
     uint8_t sum = 0;
+    uint16_t units[LFN_UNITS + 1];
     for (int i = *index; i < MAX_DIR_ENTRIES; i++) {
         if (dir_read(dir, i, e) != 0 || (uint8_t)e->name[0] == 0) break;
         const uint8_t* raw = (const uint8_t*)e;
@@ -48,7 +90,7 @@ static int dir_next(uint32_t dir, int* index, fat_dir_entry_t* e, char long_name
             int order = raw[0] & 0x3F;
             if (raw[0] & LFN_LAST) {
                 expect = order; sum = raw[13]; known = 1;
-                memset(long_name, 0, FS_MAX_FILENAME);
+                memset(units, 0, sizeof units);
             }
             if (!order || order != expect || raw[13] != sum) { expect = 0; sum = 0; long_name[0] = 0; continue; }
             expect = order - 1 ? order - 1 : -1;            /* -1: run complete */
@@ -56,14 +98,13 @@ static int dir_next(uint32_t dir, int* index, fat_dir_entry_t* e, char long_name
                 int at = (order - 1) * LFN_CHARS + c;
                 uint16_t u = (uint16_t)(raw[slot[c]] | (raw[slot[c] + 1] << 8));
                 if (u == 0 || u == 0xFFFF) continue;
-                int ch = cp1251_from_unicode(u);
-                if (!cp1251_is_text(ch) || at >= FS_MAX_FILENAME - 1) known = 0;
-                else long_name[at] = (char)ch;
+                if (at >= LFN_UNITS) known = 0;
+                else units[at] = u;
             }
             continue;
         }
         if (e->attr & ATTR_VOLUME_ID) { expect = 0; continue; }
-        if (expect != -1 || !known || sum != checksum(e)) long_name[0] = 0;
+        if (expect != -1 || !known || sum != checksum(e) || from_utf16(units, long_name) != 0) long_name[0] = 0;
         *index = i + 1;
         return i;
     }
@@ -72,11 +113,11 @@ static int dir_next(uint32_t dir, int* index, fat_dir_entry_t* e, char long_name
 
 int find_entry(uint32_t dir, const char* name, fat_dir_entry_t* out, int* out_index) {
     fat_dir_entry_t e;
-    char long_name[FS_MAX_FILENAME] = "", alias[13];
+    char long_name[FS_MAX_FILENAME] = "", alias[ALIAS_MAX];
     int next = 0, i;
     while ((i = dir_next(dir, &next, &e, long_name)) >= 0) {
         short_name(&e, alias);
-        if ((long_name[0] && same_name(long_name, name)) || same_name(alias, name)) {
+        if ((long_name[0] && utf8_same(long_name, name)) || utf8_same(alias, name)) {
             if (out) *out = e;
             if (out_index) *out_index = i;
             return 0;
@@ -144,12 +185,10 @@ static uint8_t small_letters(const char* name) {
 }
 
 static int valid_long_name(const char* name) {
-    int n = 0;
-    for (; name[n]; n++) {
-        if (!cp1251_is_text((unsigned char)name[n]) || n >= FS_MAX_FILENAME - 1) return 0;
-        for (const char* s = "\\/:*?\"<>|"; *s; s++) if (name[n] == *s) return 0;
-    }
-    return n && name[n - 1] != '.' && name[n - 1] != ' ';
+    size_t n = strlen(name);
+    if (!utf8_is_name(name) || n >= FS_MAX_FILENAME) return 0;
+    for (const char* p = name; *p; p++) for (const char* s = "\\:*?\"<>|"; *s; s++) if (*p == *s) return 0;
+    return name[n - 1] != '.' && name[n - 1] != ' ';
 }
 
 static int alias_taken(uint32_t dir, const char sfn[11]) {
@@ -164,6 +203,12 @@ static int alias_taken(uint32_t dir, const char sfn[11]) {
     return 0;
 }
 
+/* The character of an 8.3 name for one that starts at p; 0 for a byte that goes on with it. */
+static char alias_char(const char* p) {
+    if (((unsigned char)*p & 0xC0) == 0x80) return 0;
+    return short_char(*p) ? (char)utf8_upper((unsigned char)*p) : '_';
+}
+
 /* "Long name.text" -> "LONGNA~1TEX", with the first free number. */
 static int make_alias(uint32_t dir, const char* name, char sfn[11]) {
     const char* dot = 0;
@@ -172,9 +217,9 @@ static int make_alias(uint32_t dir, const char* name, char sfn[11]) {
     int n = 0, e = 8;
     memset(sfn, ' ', 11);
     for (const char* p = name; *p && p != dot && n < 8; p++)
-        if (*p != ' ' && *p != '.') base[n++] = short_char(*p) ? cp1251_upper(*p) : '_';
+        if (*p != ' ' && *p != '.' && alias_char(p)) base[n++] = alias_char(p);
     for (const char* p = dot ? dot + 1 : ""; *p && e < 11; p++)
-        if (*p != ' ') sfn[e++] = short_char(*p) ? cp1251_upper(*p) : '_';
+        if (*p != ' ' && alias_char(p)) sfn[e++] = alias_char(p);
     for (int number = 1; number <= MAX_DIR_ENTRIES; number++) {
         char digits[4];
         int d = 0;
@@ -192,6 +237,7 @@ static int make_alias(uint32_t dir, const char* name, char sfn[11]) {
 /* Adds name to dir; e carries everything but the name. 0 or -1. */
 int add_entry(uint32_t dir, const char* name, fat_dir_entry_t* e) {
     char sfn[11];
+    uint16_t units[LFN_UNITS];
     int length = 0, longs = 0;
     e->nt_reserved = 0;
     if (fits_8_3(name)) {
@@ -199,7 +245,7 @@ int add_entry(uint32_t dir, const char* name, fat_dir_entry_t* e) {
         e->nt_reserved = small_letters(name);
     } else {
         if (!valid_long_name(name) || make_alias(dir, name, sfn) != 0) return -1;
-        while (name[length]) length++;
+        length = to_utf16(name, units);
         longs = (length + LFN_CHARS - 1) / LFN_CHARS;
     }
     memcpy(e->name, sfn, 8);
@@ -216,7 +262,7 @@ int add_entry(uint32_t dir, const char* name, fat_dir_entry_t* e) {
         raw[13] = checksum(e);
         for (int c = 0; c < LFN_CHARS; c++) {
             int at = (order - 1) * LFN_CHARS + c;
-            uint16_t u = at < length ? cp1251_to_unicode((unsigned char)name[at]) : (at == length ? 0 : 0xFFFF);
+            uint16_t u = at <= length ? units[at] : 0xFFFF;
             raw[slot[c]] = (uint8_t)u;
             raw[slot[c] + 1] = (uint8_t)(u >> 8);
         }

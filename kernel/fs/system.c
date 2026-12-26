@@ -2,7 +2,7 @@
  * are another version's, and protected from being deleted by mistake. */
 #include "fs_internal.h"
 #include "apps.h"
-#include "cp1251.h"
+#include "utf8.h"
 #include "pmm.h"
 #include "version.h"
 
@@ -82,11 +82,6 @@ void system_files_init(void) {
     }
 }
 
-static int same(const char* a, const char* b) {
-    while (*a && cp1251_upper(*a) == cp1251_upper(*b)) { a++; b++; }
-    return !*a && !*b;
-}
-
 int fs_is_system(const char* name) {
     static char full[2 * FS_MAX_FILENAME];
     char path[64] = "";
@@ -94,10 +89,10 @@ int fs_is_system(const char* name) {
     fs_lock();
     int is = 0;
     if (vfs_full_path(full, sizeof full, name) == 0) {
-        is = same(full, VERSION_FILE);
-        for (int i = 0; i < FOLDERS; i++) is |= same(full, folders[i]);
+        is = utf8_same(full, VERSION_FILE);
+        for (int i = 0; i < FOLDERS; i++) is |= utf8_same(full, folders[i]);
         is |= fs_user() != 0 && strncmp(full, FS_BOOT "/", sizeof FS_BOOT) == 0;     /* FAT has no owners */
-        for (int i = 0; i < app_count; i++) is |= same(full, app_path(i, path));
+        for (int i = 0; i < app_count; i++) is |= utf8_same(full, app_path(i, path));
     }
     fs_unlock();
     return is;

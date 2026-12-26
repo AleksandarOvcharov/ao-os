@@ -1,5 +1,6 @@
 /* Paths, and the current directory. */
 #include "vfs_internal.h"
+#include "utf8.h"
 
 /* Puts dir and path together, without "." and "..". 0, or -1 if it is too long. */
 static int join(char* out, int max, const char* dir, const char* path) {
@@ -26,7 +27,10 @@ static int join(char* out, int max, const char* dir, const char* path) {
     return 0;
 }
 
-int vfs_full_path(char* out, int max, const char* path) { return join(out, max, vfs_getcwd(), path); }
+/* Damaged UTF-8 is no path: what it looks like could be another name than what the disk makes of it. */
+static int is_text(const char* path) { return utf8_ok(path, (int)strlen(path)); }
+
+int vfs_full_path(char* out, int max, const char* path) { return !is_text(path) ? -1 : join(out, max, vfs_getcwd(), path); }
 
 static int has_up(const char* path) {
     for (const char* p = path; *p; p++) if (p[0] == '.' && p[1] == '.' && vfs_is_sep(p[2]) && (p == path || p[-1] == '/')) return 1;
@@ -41,6 +45,7 @@ static int resolve(const char* path, const char** subpath, int* absolute) {
     *subpath = path;
     *absolute = 0;
     if (!path || !path[0]) return vfs_here;
+    if (!is_text(path)) return -1;
     if (path[0] != '/') {
         if (join(full, sizeof full, vfs_getcwd(), path) != 0) return -1;
         path = full;

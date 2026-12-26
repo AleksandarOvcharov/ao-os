@@ -4,6 +4,7 @@
 #include "klog.h"
 #include "memory.h"
 #include "pmm.h"
+#include "utf8.h"
 
 /* In-memory fallback filesystem, used when no FAT volume is found.
  * Entries form a tree through parent indices, so directories behave like
@@ -50,9 +51,7 @@ static fs_file_info_t list_buf[MAX_FILES + VFS_MAX_MOUNTS];
 static int valid_name(const char* name) {
     if (!name || !*name) return 0;
     if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) return 0;
-    if (strlen(name) >= MAX_FILENAME) return 0;
-    for (const char* p = name; *p; p++) if (*p == '/') return 0;
-    return 1;
+    return strlen(name) < MAX_FILENAME && utf8_is_name(name);
 }
 
 /* Index of `name` inside the current directory, or -1. */

@@ -176,6 +176,34 @@ static int listed(const char* name) {
 }
 
 /* Long names: create, list, read, aliases, delete, reuse, and the limits. */
+/* The sectors after the FATs, for changes that only another system makes. how: how many entries were changed. */
+static int raw_entries(int (*change)(uint8_t* entry, const void* a, const void* b), const void* a, const void* b) {
+    uint8_t sector[512];
+    int changed = 0;
+    layout_t l = layout();
+    for (uint32_t s = l.reserved + l.fats * l.fat_size; s < l.first_data + 4000 && s < disk_sectors; s++) {
+        int here = 0;
+        read_sector(s, sector);
+        for (int i = 0; i < 512; i += 32) here += change(sector + i, a, b);
+        if (here) write_sector(s, sector);
+        changed += here;
+    }
+    block_cache_invalidate();
+    return changed;
+}
+static int is_short(uint8_t* e, const void* name, const void* unused) { (void)unused; return memcmp(e, name, 11) == 0; }
+static int new_short(uint8_t* e, const void* from, const void* to) { if (memcmp(e, from, 11) != 0) return 0; memcpy(e, to, 11); return 1; }
+static int new_unit(uint8_t* e, const void* from, const void* to) {
+    static const uint8_t at[13] = { 1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30 };
+    if (e[11] != 0x0F || e[0] == 0xE5 || !e[0]) return 0;
+    for (int i = 0; i < 13; i++) if (memcmp(e + at[i], from, 2) == 0) { memcpy(e + at[i], to, 2); return 1; }
+    return 0;
+}
+
+static int raw_short_name(const char* name) { return raw_entries(is_short, name, 0); }
+static int raw_rename(const char* from, const char* to) { return raw_entries(new_short, from, to); }
+static int raw_unit(uint16_t from, uint16_t to) { return raw_entries(new_unit, &from, &to); }
+
 static void long_names(void) {
     static const char* one = "A rather long file name, version 2.final.text";
     static const char* two = "A rather long file name, version 3.final.text";
@@ -212,10 +240,31 @@ static void long_names(void) {
     CHECK(fat_create(".hidden", "h", 1) == 0); CHECK(listed(".hidden") == 1); CHECK(fat_delete(".hidden") == 0);
 
     /* Cyrillic; case does not count here either */
-    static const char* letter = "\xCF\xE8\xF1\xEC\xEE.txt";
+    static const char* letter = "Писмо.txt";
     CHECK(fat_create(letter, "da", 2) == 0); CHECK(listed(letter) == 1);
-    CHECK(fat_read("\xEF\xC8\xF1\xEC\xEE.TXT", out, &got, sizeof(out)) == 0 && got == 2 && out[0] == 'd');
-    CHECK(fat_delete(letter) == 0); CHECK(listed(letter) == 0);
+    CHECK(fat_read("пИсмо.TXT", out, &got, sizeof(out)) == 0 && got == 2 && out[0] == 'd');
+    CHECK(raw_short_name("_____~1 TXT") == 1 && fat_read("_____~1.txt", out, &got, sizeof(out)) == 0);        /* one _ for a letter */
+    CHECK(fat_create("Писма.txt", "second", 6) == 0 && fat_read("ПИСМА.txt", out, &got, sizeof(out)) == 0 && got == 6 && listed(letter) == 1);
+    CHECK(fat_delete("писма.txt") == 0 && fat_delete(letter) == 0 && listed(letter) == 0);
+
+    /* Characters of three and four bytes, the latter two units on the disk; a run that ends with an entry; damaged names. */
+    static const char* const others[] = { "€ 100.txt", "\xE6\x96\x87.txt", "a \xF0\x9F\x98\x80.txt", "двама братя", "двама братя\xF0\x9F\x98\x80", "дванадесет б" "\xF0\x9F\x98\x80" };
+    for (int i = 0; i < 6; i++) CHECK(fat_create(others[i], "x", 1) == 0 && listed(others[i]) == 1);
+    for (int i = 0; i < 6; i++) CHECK(fat_rename(others[i], "друго име") == 0 && listed(others[i]) == 0 && listed("друго име") == 1 && fat_rename("друго име", others[i]) == 0);
+    for (int i = 0; i < 6; i++) CHECK(fat_delete(others[i]) == 0 && listed(others[i]) == 0);
+    CHECK(fat_create("\xCF\xE8\xF1", "x", 1) != 0 && fat_create("a\xC0\xAF" "b", "x", 1) != 0 && fat_create("a\xED\xA0\x80", "x", 1) != 0 && fat_create("a\xC2\x80", "x", 1) != 0);
+    for (int i = 0; i < 127; i++) memcpy(longest + 2 * i, "я", 2);
+    longest[254] = 'z'; longest[255] = 0;
+    CHECK(fat_create(longest, "max", 3) == 0 && listed(longest) == 1 && fat_delete(longest) == 0);
+
+    /* What others wrote: 8.3 names with letters of DOS, half a pair, and more bytes than a name has here. */
+    CHECK(fat_create("DOS.TXT", "dos", 3) == 0 && raw_rename("DOS     TXT", "\x8F\x88\x91\x9C\x8C\x8E  TXT") == 1 && listed("ПИСЬМО.TXT") == 1);
+    CHECK(fat_read("письмо.txt", out, &got, sizeof(out)) == 0 && got == 3 && fat_delete("Письмо.TXT") == 0);
+    CHECK(fat_create("DOS.TXT", "dos", 3) == 0 && raw_rename("DOS     TXT", "\x05\xFE      \xF0  ") == 1 && listed("х?.Ё") == 1 && fat_delete("Х?.ё") == 0);
+    CHECK(fat_create("a \xF0\x9F\x98\x80.txt", "x", 1) == 0 && raw_unit(0xDE00, 0x41) == 1 && listed("A_~1.TXT") == 1 && fat_delete("a_~1.txt") == 0);
+    for (int i = 0; i < 82; i++) memcpy(longest + 3 * i, "€", 3);
+    strcpy(longest + 246, "QQQQQQ");
+    CHECK(fat_create(longest, "x", 1) == 0 && raw_unit('Q', 0x20AC) == 1 && raw_unit('Q', 0x20AC) == 1 && listed(longest) == 0 && listed("______~1") == 1 && fat_delete("______~1") == 0);
 
     CHECK(fat_delete(one) == 0); CHECK(fat_delete(two) == 0);
     fat_get_disk_info(&total, &used1, &spare);
