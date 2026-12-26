@@ -65,8 +65,9 @@ int main(void) {
             for (uint32_t i = 0; i < all; i++) {
                 if (i % pieces == 0) ao_seek(fd, 0, 0);
                 fill(i % pieces);
-                if (reading) failures += ao_read(fd, got, PIECE) != (int)PIECE || memcmp(got, data, PIECE) != 0;
-                else failures += ao_fwrite(fd, data, PIECE) != (int)PIECE;
+                int n = reading ? ao_read(fd, got, PIECE) : ao_fwrite(fd, data, PIECE);
+                if (n == (int)PIECE && (!reading || memcmp(got, data, PIECE) == 0)) continue;
+                if (!failures++) printf("%s piece %u of %s: %d\n", busy ? "busy," : "alone,", (unsigned)i, reading ? "read" : "write", n);
             }
             uint64_t took = (cycles() - c) / ms;
             ao_close(fd);
@@ -81,9 +82,12 @@ int main(void) {
     static char one[] = "one.tmp", two[] = "two.tmp";
     if (pieces >= 64) {                         /* not when the disk was made slow */
         int thread = ao_thread_start(use, two), bad = 1;
-        failures += use(one);
+        int mine_bad = use(one);
+        if (mine_bad) printf("first thread: %d\n", mine_bad);
+        failures += mine_bad;
         ao_thread_join(thread, &bad);
         failures += bad;
+        if (bad) printf("two threads: %d\n", bad);
     }
     printf("disk done, failures: %d\n", failures);
     return failures != 0;

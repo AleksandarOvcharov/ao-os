@@ -41,9 +41,10 @@ def disk(here, kind):
         for kb in (4096, 256) if kind != "emmc" else (4096,):         # QEMU itself stands still while its eMMC waits for the file
             if kb == 256: q.cmd("block_set_io_throttle m 0 0 0 %d 0 0" % SLOW)
             q.type("clear\n"); q.type("/usb/disk.aob %d\n" % kb)
-            done = q.wait_for("disk done", 200); text = q.screen()
+            done = q.wait_for("disk done", 200) and q.wait_for("failures: 0", 5); text = q.screen()        # the number comes a moment later
             print("\n".join("     " + l for l in text.splitlines() if "KB/s" in l), flush=True)
-            q.check("what was written is read again", done and "failures: 0" in text)
+            q.check("what was written is read again", done)
+            if not done: print(text)
             parts = [int(n) for n in re.findall(r"had (\d+)%", text)]
             if kb == 256: q.check("others work while a slow disk does", len(parts) == 2 and min(parts) >= 60)
         q.type("clear\n"); q.type("/usb/disk.aob 8192\n"); time.sleep(3); q.key("ctrl-c"); time.sleep(1)
@@ -85,15 +86,16 @@ def interrupts(here, kinds=("nvme", "sata"), more=[]):
             q.cmd("block_set_io_throttle m 0 0 0 500 0 0")
             before = q.word("device_interrupts")
             q.type("clear\n"); q.type("/usb/disk.aob 1024\n")
-            done = q.wait_for("disk done", 200); text = q.screen()
+            done = q.wait_for("disk done", 200) and q.wait_for("failures: 0", 5); text = q.screen()        # the number comes a moment later
             print("\n".join("     " + l for l in text.splitlines() if "KB/s" in l), flush=True)
-            q.check("%s: what was written is read again" % kind, done and "failures: 0" in text)
+            q.check("%s: what was written is read again" % kind, done)
+            if not done: print(text)
             came = q.word("device_interrupts") - before
             speed = re.search(r"read busy: (\d+) KB/s, others had (\d+)%", text)
             if "-apic" in str(more): q.check("%s: without interrupts" % kind, came == 0)
             else:
                 q.check("%s: it interrupted (%d times)" % (kind, came), came > 100)
-                q.check("%s: faster than a command in each tick, and others work" % kind, speed and int(speed.group(1)) > 9000 and int(speed.group(2)) > 50)
+                q.check("%s: faster than a command in each tick, and others work" % kind, speed and int(speed.group(1)) > 9000 and int(speed.group(2)) > 30)     # GitHub's computers are at 50 to 63; a driver that does not sleep fails below
                 q.cmd("block_set_io_throttle m 0 0 0 %d 0 0" % SLOW)
                 worked, ticks = busy(q), q.word("system_ticks")
                 q.type("clear\n"); q.type("cp /bin/browser.aob b.aob\n"); time.sleep(0.5); q.type("echo it-is-over\n")

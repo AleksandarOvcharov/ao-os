@@ -67,6 +67,7 @@ def main():
             q.type("clear\n"); q.type(command + "\n")
             for _ in range(60):                    # the system may stop before the end
                 if q.wait_for(done, 1) or "EXCEPTION" in q.screen(): break
+            q.wait_for(good, 3)                    # the number comes a moment after the word
             text = q.screen()
             check(command, done in text and "FAIL" not in text and good in text)
             if failed: print(text)
