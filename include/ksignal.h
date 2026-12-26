@@ -17,9 +17,10 @@
 #define SIG_DFL      0      /* ends the process, except SIGCHLD */
 #define SIG_IGN      1
 
-/* Marks sig pending and wakes p. Safe from an interrupt handler: the process
- * acts on it itself, on its way back to user mode or in a waiting loop. */
-void signal_post(process_t* p, int sig);
+/* Marks sig pending and wakes the program. Safe from an interrupt handler: the process
+ * acts on it itself, on its way back to user mode or in a waiting loop. -1: there is none. */
+int signal_send(uint64_t pid, int sig);
+void signal_post(process_t* p, int sig);    /* the same, with the table of processes locked (process.h) */
 /* Ctrl+C: SIGINT to the foreground process. 0 = there is none. */
 int signal_interrupt_foreground(void);
 /* For loops that wait inside the kernel. Ends the process when a fatal signal

@@ -1,7 +1,6 @@
 /* Terminals in windows: the shells and text programs keep running in them. The first one is the whole
  * screen's, and always there; each other one has a shell of its own, which is the window's process. */
 #include "../wm/wm.h"
-#include "entropy.h"
 #include "keyboard.h"
 #include "ksignal.h"
 #include "process.h"
@@ -92,18 +91,17 @@ static window_t* open_new(void) {
     name_it(title);
     terminal_t* t = terminal_new(COLS, ROWS, cell, 0);
     if (!t) return 0;
-    uint64_t flags = arch_irq_save();           /* its shell is ready to run at once */
     process_t* p = process_create("terminal", (uint64_t)(uintptr_t)shell_main, 0);
     window_t* win = p ? terminal_window(title, p->pid) : 0;
-    if (p) process_detach(p->pid);
     if (win) {
         p->term = win->term = t;
         t->window = win;
+        process_detach(p->pid);
+        process_activate(p->pid);
     } else {
-        if (p) process_terminate(p->pid);
+        if (p) process_discard(p);
         terminal_free(t);
     }
-    arch_irq_restore(flags);
     return win;
 }
 
@@ -115,13 +113,13 @@ void termwin_new(void) {
 void termwin_gone(window_t* win) {
     terminal_t* t = win->term;
     process_t* list;
-    int n = process_list(&list);
     termclip_reset(t);
-    uint64_t flags = arch_irq_save();
-    if (t->foreground) signal_post(process_get(t->foreground), SIGTERM);
+    if (t->foreground) signal_send(t->foreground, SIGTERM);
+    uint64_t flags = process_table_lock();      /* one that is being made gets its parent's */
+    int n = process_list(&list);
     for (int i = 0; i < n; i++) if (list[i].term == t) list[i].term = 0;
+    process_table_unlock(flags);
     win->term = 0;
-    arch_irq_restore(flags);
     terminal_free(t);
 }
 
@@ -129,7 +127,7 @@ void termwin_gone(window_t* win) {
 void termwin_ask_close(window_t* win) {
     terminal_t* t = win->term;
     t->shell.closing = 1;
-    if (t->foreground) signal_post(process_get(t->foreground), win->closing ? SIGKILL : SIGTERM);
+    if (t->foreground) signal_send(t->foreground, win->closing ? SIGKILL : SIGTERM);
     else if (t->shell.running) taskbar_say("It closes when its command ends");
     win->closing = 1;
 }

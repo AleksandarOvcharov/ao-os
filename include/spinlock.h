@@ -2,7 +2,7 @@
 #define SPINLOCK_H
 
 /* A lock between processors for a few instructions (kernel/smp/spinlock.c): interrupts are off while somebody has it,
- * and nobody sleeps with it, or waits for the kernel (smp.h).
+ * and nobody sleeps with it, or waits for the common lock (smp.h).
  *
  * Whoever needs several takes them in this order, from the top, and never two of one kind; the kernel stops when
  * somebody does not. So no two processors can wait for each other. */
@@ -10,6 +10,10 @@
 #include <stdint.h>
 
 enum {
+    LOCK_PROCESSES,         /* the process table: who is there, whose child, its threads and signals (kernel/process/table.c) */
+    LOCK_MUTEX,             /* who has a sleeping lock: kmutex.h, fs_lock() */
+    LOCK_THREAD,            /* what one thread does, and where */
+    LOCK_QUEUE,             /* the threads that wait for one processor */
     LOCK_HEAP,              /* kmalloc() */
     LOCK_PAGES,             /* which memory is free: kernel/memory/pmm.c */
     LOCK_RANDOM,            /* the key of the random numbers */

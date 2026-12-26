@@ -2,6 +2,7 @@
 #include "mouse.h"
 #include "keyboard.h"
 #include "io.h"
+#include "smp.h"
 #include "idt.h"
 #include "gfx.h"
 #include "vga.h"
@@ -109,7 +110,7 @@ void mouse_init(void) {
     idt_unmask_irq(12);
 }
 
-void mouse_irq_handler(void) {
+static void take_byte(void) {
     if ((inb(0x64) & 0x21) != 0x21) return; /* none, or a keyboard byte: reading it here would lose a key */
     uint8_t b = inb(0x60);
 
@@ -122,6 +123,12 @@ void mouse_irq_handler(void) {
     int dx = packet[1] - ((packet[0] & 0x10) ? 256 : 0);
     int dy = packet[2] - ((packet[0] & 0x20) ? 256 : 0);
     mouse_moved(dx, -dy, packet[0] & 0x07, packet_size == 4 ? (int8_t)packet[3] : 0);     /* it counts up as it moves away */
+}
+
+void mouse_irq_handler(void) {
+    common_lock();
+    take_byte();
+    common_unlock();
 }
 
 void mouse_moved(int dx, int dy, int buttons, int wheel) {

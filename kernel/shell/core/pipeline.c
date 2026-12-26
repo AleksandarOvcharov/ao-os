@@ -115,7 +115,7 @@ void shell_run_pipeline(char* left, char* right) {
     pipe_close_read_end(pidx);          /* now a left side without a right one cannot wait for ever */
     if (pid1 <= 0 || pid2 <= 0) shell_error(pid1 <= 0 ? "Error: failed to start left side of pipeline\n" : "Error: failed to start right side of pipeline\n", 0);
     if (pid1 <= 0) return;
-    if (pid2 <= 0) signal_post(process_get((uint64_t)pid1), SIGKILL);
+    if (pid2 <= 0) signal_send((uint64_t)pid1, SIGKILL);
 
     process_wait((uint64_t)pid1);
     if (pid2 > 0) process_wait((uint64_t)pid2);

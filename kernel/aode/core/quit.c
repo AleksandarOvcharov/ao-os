@@ -80,7 +80,7 @@ void quit_programs(void) {
     for (int sig = SIGTERM, round = 0; round < 2; sig = SIGKILL, round++) {
         window_t* stack[MAX_WINDOWS];
         int n = window_stack(stack);
-        for (int i = 0; i < n; i++) if (stack[i]->pid) signal_post(process_get(stack[i]->pid), sig);
+        for (int i = 0; i < n; i++) if (stack[i]->pid) signal_send(stack[i]->pid, sig);
         for (int t = 0; t < 100 && quit_sweep(); t++) process_sleep_ticks(1);
     }
 }

@@ -1,10 +1,8 @@
 ; ─── IRQ Handlers ────────────────────────────────────────────────────────────
-; Every way into the kernel saves all registers as a cpu_context_t (process.h) and takes the
-; kernel's lock (kernel/smp/lock.c). A handler that is given the stack pointer may return another
-; one: the process that goes on. The lock is given back only on the way to a program.
+; Every way into the kernel saves all registers as a cpu_context_t (process.h). A handler that is given the
+; stack pointer may return another one: the thread that goes on. On its stack schedule_done() then lets go of the old one.
 
-extern kernel_enter
-extern kernel_leave
+extern schedule_done
 
 %macro ENTER_KERNEL 0
     KERNEL_FLAGS
@@ -23,14 +21,9 @@ extern kernel_leave
     push r13
     push r14
     push r15
-    call kernel_enter
 %endmacro
 
 %macro LEAVE_KERNEL 0
-    test byte [rsp + 16 * 8], 3         ; cs
-    jz   %%stay
-    call kernel_leave
-%%stay:
     pop r15
     pop r14
     pop r13
@@ -58,6 +51,7 @@ global %1
     mov rdi, rsp
     call %2
     mov rsp, rax
+    call schedule_done
     LEAVE_KERNEL
 %endmacro
 
@@ -69,6 +63,7 @@ irq0_handler:
     mov rdi, rsp
     call schedule_tick
     mov rsp, rax
+    call schedule_done
     mov al, 0x20
     out 0x20, al
     LEAVE_KERNEL
@@ -77,7 +72,7 @@ SWITCHING_HANDLER yield_handler, schedule_yield         ; int 0x81, kernel only:
 SWITCHING_HANDLER cpu_tick_handler, schedule_cpu_tick   ; the clock of the other processors
 SWITCHING_HANDLER nudge_handler, schedule_nudge         ; from another processor
 
-; From another processor, which has the kernel and waits: only the registers C may change, no lock
+; From another processor, which waits: only the registers C may change
 extern tlb_flush_interrupt
 global flush_handler
 flush_handler:

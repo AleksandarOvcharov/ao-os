@@ -41,8 +41,9 @@ static int proc_read(const char* path, char* buffer, uint32_t* size, uint32_t ma
     process_t* list = 0;
     int count = process_list(&list);
     append_str(buffer, &pos, max_size, "PID STATE NAME\n");
+    uint64_t flags = process_table_lock();
     for (int i = 0; i < count; i++) {
-        if (list[i].state == PROC_UNUSED) continue;
+        if (!process_there(&list[i])) continue;
         append_u64(buffer, &pos, max_size, list[i].pid);
         append_str(buffer, &pos, max_size, " ");
         append_str(buffer, &pos, max_size, process_state_name(list[i].state));
@@ -50,6 +51,7 @@ static int proc_read(const char* path, char* buffer, uint32_t* size, uint32_t ma
         append_str(buffer, &pos, max_size, list[i].name);
         append_str(buffer, &pos, max_size, "\n");
     }
+    process_table_unlock(flags);
     buffer[pos] = '\0';
     *size = pos;
     return 0;

@@ -14,11 +14,6 @@
 #define AO_API_MAGIC 0x414F4150   /* the info page at USER_API_BASE, as ao.h expects */
 #define CHUNK 1024                /* read a piece at a time: the image may be megabytes */
 
-static void discard(uint64_t pid) {
-    process_terminate(pid);
-    process_waitpid(pid, 0, 1);
-}
-
 /* The words of version 3 that hold an address, in order. */
 static int relocate(process_t* proc, const char* filename, const aob_header_t* h, uint64_t base) {
     uint32_t at[CHUNK / 4];
@@ -87,7 +82,7 @@ int aob_start(const char* name, const char* cmdline, const handle_t* stdio) {
     proc->areas[AREA_BSS] = (area_t){ .start = end, .end = proc->image_end, .flags = data_flags };      /* the rest, all zero */
     for (uint64_t va = base; va < end; va += 4096) {
         uint64_t flags = va < base + h.text_size ? 0 : data_flags;
-        if (process_map_user_page(proc, va, flags) != 0) { discard(proc->pid); return fail("Out of memory for AOB"); }
+        if (process_map_user_page(proc, va, flags) != 0) { process_discard(proc); return fail("Out of memory for AOB"); }
     }
 
     char buf[CHUNK];
@@ -95,13 +90,13 @@ int aob_start(const char* name, const char* cmdline, const handle_t* stdio) {
         uint32_t want = h.code_size - done < CHUNK ? h.code_size - done : CHUNK;
         if (fs_read_at(filename, sizeof h + done, buf, want) != (int)want ||
             process_write_user(proc, base + done, buf, want) != 0) {
-            discard(proc->pid);
+            process_discard(proc);
             return fail("AOB file is shorter than its header says");
         }
         done += want;
     }
     if (h.version == 3 && relocate(proc, filename, &h, base) != 0) {
-        discard(proc->pid);
+        process_discard(proc);
         return fail("Invalid addresses in AOB file");
     }
 
@@ -110,8 +105,9 @@ int aob_start(const char* name, const char* cmdline, const handle_t* stdio) {
     process_setup_user_args(proc, cmdline ? cmdline : name);
 
     /* What it needs to start is mapped and written: let it run. */
-    process_activate(proc->pid);
-    return (int)proc->pid;
+    uint64_t pid = proc->pid;                   /* another thread may wait for it, and then the slot is gone */
+    process_activate(pid);
+    return (int)pid;
 }
 
 int aob_spawn(const char* filename, const char* cmdline, int background, const handle_t* stdio) {

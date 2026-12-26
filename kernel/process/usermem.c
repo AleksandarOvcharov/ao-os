@@ -33,7 +33,7 @@ uint64_t process_forget_page(process_t* p, uint64_t virt) {
     uint64_t irq = arch_irq_save();
     uint64_t phys = vmm_unmap_page_in(p->cr3, virt);
     if (phys) p->page_count--;
-    if (phys && p->threads > 1) tlb_flush_others(p->cr3);       /* before anyone else may get the page */
+    if (phys) tlb_flush_others(p->cr3 & PTE_ADDR_MASK);       /* before anyone else may get the page */
     arch_irq_restore(irq);
     return phys;
 }

@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "handle.h"
 #include "kmutex.h"
+#include "spinlock.h"
 
 /* Programs and their threads together. Each slot costs one process_t (some 6 KiB, most of it file
  * names), 1.6 MiB in all, and one in use a kernel stack (16 KiB, enough for a TLS handshake).
@@ -39,6 +40,7 @@ typedef enum {
     PROC_LOADING,  /* process_create() returned it, but the caller hasn't
                     * finished mapping/writing its code, API, and argv pages
                     * yet - not schedulable until process_activate(). */
+    PROC_LEAVING,  /* somebody is emptying the slot: nobody else may look into it */
     PROC_READY,
     PROC_RUNNING,
     PROC_BLOCKED,
@@ -61,10 +63,18 @@ typedef struct {
 } __attribute__((packed)) cpu_context_t;
 
 typedef struct process {
-    uint64_t pid;                /* a thread has a number of its own */
-    process_state_t state;
+    /* What it does now. The lock is for these, up to kernel_rsp; it is always there, also when the slot is free. */
+    spinlock_t lock;
+    volatile process_state_t state;
     volatile int on_cpu;        /* a processor is on its stack: whatever its state, no other may take or release it */
-    const void* waits_for;      /* process_wait_on() */
+    const void* volatile waits_for;     /* process_wait_on() */
+    volatile uint64_t wake_tick;
+    int poke;                   /* a signal came: it does not sleep before it has looked (signal_interrupted()) */
+    int cpu;                    /* where it ran last */
+    struct process* next;       /* in that processor's queue */
+    int common;                 /* how often it has the common lock (smp.h) */
+
+    uint64_t pid;                /* a thread has a number of its own */
     char name[32];
 
     uint64_t kernel_rsp;        /* Saved kernel stack pointer */
@@ -77,7 +87,6 @@ typedef struct process {
     uint64_t parent_pid;        /* only the parent (or the shell) may wait */
     struct terminal* term;      /* where it prints and gets keys, its parent's; 0: the first (terminal.h) */
     int detached;               /* 1 = background process, reap automatically */
-    uint64_t wake_tick;
     uint64_t cpu_time;          /* of a program: how long its threads ran, in arch_cycles() */
     uint32_t page_count;        /* and how many pages of memory they have */
     int urgent;                 /* runs as soon as it wakes, not when its turn comes */
@@ -114,34 +123,39 @@ typedef struct process {
 
 /* Process management */
 void process_init(void);
+/* LOADING: it runs once process_activate() was called. A thread of the kernel has the common lock (smp.h) whenever it runs. */
 process_t* process_create(const char* name, uint64_t entry_point, int is_user);
-void process_terminate(uint64_t pid);
+void process_activate(uint64_t pid);
+void process_discard(process_t* p);         /* instead: it never ran */
 process_t* process_get_current(void);       /* the program; thread_current() is the thread */
 int process_may_end(const process_t* p);    /* whether the current one's user may */
+/* The table of processes. Whoever looks at another process than its own has it locked, or it could be gone. */
+uint64_t process_table_lock(void);
+void process_table_unlock(uint64_t flags);
 process_t* process_get(uint64_t pid);       /* a program, not a thread */
+int process_list(process_t** list);
+int process_there(const process_t* p);      /* 0: a free place in the list */
 void process_exit(int exit_code);
 void process_wait(uint64_t pid);
 /* Waits for a child (the shell: for any process); pid -1 = any child. Returns
  * the pid reaped, 0 with WNOHANG (options 1) while it runs, or -1. */
 int process_waitpid(uint64_t pid, int* status, int options);
-int process_list(process_t** list);
 int process_reap_terminated(void);
 void process_detach(uint64_t pid);
-/* Marks a PROC_LOADING process schedulable. Callers (aob_start)
- * must call this only after they've finished mapping and writing all of
- * the process's code/API/argv pages - see PROC_LOADING. */
-void process_activate(uint64_t pid);
+
+/* Sleeping. l is the spinlock that guards what is waited for: it is given back while the thread sleeps, so nothing can
+ * happen between looking and sleeping. 0: the common lock does, or "interrupts off" on the only processor that changes it. */
 void process_sleep_ticks(uint64_t ticks);
 void process_charge(void);  /* counts the time until now for what runs on this processor */
 void process_yield(void);   /* lets another ready process run now, or returns at once */
 /* Sleeps until process_wake_all() is called for the same address, or a signal comes. Call it with
- * interrupts off, right after looking: nothing can happen in between. Look again afterwards. */
-void process_wait_on(const void* what);
+ * interrupts off, right after looking. Look again afterwards. */
+void process_wait_on(const void* what, spinlock_t* l);
 /* The same for at most so many ticks (0: any time). 0, or -1 if the time is over. */
-int process_wait_on_for(const void* what, uint64_t ticks);
+int process_wait_on_for(const void* what, uint64_t ticks, spinlock_t* l);
 int process_others_ready(void);                 /* somebody waits for a processor */
-void process_sleep_urgent(const void* what, uint64_t ticks);    /* the same, and runs at once when it wakes. Also for process 0 */
-int process_wake(const void* what, int count);  /* at most so many: how many it were */
+void process_sleep_urgent(const void* what, uint64_t ticks, spinlock_t* l);    /* the same, and runs at once when it wakes. Also for process 0 */
+int process_wake(const void* what, int count);  /* at most so many: how many it were. After the change, which was made with l */
 void process_wake_all(const void* what);
 void process_idle(void);    /* for loops that wait: others run, or the CPU halts until an interrupt */
 int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags);
@@ -191,6 +205,7 @@ uint64_t schedule_cpu_tick(uint64_t current_rsp);   /* the clock of the others *
 uint64_t schedule_nudge(uint64_t current_rsp);
 uint64_t schedule_device(uint64_t current_rsp, uint64_t n);        /* pci_interrupt() */
 uint64_t schedule_yield(uint64_t current_rsp);
+void schedule_done(void);   /* after each of them, on the new stack: nobody uses the old one any more */
 
 /* Human-readable name for a process state (ps, /proc/processes). */
 const char* process_state_name(process_state_t s);

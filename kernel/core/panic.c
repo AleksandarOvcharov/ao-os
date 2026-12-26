@@ -2,6 +2,7 @@
 #include "vga.h"
 #include "string.h"
 #include "aode.h"
+#include "smp.h"
 
 static void fill_screen_red(void) {
     uint8_t panic_bg = vga_entry_color(VGA_COLOR_WHITE, VGA_COLOR_RED);
@@ -41,6 +42,7 @@ void panic(const char* message) {
     uint8_t panic_highlight = vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_RED);
     
     asm volatile("cli");
+    cpu_stop_others();
     
     print_panic_header();
     
@@ -67,6 +69,7 @@ void panic_assert(const char* file, int line, const char* desc) {
     uint8_t panic_highlight = vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_RED);
     
     asm volatile("cli");
+    cpu_stop_others();
     
     print_panic_header();
     

@@ -19,9 +19,8 @@ int thread_start(uint64_t entry, uint64_t a, uint64_t b) {
     kmutex_unlock(&p->memory);
     if (stack < 0) return -1;
 
-    process_t* t = process_claim_slot(p->name);
+    process_t* t = process_claim_slot(p->name, p);
     if (t) {
-        t->program = p;
         t->is_user = 1;
         t->cr3 = p->cr3;
         t->parent_pid = p->pid;
@@ -31,16 +30,19 @@ int thread_start(uint64_t entry, uint64_t a, uint64_t b) {
         ctx->rdi = a;
         ctx->rsi = b;
     }
-    uint64_t flags = arch_irq_save();
-    if (t && p->ending) { process_free_slot(t); t = 0; }        /* too late */
+    int tid = -1;
     if (t) {
-        p->threads++;
-        p->had_threads = 1;
-        process_ready(t);
+        uint64_t flags = spin_lock(&process_table);
+        if (!p->ending) {                       /* else too late */
+            p->threads++;
+            p->had_threads = 1;
+            tid = (int)t->pid;
+            process_ready(t);
+        }
+        spin_unlock(&process_table, flags);
+        if (tid < 0) process_free_slot(t);
     }
-    int tid = t ? (int)t->pid : -1;
-    arch_irq_restore(flags);
-    if (!t) {
+    if (tid < 0) {
         kmutex_lock(&p->memory);
         process_stack_free(p, stack);
         kmutex_unlock(&p->memory);
@@ -51,26 +53,27 @@ int thread_start(uint64_t entry, uint64_t a, uint64_t b) {
 int thread_join(uint64_t tid, int* code) {
     process_t* p = process_get_current();
     for (;;) {
-        uint64_t flags = arch_irq_save();
+        uint64_t flags = spin_lock(&process_table);
         process_t* t = 0;
         for (int i = 0; i < process_slots && !t; i++)
-            if (processes[i].state != PROC_UNUSED && processes[i].pid == tid && processes[i].program == p) t = &processes[i];
+            if (process_there(&processes[i]) && processes[i].pid == tid && processes[i].program == p) t = &processes[i];
         if (!t || t == p || t == thread_current()) {
-            arch_irq_restore(flags);
+            spin_unlock(&process_table, flags);
             return -1;
         }
         if (t->state == PROC_TERMINATED && !t->on_cpu) {
             int stack = t->stack_area;
             *code = t->exit_code;
+            t->state = PROC_LEAVING;
+            spin_unlock(&process_table, flags);
             process_free_slot(t);
-            arch_irq_restore(flags);
             kmutex_lock(&p->memory);
             process_stack_free(p, stack);
             kmutex_unlock(&p->memory);
             return 0;
         }
-        process_wait_on(processes);
-        arch_irq_restore(flags);
+        process_wait_on(processes, &process_table);
+        spin_unlock(&process_table, flags);
         if (signal_interrupted()) return -2;
     }
 }

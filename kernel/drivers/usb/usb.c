@@ -187,7 +187,9 @@ static void usb_main(void) {
 void usb_start(void) {
     if (!xhci_count) return;
     process_t* p = process_create("usb", (uint64_t)(uintptr_t)usb_main, 0);
-    if (p) process_detach(p->pid);
+    if (!p) return;
+    process_detach(p->pid);
+    process_activate(p->pid);
 }
 
 void usb_tick(void) {

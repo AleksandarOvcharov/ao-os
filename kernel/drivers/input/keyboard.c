@@ -2,6 +2,7 @@
 #include "keyboard.h"
 #include "mouse.h"
 #include "io.h"
+#include "smp.h"
 #include "scancode.h"
 #include "entropy.h"
 #include "ksignal.h"
@@ -92,8 +93,9 @@ void keyboard_init(void) {
 
 /* Called from IRQ1 handler in interrupt.asm */
 void keyboard_irq_handler(void) {
-    if ((inb(0x64) & 0x21) != 0x01) return;    /* a mouse byte: IRQ12 takes it. None: ps2_poll() was first */
-    keyboard_scancode(inb(0x60));
+    common_lock();
+    if ((inb(0x64) & 0x21) == 0x01) keyboard_scancode(inb(0x60));      /* else a mouse byte: IRQ12 takes it. Or none: ps2_poll() was first */
+    common_unlock();
 }
 
 void ps2_poll(void) {

@@ -3,6 +3,7 @@
 #include "string.h"
 #include "serial.h"
 #include "process.h"
+#include "smp.h"
 #include "thread.h"
 #include "aode.h"
 
@@ -104,6 +105,7 @@ static void kill_faulting_process(registers_t* regs, const char* why) {
 
 void exception_handler(registers_t* regs) {
     asm volatile("cli");
+    if (regs->int_no == 2) cpu_stop_if_asked();
 
     if (regs->int_no == 14 && (regs->cs & 3) == 0 && !(regs->err_code & 1) && process_fault_in_kernel(regs->cr2) == 0) return;
 
@@ -111,11 +113,11 @@ void exception_handler(registers_t* regs) {
      * program that happened to be running. */
     if ((regs->cs & 3) == 3 &&
         regs->int_no != 2 && regs->int_no != 8 && regs->int_no != 18) {
-        if (thread_current()->state == PROC_TERMINATED) process_yield();       /* killed by another processor: does not return */
+        common_lock();
         const char* why = regs->int_no < 22 ? exception_names[regs->int_no] : "Unknown Exception";
         if (regs->int_no == 14) {
             int fault = process_fault(regs->cr2, regs->err_code & 1);
-            if (fault == 0) return;
+            if (fault == 0) { common_unlock(); return; }
             if (fault == FAULT_NO_MEMORY) why = "Out of memory";
         }
         kill_faulting_process(regs, why);
@@ -125,6 +127,8 @@ void exception_handler(registers_t* regs) {
     uint8_t panic_title = vga_entry_color(VGA_COLOR_LIGHT_BROWN, VGA_COLOR_BLUE);
     uint8_t panic_highlight = vga_entry_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLUE);
     uint8_t panic_reg = vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLUE);
+
+    cpu_stop_others();
 
     /* Fill screen blue */
     aode_abandon();

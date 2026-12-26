@@ -58,7 +58,7 @@ int pipe_write(int idx, const void* data, uint32_t len) {
         }
         if (full) {
             process_wake_all(&pipes[idx]);
-            process_wait_on(&pipes[idx]);
+            process_wait_on(&pipes[idx], 0);
         }
         arch_irq_restore(flags);
         if (full && signal_ending()) return -1;     /* the caller still has to give its handle back */
@@ -77,7 +77,7 @@ int pipe_read(int idx, void* data, uint32_t maxlen) {
             arch_irq_restore(flags);
             return 0;
         }
-        process_wait_on(&pipes[idx]);
+        process_wait_on(&pipes[idx], 0);
         arch_irq_restore(flags);
         if (signal_ending()) return -1;
         flags = arch_irq_save();

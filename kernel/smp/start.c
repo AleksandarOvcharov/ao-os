@@ -38,16 +38,15 @@ static uint64_t rdmsr(uint32_t msr) {
 
 void cpu_clock(int on) { if (cpu_id()) apic_tick_start(on ? tick_steps : 0, VECTOR_TICK); }
 
-/* Where a new processor arrives, on the stack of its idle process. It does not have the kernel yet. */
+/* Where a new processor arrives, on the stack of its idle process. */
 void ap_main(void) {
     int me = starting;
     gdt_load_cpu(me);
     idt_load_cpu();
     asm volatile("wrmsr" :: "a"(pat_lo), "d"(pat_hi), "c"(MSR_PAT));      /* how the screen's memory is written */
-    vmm_set_cr3(vmm_get_kernel_cr3());
+    tlb_use(vmm_get_kernel_cr3() & PTE_ADDR_MASK);
     apic_enable();
     cpus[me].online = 1;
-    kernel_enter();
     cpu_clock(1);
     process_idle_main();
 }

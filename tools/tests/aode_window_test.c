@@ -26,7 +26,9 @@ void pmm_free_pages(uint64_t p, uint64_t n) { pages -= (int)n; free((void*)(uint
 uint64_t arch_irq_save(void) { return (uint64_t)irqs_off++; }
 void arch_irq_restore(uint64_t flags) { irqs_off = (int)flags; }
 process_t* process_get(uint64_t pid) { program.pid = pid; return &program; }
-void signal_post(process_t* p, int sig) { (void)p; last_signal = sig; }
+int signal_send(uint64_t pid, int sig) { (void)pid; last_signal = sig; return 0; }
+uint64_t process_table_lock(void) { return 0; }
+void process_table_unlock(uint64_t flags) { (void)flags; }
 aode_config_t aode_config;
 void aode_damage(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
 

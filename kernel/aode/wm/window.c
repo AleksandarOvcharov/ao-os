@@ -53,8 +53,10 @@ window_t* window_open(const char* title, int w, int h, uint64_t pid, int resizab
         win->id = next_id++;
         strncpy(win->title, title, sizeof win->title - 1);
         win->pid = pid;
+        uint64_t table = process_table_lock();
         process_t* program = process_get(pid);
         if (program) strncpy(win->icon, program->name, sizeof win->icon - 1);
+        process_table_unlock(table);
         win->w = w;
         win->h = h;
         win->pixels = pixels;

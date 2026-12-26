@@ -4,6 +4,7 @@
 #include "string.h"
 #include "klog.h"
 #include "nic.h"
+#include "smp.h"
 
 net_status_t net_status;
 net_config_t net_cfg;
@@ -55,7 +56,9 @@ void net_init(void) {
 
 void net_irq_handler(uint64_t irq) {
     if (irq != net_status.irq) return;
+    common_lock();
     nic_irq();
+    common_unlock();
 }
 
 /* Drains the NIC and dispatches frames. Not reentrant: the IRQ handler and

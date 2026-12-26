@@ -98,9 +98,11 @@ void cmd_logout(void) {
     if (!users_exist()) { terminal_writestring("There are no users. user add <name> makes the first.\n"); return; }
     if (me->pid || aode_active()) { terminal_writestring("Leave the desktop first: aode exit\n"); return; }
     if (me->user) {                             /* nothing of this user's stays, to look at what the next one types */
+        uint64_t flags = process_table_lock();
         int n = process_list(&list);
         for (int i = 0; i < n; i++)
-            if (list[i].is_user && list[i].program == &list[i] && list[i].state != PROC_UNUSED && list[i].user == me->user) signal_post(&list[i], SIGKILL);
+            if (list[i].is_user && list[i].program == &list[i] && process_there(&list[i]) && list[i].user == me->user) signal_post(&list[i], SIGKILL);
+        process_table_unlock(flags);
     }
     clipboard_set("", 0);
     me->user = 0;

@@ -46,7 +46,7 @@ void termclip_key(window_t* win, int k) {
     int copied = k == CTRL_C && copy(t);
     if (k != KEY_PAGEUP && k != KEY_PAGEDOWN) terminal_select_none(t);
     if (copied) return;
-    if (k == CTRL_C && t->foreground) { signal_post(process_get(t->foreground), SIGINT); return; }
+    if (k == CTRL_C && t->foreground) { signal_send(t->foreground, SIGINT); return; }
     if (k == CTRL_V) { pasting = t; paste_at = 0; }
     else keyboard_give(t, k);
 }

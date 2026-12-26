@@ -6,7 +6,8 @@
 #include "terminal.h"
 
 process_t* processes;
-int process_slots;              /* 0: the clock already runs, but there is no table yet */
+spinlock_t process_table = SPINLOCK(LOCK_PROCESSES);
+volatile int process_slots;              /* 0: the clock already runs, but there is no table yet */
 
 void process_set_foreground(uint64_t pid) {
     terminal_current()->foreground = pid;
@@ -26,12 +27,14 @@ void process_init(void) {
     processes = (process_t*)(uintptr_t)pmm_alloc_pages((size + PAGE_SIZE - 1) / PAGE_SIZE);
     if (!processes) panic("No memory for the processes");
     memset(processes, 0, size);
+    for (int i = 0; i < MAX_PROCESSES; i++) processes[i].lock.rank = LOCK_THREAD;
     process_slots = 1;
 
     /* Create kernel process (PID 0) - represents current execution */
     process_t* p = &processes[0];
     p->pid = 0;
     p->state = PROC_RUNNING;
+    p->common = 1;              /* it has had it from the start */
     strcpy(p->name, "kernel");
     p->is_user = 0;
     p->term = 0;
@@ -67,9 +70,14 @@ int process_may_end(const process_t* p) {
     return user == 0 || p->user == user;
 }
 
+uint64_t process_table_lock(void) { return spin_lock(&process_table); }
+void process_table_unlock(uint64_t flags) { spin_unlock(&process_table, flags); }
+
+int process_there(const process_t* p) { return p->state != PROC_UNUSED && p->state != PROC_LEAVING; }
+
 process_t* process_get(uint64_t pid) {
     for (int i = 0; i < process_slots; i++) {
-        if (processes[i].state != PROC_UNUSED && processes[i].pid == pid && processes[i].program == &processes[i]) {
+        if (process_there(&processes[i]) && processes[i].pid == pid && processes[i].program == &processes[i]) {
             return &processes[i];
         }
     }

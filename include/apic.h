@@ -5,6 +5,7 @@
 
 #define APIC_INIT  0x500                    /* to apic_send(), or a vector */
 #define APIC_START 0x600                    /* | the number of the page to start in */
+#define APIC_NMI   0x400                    /* an interrupt that nobody can turn off */
 
 int  apic_enable(void);                     /* on the processor that asks: 0, or -1 if it has none */
 uint32_t apic_id(void);

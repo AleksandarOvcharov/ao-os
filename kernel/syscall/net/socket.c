@@ -3,7 +3,6 @@
 #include "ksignal.h"
 #include "thread.h"
 #include "timer.h"
-#include "entropy.h"
 
 #define KIND_MAX 64             /* sockets of one kind: the stack has no more of any (TCP_MAX_CONNS) */
 
@@ -19,11 +18,11 @@ uint64_t sock_pid(void) {
 int net_socket_use(int sock, int alone) {
     process_t *me = thread_current(), *list;
     int n = process_list(&list), taken = 0;
-    uint64_t flags = arch_irq_save();
+    uint64_t flags = process_table_lock();
     for (int i = 0; i < n; i++)
-        taken |= (alone || sock_is_tls(sock)) && &list[i] != me && list[i].program == me->program && list[i].state != PROC_TERMINATED && list[i].socket == sock + 1;
+        taken |= (alone || sock_is_tls(sock)) && &list[i] != me && list[i].program == me->program && process_there(&list[i]) && list[i].state != PROC_TERMINATED && list[i].socket == sock + 1;
     if (!taken) me->socket = sock + 1;
-    arch_irq_restore(flags);
+    process_table_unlock(flags);
     return taken ? -1 : 0;
 }
 

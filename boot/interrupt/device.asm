@@ -11,6 +11,7 @@ device_handler_ %+ n:
     mov rsi, n
     call schedule_device
     mov rsp, rax                ; what waited for the device may go on at once
+    call schedule_done
     LEAVE_KERNEL
 %assign n n + 1
 %endrep

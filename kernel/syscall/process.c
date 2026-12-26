@@ -41,40 +41,43 @@ int sys_waitpid(int pid, uint64_t status_addr, int options) {
 
 /* A program may signal itself and its children. Signal 0 only asks. */
 int sys_kill(int pid, int sig) {
-    process_t* self = process_get_current();
-    process_t* target = pid > 0 ? process_get((uint64_t)pid) : 0;
-    if (!target || (target != self && target->parent_pid != self->pid)) return -1;
-    if (sig < 0 || sig >= SIG_MAX) return -1;
-    if (sig) signal_post(target, sig);
-    return 0;
+    if (pid <= 0 || sig < 0 || sig >= SIG_MAX) return -1;
+    const process_t* self = process_get_current();
+    uint64_t flags = process_table_lock();
+    process_t* target = process_get((uint64_t)pid);
+    int may = target && (target == self || target->parent_pid == self->pid);
+    if (may && sig) signal_post(target, sig);
+    process_table_unlock(flags);
+    return may ? 0 : -1;
 }
 
 int sys_processes(uint64_t out_addr, int max, uint64_t usage_addr) {
     if (max < 0 || max > MAX_PROCESSES) max = MAX_PROCESSES;
     if (!user_out_ok(out_addr, (uint64_t)max * sizeof(ao_process_t))) return -1;
     if (usage_addr && !user_out_ok(usage_addr, sizeof(ao_usage_t))) return -1;
-    uint64_t flags = arch_irq_save();
     process_t* list;
-    int all = process_list(&list), n = 0, failed = 0;
+    int all = process_list(&list), n = 0;
     process_charge();
     ao_usage_t usage = { arch_cycles() * (uint64_t)cpu_count, (uint32_t)(pmm_get_total_pages() * 4), (uint32_t)(pmm_get_free_pages() * 4) };
     for (int i = 0; i < all && n < max; i++) {
         process_t* p = &list[i];
-        if (p->state == PROC_UNUSED || p->state == PROC_TERMINATED || p->program != p) continue;
+        uint64_t flags = process_table_lock();
+        int there = process_there(p) && p->state != PROC_TERMINATED && p->program == p;
         ao_process_t it = { p->cpu_time, (uint32_t)p->pid, p->page_count * 4, !p->is_user, "" };
         memcpy(it.name, p->name, sizeof it.name);
-        failed |= copy_to_user(out_addr + (uint64_t)n++ * sizeof it, &it, sizeof it);
+        process_table_unlock(flags);
+        if (there && copy_to_user(out_addr + (uint64_t)n++ * sizeof it, &it, sizeof it) != 0) return -1;
     }
-    if (usage_addr) failed |= copy_to_user(usage_addr, &usage, sizeof usage);
-    arch_irq_restore(flags);
-    return failed ? -1 : n;
+    return usage_addr && copy_to_user(usage_addr, &usage, sizeof usage) != 0 ? -1 : n;
 }
 
 /* The person at the keyboard may end every program; one in the background may only signal its children (SYS_KILL). */
 int sys_end_process(int pid) {
-    process_t* target = pid > 0 ? process_get((uint64_t)pid) : 0;
     if (aode_has_window() ? !aode_has_keys() : !process_is_foreground(process_get_current()->pid)) return -1;
-    if (!target || !target->is_user || target->state == PROC_TERMINATED || !process_may_end(target)) return -1;
-    signal_post(target, SIGKILL);
-    return 0;
+    uint64_t flags = process_table_lock();
+    process_t* target = pid > 0 ? process_get((uint64_t)pid) : 0;
+    int may = target && target->is_user && target->state != PROC_TERMINATED && process_may_end(target);
+    if (may) signal_post(target, SIGKILL);
+    process_table_unlock(flags);
+    return may ? 0 : -1;
 }

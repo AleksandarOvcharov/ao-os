@@ -17,7 +17,7 @@ static uint64_t since, ran;                     /* when a sleep was over, and ho
 static void sleep(const void* what) {
     ran += arch_cycles() - since;
     if (ran > TURN) { ran = 0; process_yield(); }
-    else process_sleep_urgent(what, 1);         /* not longer: an interrupt may get lost */
+    else process_sleep_urgent(what, 1, 0);      /* not longer: an interrupt may get lost */
     since = arch_cycles();
 }
 
@@ -28,7 +28,7 @@ int disk_pause(stopwatch_t* t, int ms, volatile int* rang) {
     else if (!(flags & INTERRUPTS)) ps2_poll();
     else if (rang) sleep((const void*)rang);
     else if (arch_cycles() - t->cycles > SHORT && process_others_ready()) sleep(t);
-    else kernel_hand_over();
+    else common_hand_over();
     arch_irq_restore(flags);
     return 0;
 }

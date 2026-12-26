@@ -41,6 +41,6 @@ int window_pop_key(window_t* win) {
 void window_ask_close(window_t* win) {
     if (!win->pid) { wm_minimize(win->id); return; }
     if (win->term) { termwin_ask_close(win); return; }
-    signal_post(process_get(win->pid), win->closing ? SIGKILL : SIGTERM);
+    signal_send(win->pid, win->closing ? SIGKILL : SIGTERM);
     win->closing = 1;
 }

@@ -48,7 +48,6 @@ ISR_ERR   21    ; Control Protection Exception
 ; We save all general-purpose registers and pass a pointer to the C handler.
 
 extern exception_handler
-extern kernel_enter
 
 isr_common_stub:
     KERNEL_FLAGS
@@ -73,17 +72,11 @@ isr_common_stub:
     mov rax, cr2
     push rax
 
-    call kernel_enter
-
     ; Pass pointer to this register frame as argument to C handler
     mov rdi, rsp
     call exception_handler      ; returns only when a program's page has got its memory
 
     add  rsp, 8                 ; cr2
-    test byte [rsp + 18 * 8], 3 ; cs: it may have been the kernel that touched the page
-    jz   .stay
-    call kernel_leave
-.stay:
     pop r15
     pop r14
     pop r13

@@ -35,7 +35,7 @@ void cmd_ps(void) {
     terminal_writestring("PID  PPID STATE       NAME\n");
     terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
     for (int i = 0; i < max; i++) {
-        if (list[i].state == PROC_UNUSED) continue;
+        if (!process_there(&list[i])) continue;
         char num[12], tmp[12];
         int n = (int)list[i].pid, len = 0, pos = 0;
         do { tmp[len++] = (char)('0' + n % 10); n /= 10; } while (n > 0);
@@ -74,17 +74,12 @@ void cmd_kill(const char* args) {
         terminal_writestring("Cannot kill kernel process\n");
         return;
     }
+    uint64_t flags = process_table_lock();
     process_t* target = process_get((uint64_t)pid);
-    if (!target || target->state == PROC_TERMINATED) {
-        terminal_writestring("No such process\n");
-        return;
-    }
-    if (!process_may_end(target)) {
-        terminal_writestring("It belongs to another user\n");
-        return;
-    }
+    int there = target && target->state != PROC_TERMINATED, may = there && process_may_end(target);
     /* The process dies when it next returns to user mode or leaves a wait, not
      * in the middle of a file or network operation. */
-    signal_post(target, SIGKILL);
-    terminal_writestring("Process killed\n");
+    if (may) signal_post(target, SIGKILL);
+    process_table_unlock(flags);
+    terminal_writestring(may ? "Process killed\n" : there ? "It belongs to another user\n" : "No such process\n");
 }

@@ -1,7 +1,6 @@
 /* The fs_* interface: chooses the root filesystem and forwards to the VFS. */
 #include "fs_internal.h"
 #include "disk.h"
-#include "entropy.h"
 #include "partition.h"
 #include "thread.h"
 
@@ -11,16 +10,22 @@
  * it finds the filesystem in its own current directory. */
 static process_t* lock_owner;
 static int lock_depth;
+static uint32_t next_turn, turn;                   /* in the order they came: the first that looks would often be who had it last */
+static const char seats[MAX_PROCESSES];            /* where each of those who wait sleeps */
+static spinlock_t lock = SPINLOCK(LOCK_MUTEX);     /* for all of these */
 
-int fs_try_lock(void) {
+static int take(int wait) {
     process_t* me = thread_current();
-    uint64_t flags = arch_irq_save();
-    int mine = lock_depth == 0 || lock_owner == me;
-    if (mine) {
+    uint64_t flags = spin_lock(&lock);
+    int mine = lock_owner == me || turn == next_turn || wait;
+    if (mine && lock_owner != me) {
+        uint32_t my_turn = next_turn++;
+        me->holds++;                               /* it is not ended while it has the lock, or waits for it */
+        while (turn != my_turn) process_wait_on(&seats[my_turn % MAX_PROCESSES], &lock);
         lock_owner = me;
-        if (lock_depth++ == 0) me->holds++;        /* it is not ended while it has the lock */
     }
-    arch_irq_restore(flags);
+    if (mine) lock_depth++;
+    spin_unlock(&lock, flags);
     if (mine && lock_depth == 1) {
         removable_update();
         if (fs_go(me->program->cwd) != 0) vfs_go("/");      /* it is gone: fs_cwd_lost() */
@@ -28,21 +33,17 @@ int fs_try_lock(void) {
     return mine;
 }
 
-void fs_lock(void) {
-    while (!fs_try_lock()) {
-        uint64_t flags = arch_irq_save();
-        if (lock_depth) process_wait_on(&lock_depth);
-        arch_irq_restore(flags);
-    }
-}
+int fs_try_lock(void) { return take(0); }
+void fs_lock(void) { take(1); }
 
 void fs_unlock(void) {
-    uint64_t flags = arch_irq_save();
+    uint64_t flags = spin_lock(&lock);
     if (--lock_depth == 0) {
         lock_owner->holds--;
-        process_wake_all(&lock_depth);
+        lock_owner = 0;
+        process_wake_all(&seats[++turn % MAX_PROCESSES]);
     }
-    arch_irq_restore(flags);
+    spin_unlock(&lock, flags);
 }
 
 static const vfs_ops_t* root = &ramfs_ops;
@@ -96,11 +97,18 @@ int fs_go(const char* dir) {
     return strcmp(vfs_getcwd(), dir) == 0 ? 0 : vfs_go(dir);
 }
 
+/* Another thread may be starting a program, which gets it too. */
+static void set_cwd(const char* dir) {
+    uint64_t flags = process_table_lock();
+    strcpy(process_get_current()->cwd, dir);
+    process_table_unlock(flags);
+}
+
 int fs_cwd_lost(void) {
     char* cwd = process_get_current()->cwd;
     fs_lock();
     int lost = strcmp(vfs_getcwd(), cwd) != 0;
-    if (lost) strcpy(cwd, "/");
+    if (lost) set_cwd("/");
     fs_unlock();
     return lost;
 }
@@ -196,7 +204,7 @@ int fs_rename(const char* path, const char* name) {
 int fs_chdir(const char* name) {
     fs_lock();
     int r = vfs_chdir(name);
-    if (r == 0) strcpy(process_get_current()->cwd, vfs_getcwd());
+    if (r == 0) set_cwd(vfs_getcwd());
     fs_unlock();
     return r;
 }

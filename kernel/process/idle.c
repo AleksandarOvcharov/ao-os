@@ -5,7 +5,7 @@ void process_idle_main(void) {
     asm volatile("cli");                /* nothing may get ready between looking and halting */
     for (;;) {
         process_yield();
-        cpu_clock(0);                   /* cpu_nudge() wakes it */
+        cpu_clock(0);                   /* queue_add() wakes it */
         cpu_halt();
         cpu_clock(1);
     }
@@ -16,7 +16,9 @@ void process_init_idle(cpu_t* cpu, uint8_t* memory) {
     uint8_t* stack = memory + PAGE_SIZE;
     vmm_guard_page(memory);
     strcpy(p->name, "idle");
-    p->state = PROC_READY;
+    p->state = PROC_RUNNING;
+    p->lock.rank = LOCK_THREAD;
+    cpu->queue.rank = LOCK_QUEUE;
     p->kernel_stack = stack;
     p->kernel_stack_top = (uint64_t)(uintptr_t)stack + PROCESS_KERNEL_STACK_SIZE;
     p->cr3 = vmm_get_kernel_cr3();

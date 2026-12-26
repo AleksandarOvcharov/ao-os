@@ -17,11 +17,9 @@ int thread_start(uint64_t entry, uint64_t a, uint64_t b);
 int thread_join(uint64_t tid, int* code);
 void thread_exit(int code) __attribute__((noreturn));   /* the last one ends the program */
 
-/* t, which runs here or never will, is over; with it, or as soon as each notices, all of its program.
+/* This thread is over; with it, or as soon as each notices, all of its program.
  * Call with interrupts off and then leave: it runs no further once switched. */
-void thread_end_program(process_t* t, int code);
-void thread_over(process_t* t, int code);               /* only this one */
-int thread_siblings(const process_t* p);                /* 1 if a thread of p, dead or alive, is still on a processor */
+void thread_end_program(int code);
 
 /* Waiting for a word of memory to change, for locks in programs. ticks 0: for ever.
  * 0 woken (or for no reason: look again), 1 it was not value, -1 no such memory, -2 the time is over. */

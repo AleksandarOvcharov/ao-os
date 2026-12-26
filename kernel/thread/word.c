@@ -13,7 +13,7 @@ int thread_wait_word(uint64_t addr, uint32_t value, uint64_t ticks) {
     uint64_t flags = arch_irq_save();       /* nobody can change it and wake us between the look and the sleep */
     uint64_t place = place_of(addr);
     int result = !place ? -1 : *(volatile uint32_t*)(uintptr_t)place != value;
-    if (result == 0 && process_wait_on_for((const void*)(uintptr_t)place, ticks) != 0) result = -2;
+    if (result == 0 && process_wait_on_for((const void*)(uintptr_t)place, ticks, 0) != 0) result = -2;
     arch_irq_restore(flags);
     signal_interrupted();
     return result;

@@ -4,6 +4,7 @@
 #include "vga.h"
 #include "timer.h"
 #include "ksignal.h"
+#include "smp.h"
 #include "thread.h"
 
 int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) {
@@ -283,7 +284,7 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
 
 /* int 0x80 (boot/interrupt/syscall.asm). */
 void syscall_entry(cpu_context_t* ctx) {
-    if (thread_current()->state == PROC_TERMINATED) process_yield();       /* killed by another processor: does not return */
+    common_lock();
     if (ctx->rax == SYS_SIGRETURN) {        /* replaces the whole context */
         if (signal_return(ctx) != 0) process_exit(128 + SIGKILL);
     } else {
@@ -293,4 +294,5 @@ void syscall_entry(cpu_context_t* ctx) {
     asm volatile("cli");                    /* iretq turns them back on */
     int fatal = signal_deliver(ctx);
     if (fatal) process_exit(128 + fatal);
+    common_unlock();
 }

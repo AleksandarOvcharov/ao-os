@@ -1,6 +1,5 @@
 /* AODE: starting the desktop, its main loop and its end */
 #include "../wm/wm.h"
-#include "entropy.h"
 #include "fs.h"
 #include "gfx.h"
 #include "keyboard.h"
@@ -52,15 +51,14 @@ int aode_start(void) {
     active = 1;
     keyboard_redirect(1);
 
-    uint64_t flags = arch_irq_save();           /* it is ready to run at once */
     process_t* p = process_create("aode", (uint64_t)(uintptr_t)desktop_main, 0);
     if (p) {
         p->urgent = 1;
         strcpy(p->cwd, p->home);
         process_detach(p->pid);
+        process_activate(p->pid);
+        return 0;
     }
-    arch_irq_restore(flags);
-    if (p) return 0;
 
     termwin_close();
     keyboard_redirect(0);

@@ -49,22 +49,22 @@ void process_cleanup(process_t* p) {
 
 /* Claims the slot in the same step as finding it: the shell and a program
  * can both be creating a process, and the scheduler may switch between. */
-process_t* process_claim_slot(const char* name) {
-    uint64_t fl = arch_irq_save();
+process_t* process_claim_slot(const char* name, process_t* program) {
+    uint64_t fl = spin_lock(&process_table);
     int slot = 1;
     while (slot < MAX_PROCESSES && processes[slot].state != PROC_UNUSED) slot++;
     if (slot == MAX_PROCESSES) {
-        arch_irq_restore(fl);
+        spin_unlock(&process_table, fl);
         klog_error("No free process slots");
         return 0;
     }
     process_t* p = &processes[slot];
-    memset(p, 0, sizeof *p);
+    memset((uint8_t*)p + sizeof p->lock, 0, sizeof *p - sizeof p->lock);
     p->state = PROC_LOADING;
     p->pid = next_pid++;
-    p->program = p;
+    p->program = program ? program : p;
     if (slot >= process_slots) process_slots = slot + 1;
-    arch_irq_restore(fl);
+    spin_unlock(&process_table, fl);
 
     strncpy(p->name, name, 31);
     p->kernel_stack = (uint8_t*)(uintptr_t)(STACKS_AT + (uint64_t)slot * STACK_STEP + PAGE_SIZE);
@@ -79,10 +79,12 @@ void process_free_slot(process_t* p) {
     pmm_free_pages(p->piece, p->piece_pages);
     p->piece_pages = 0;
     stack_free(p);
+    uint64_t fl = spin_lock(&process_table);
     p->program = 0;
     p->pid = 0;
     p->detached = 0;
     p->state = PROC_UNUSED;
+    spin_unlock(&process_table, fl);
 }
 
 /* On its kernel stack, as if an interrupt had just come at the entry. */
@@ -97,12 +99,16 @@ cpu_context_t* process_first_context(process_t* p, uint64_t entry) {
 }
 
 process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
-    process_t* p = process_claim_slot(name);
+    process_t* p = process_claim_slot(name, 0);
     if (!p) return 0;
     const process_t* parent = current_process;
+    uint64_t fl = spin_lock(&process_table);
     p->parent_pid = parent->pid;
-    p->term = parent->term;
+    p->term = parent->term;                     /* or it is gone already: termwin_gone() */
+    strcpy(p->cwd, parent->cwd);
+    spin_unlock(&process_table, fl);
     p->threads = 1;
+    p->common = !is_user;
     p->is_user = is_user;
     p->cr3 = is_user ? vmm_create_address_space() : vmm_get_kernel_cr3();
     if (!p->cr3) {
@@ -111,7 +117,6 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
         return 0;
     }
     for (int i = 0; i < HANDLES_STD; i++) p->handles[i].kind = HANDLE_TERMINAL;
-    strcpy(p->cwd, parent->cwd);
     strcpy(p->home, parent->home);
     p->user = parent->user;
 
@@ -132,21 +137,14 @@ process_t* process_create(const char* name, uint64_t entry_point, int is_user) {
         ctx->rsp = p->kernel_stack_top - 8;   /* as after a call; the entry must end with process_exit() */
     }
 
-    /* User processes aren't schedulable yet - the caller (aob_start)
-     * still has to map and write the code/API/argv pages after
-     * this returns. Marking PROC_READY here would let the preemptible
-     * scheduler switch to this process (entering ring 3 at its entry
-     * point) before any of that setup has run, faulting on an
-     * unmapped/not-yet-user-accessible code page. process_activate()
-     * flips it to PROC_READY once setup actually finishes. Kernel
-     * processes do no such setup, so they're ready immediately. */
-    if (!is_user) process_ready(p);
-
     serial_writestring("[INFO]  Process created\n");     /* on the screen it would land on the prompt */
     return p;
 }
 
+/* Not before: with several processors it would run while its memory is still being filled. */
 void process_activate(uint64_t pid) {
+    uint64_t fl = spin_lock(&process_table);
     process_t* p = process_get(pid);
     if (p && p->state == PROC_LOADING) process_ready(p);
+    spin_unlock(&process_table, fl);
 }
