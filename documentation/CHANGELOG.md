@@ -17,7 +17,7 @@ All notable changes to AO OS will be documented in this file.
 - TCP does not start slowly again for each piece that a program sends.
 - Fixed: a TCP connection ended when the network card was busy for a moment. The data is sent again now.
 - Fixed: the first processor was not told to forget pages that others had given back.
-- Tests: `make test-quick` for while one works, a stress test and TLS sessions in QEMU, disks that interrupt, and `make test-qemu-big` with 1 to 8 GB. The tests in QEMU type faster and do not wait for this computer's disk: a start takes 3 s instead of 7.
+- Tests: `make test-quick` for while one works, a stress test and TLS sessions in QEMU, disks that interrupt, and `make test-qemu-big` with 1 to 8 GB. The tests in QEMU type faster and do not wait for this computer's disk: a start takes 3 s instead of 7, and the parts of the network test run at the same time.
 
 ## Unreleased - Hardware
 

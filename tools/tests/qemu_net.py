@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The network under QEMU: IPv6 through a router (QEMU's own), between two computers without one, many connections at once, TLS and its sessions, the firewall, and the settings.
 
-Needs what qemu_files.py needs, ::1 on this computer, and openssl for the part tls. Usage: python tools/tests/qemu_net.py [part ...]
+Needs what qemu_files.py needs, ::1 on this computer, and openssl for the part tls. Usage: python tools/tests/qemu_net.py [router|two|sockets|tls|firewall|config]
 """
 import http.server, os, re, shutil, socket, ssl, subprocess, sys, threading, time
-import qemu_files
+import qemu_aode, qemu_files
 from qemu_files import ROOT, SYMS, Qemu, program
 
 PORT = 5841                                    # and the next ones, two for each part
@@ -301,15 +301,14 @@ def tls():
 
 PARTS = [router, two, sockets, tls, firewall, config]
 
-def main():
+def run(part):
     SYMS.update(qemu_files.kernel_symbols())
-    qemu_files.OUT = os.path.join(ROOT, "build", "qemu-net" + "-".join([""] + sys.argv[1:]))
+    qemu_files.OUT = os.path.join(ROOT, "build", "qemu-net-" + part.__name__)
     files = {"UDPPING AOB": program("udpping"), "SOCKETS AOB": program("sockets"), "TLS     AOB": program("tls"), "LONG    TXT": LONG}
     files.update({n.upper().ljust(8) + "AOB": program("../../../examples/" + n, called=n) for n in ("fetch", "httpd", "udpecho")})
-    wanted = [p for p in PARTS if p.__name__ in sys.argv[1:] or len(sys.argv) == 1]
     qemu_files.make_disk(os.path.join(qemu_files.OUT, "user.img"), files)
-    for part in wanted: part()
-    return 1 if failed or not wanted else 0
+    part()
+    return 1 if failed else 0
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(qemu_aode.main(PARTS, run, __file__))
