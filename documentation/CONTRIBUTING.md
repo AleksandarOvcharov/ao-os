@@ -77,7 +77,7 @@ make run
 | `test-qemu-smp` | 1, 2, 4 and 8 processors: speed, many processes at once, killing one that runs elsewhere |
 | `test-qemu-memory` | program files, also damaged ones, and what a program may do; memory at the first touch, mappings, what ends a program, running out, and the kernel's own protection |
 | `test-qemu-net` | IPv6 through a router, and between two computers without one; many connections at once; the firewall; the settings |
-| `test-qemu-hardware` | switching off and restarting, on two chipsets |
+| `test-qemu-hardware` | switching off and restarting on two chipsets, which driver has which device, and what is heard when programs play |
 | `test-qemu-process` | threads, locks, pipes, what children have as input and output, the C library, shared memory, services, how programs with threads end; with 1 and 4 processors |
 | `test-qemu-usb` | USB keyboard, mouse, sticks and hubs, pulling them out, and starting from a stick |
 

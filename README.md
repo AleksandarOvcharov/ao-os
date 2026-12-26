@@ -16,6 +16,7 @@ A 64-bit x86-64 operating system written in C and Assembly with a custom bootloa
 - **System folders**: `/bin`, `/etc`, `/dev`, `/proc`, `/tmp`, `/usb` and `/user` (see *Folders* below); system files cannot be deleted by mistake
 - **UEFI and laptops**: `make usb` builds an image that starts on a BIOS and on UEFI; eMMC and NVMe storage; a clock without the old PIT (see *Laptops*)
 - **IOMMU** (Intel VT-d): a device reaches only the memory its driver gives it, and nothing without a driver; `sysinfo` shows whether it is on and what it has stopped
+- **Sound**: Intel HD Audio, several programs at once, `play` for `.wav` files
 - **USB**: keyboards, mice, hubs, and sticks and disks that show up at `/usb` when plugged in (`lsusb`); needs a USB 3 (xHCI) controller
 - **FAT12/FAT16/FAT32 Filesystems**: Auto-detected, persistent read/write storage with subdirectories and long file names, Cyrillic included
 - **ext4**: AO OS can be installed on it, and Linux disks on USB, with the journal; ext2 and ext3 for reading (`documentation/EXT4.md`)
@@ -67,7 +68,7 @@ make test-browser         # The browser's addresses, pages and search results
 make test-apps            # What the programs work out: sums, tables, pictures, days, games
 make test-qemu-disk # Large files on each kind of disk, how fast, and whether others can work meanwhile, in QEMU
 make test-qemu-net # IPv6, many connections at once, the firewall and the settings, in QEMU
-make test-qemu-hardware # Switching off and restarting, in QEMU
+make test-qemu-hardware # Switching off and restarting, which driver has what, and sound, in QEMU
 make test-qemu # File, memory and process calls, UTF-8 files and a slow disk, in QEMU
 make test-qemu-aode # Uses the desktop with mouse and keyboard in QEMU
 make test-qemu-usb # USB keyboard, mouse, sticks and hubs in QEMU, and starting from a stick
@@ -182,7 +183,8 @@ It was made for the Geo GeoBook 2e (Celeron N3450, 4 GB, 64 GB eMMC, 1366x768), 
 | USB keyboard, mouse, sticks | works in QEMU (xHCI) |
 | Built-in keyboard | only if the laptop presents it as PS/2 |
 | Touchpad (probably SYNA3602, on I2C) | no driver: use a USB mouse |
-| Wi-Fi (probably Realtek RTL8821CE), Bluetooth, sound, battery, sleep | no drivers |
+| Sound | only if it is HD Audio; many laptops of this kind have it on I2S, which has no driver |
+| Wi-Fi (probably Realtek RTL8821CE), Bluetooth, battery, sleep | no drivers |
 | `shutdown` | switches off as the firmware says (ACPI): works in QEMU |
 
 ## TLS
@@ -242,7 +244,7 @@ Programs are C files built into `.aob` files (`make host-tools` once, then):
 make -C examples
 ```
 
-Programs that every installation gets are in `apps/` (`browser.aob`, `files.aob`, `notepad.aob`, `settings.aob`, `fm.aob`, `more.aob`, `grep.aob`, `sort.aob`, `head.aob`, `tail.aob`, `wc.aob`, `find.aob`, `service.aob`, `snake.aob`, `paint.aob`, `calculator.aob`, `clock.aob`, `tasks.aob`, `todo.aob`, `planner.aob`, `sheet.aob`, `weather.aob`, `mines.aob`, `blocks.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file in `apps/terminal/` or `apps/window/`, or a folder with a `main.c` if it has several; `documentation/AODE_APPS.md` shows how to give it a window.
+Programs that every installation gets are in `apps/` (`browser.aob`, `files.aob`, `notepad.aob`, `settings.aob`, `fm.aob`, `more.aob`, `grep.aob`, `sort.aob`, `head.aob`, `play.aob`, `tail.aob`, `wc.aob`, `find.aob`, `service.aob`, `snake.aob`, `paint.aob`, `calculator.aob`, `clock.aob`, `tasks.aob`, `todo.aob`, `planner.aob`, `sheet.aob`, `weather.aob`, `mines.aob`, `blocks.aob`): the installer copies them to the new disk, and a live system has them in RAM. To add one, put a `.c` file in `apps/terminal/` or `apps/window/`, or a folder with a `main.c` if it has several; `documentation/AODE_APPS.md` shows how to give it a window.
 
 The network examples in `examples/` (copy their `.aob` files to a disk AO OS can read):
 
@@ -365,6 +367,7 @@ version's. The folders and the programs that come with AO OS cannot be deleted, 
 - `cd [dirname]` / `pwd` - Navigate and display the current directory
 - `mount <type> <path>` / `umount <path>` / `mounts` - Manage and list VFS mounts
 - `lsusb` - List USB devices; sticks are at `/usb`, `/usb2` and `/usb3`
+- `volume [0-100]` - Show or set how loud it is; `play <file.wav>` plays sound files
 - `lspci` - List the devices on PCI and which driver has them (`-`: none)
 - `cat /proc/processes`, `cat /proc/cpus`, `cat /dev/null`, `cat /dev/random` - Use pseudo-filesystems and devices
 - `aode` - Start the desktop; `aode exit` leaves it, `aode boot on` or `off` sets whether it starts at boot
@@ -448,6 +451,7 @@ AO OS implements a preemptive multitasking kernel with ring 0/ring 3 separation:
 - USB: only xHCI controllers (computers since about 2012). Sticks need FAT12/16/32, not exFAT or NTFS, and
   512-byte sectors; only the first FAT or ext4 partition is used, in an MBR or a GPT. ext4 survives that; ext2 and ext3 are read only. Pulling a stick out during a write can damage its files.
   It is slower than the hardware allows, and a hub works at USB 2 speed
+- Sound: only HD Audio (most computers since 2004), without HDMI and without recording. Chips that need more than the standard says stay silent. The volume is 70% after each start; no MP3
 - When the computer's own disk has AO OS too, one started from a stick uses, and installs to, the computer's disk
 - One network card; UDP datagrams are limited to one Ethernet frame (1472 bytes, 1232 to an IPv6 address; no IP fragments)
 - IPv6 addresses come from what routers announce (SLAAC): there is no DHCPv6, and only one router is used at a time. They are random and new at each start. TCP over IPv6 sends at most 1220 bytes in a packet, which every path carries, instead of finding out how much fits

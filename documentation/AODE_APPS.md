@@ -128,6 +128,8 @@ void _start(void) {
 - `ui_list_t` is a list with a scroll bar; see `apps/window/files/main.c`.
 - `UI_FACE`, `UI_TEXT` and the like follow the dark setting; `UI_COLOR(light, dark)` does it for a color of your own.
 - `ui_every = 100` makes `ui_wait` give a `UI_TICK` every 100 hundredths of a second. `ui_moves = 1` gives all moves of the mouse.
+- `ao_sound(frames, count)` plays 48000 frames of two 16-bit numbers a second, together with what other programs play; `ao_sound_wait` waits until
+  all was heard and `ao_volume` sets how loud it is (`include/ao/sound.h`). `ao_beep` uses the same when there is HD Audio.
 - `ao_time`, `ao_beep(hz, hundredths)`, `ao_rename`, `ao_disk`, `ao_processes`, `ao_end_process` and `ao_dark` are in `include/ao/`.
 - `ao_print` goes to the terminal, not to the window.
 

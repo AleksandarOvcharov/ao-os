@@ -85,6 +85,8 @@
 #define SYS_CONNECTSTART 80
 #define SYS_SOCKOPTION  81
 #define SYS_POLL        82
+#define SYS_SOUND       83
+#define SYS_VOLUME      84
 
 #define AO_FOREVER      0xFFFFFFFFu     /* instead of a number of ticks */
 

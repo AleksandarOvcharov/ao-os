@@ -176,6 +176,12 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         case SYS_BEEP:
             return sys_beep((int)arg1, (int)arg2);
 
+        case SYS_SOUND:
+            return sys_sound(arg1, (uint32_t)arg2);
+
+        case SYS_VOLUME:
+            return sys_volume((int)arg1);
+
         case SYS_DARK:
             return aode_dark();
 

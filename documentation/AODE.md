@@ -116,7 +116,7 @@ Phases 1 to 5 are the core. After phase 6 it is a usable desktop.
 - 32 processes and threads in total, the desktop included.
 - Latin and Cyrillic letters only.
 - The search knows the first 250 files and folders of the disk, and paths of up to 63 letters.
-- The battery sign says only whether there is one; there is no sound driver besides the beep.
+- The battery sign says only whether there is one; only HD Audio makes sound.
 - No drag and drop. Pictures are `.bmp` only. The clipboard holds text only. In the terminal the mouse selects while the shell
   or the editor is in front, not while a program is: its mouse events are the program's.
 - A program that is busy without sleeping holds the processor for 50 ms at a

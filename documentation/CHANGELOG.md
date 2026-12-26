@@ -5,6 +5,8 @@ All notable changes to AO OS will be documented in this file.
 ## Unreleased - Hardware
 
 - `shutdown` switches real computers off, not only QEMU: it uses the registers and values from the firmware's tables (ACPI). `reboot` does what they say first, too.
+- Sound: a driver for Intel HD Audio. Programs play with `ao_sound`, several at once; `volume` sets how loud it is, and headphones silence the speakers. Beeps come from there too, as new computers have no PC speaker.
+- New program `play` for `.wav` files of any rate, 8 to 32 bits.
 - `lspci` lists the devices on PCI and which driver has each. The drivers for USB, NVMe, eMMC and network cards get their devices in one place now (`kernel/drivers/pci/driver.c`); a device that its driver gives up cannot reach the memory any more.
 - Tests: how to switch off in `make test-kernel`, and `make test-qemu-hardware`.
 

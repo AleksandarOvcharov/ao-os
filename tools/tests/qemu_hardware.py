@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""What belongs to the computer itself, under QEMU: switching off and restarting, and what lspci says.
+"""What belongs to the computer itself, under QEMU: switching off and restarting, and what lspci says, and sound.
 
 Needs what qemu_files.py needs.
 Usage: python tools/tests/qemu_hardware.py [part]        all parts at once without one
 """
-import os, shutil, subprocess, sys, time
+import array, math, os, shutil, struct, subprocess, sys, time
 
 import qemu_aode, qemu_files
 from aode.screen import Desktop
@@ -51,7 +51,53 @@ def devices(here):
     finally: q.close()
     return q.failed
 
-PARTS = [power, devices]
+def wav(rate, channels, hz, seconds):
+    frames = array.array("h", [int(12000 * math.sin(2 * math.pi * hz * i / rate)) for i in range(int(rate * seconds)) for _ in range(channels)]).tobytes()
+    return b"RIFF" + struct.pack("<I", 36 + len(frames)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, channels, rate, rate * channels * 2, channels * 2, 16) + b"data" + struct.pack("<I", len(frames)) + frames
+
+def pieces(path):
+    """What was played: (seconds, tone, loudest) of each piece between silences."""
+    data = open(path, "rb").read()
+    rate, left = struct.unpack_from("<I", data, 24)[0], array.array("h", data[44:len(data) - len(data) % 4])[::2]
+    found, began, last = [], None, 0
+    for i, s in enumerate(list(left) + [0] * rate):
+        if abs(s) > 100:
+            if began is None: began = i
+            last = i
+        elif began is not None and i - last > rate // 20:
+            part = left[began:last + 1]
+            found.append((len(part) / rate, sum(a < 0 <= b for a, b in zip(part, part[1:])) * rate / max(1, len(part)), max(part)))
+            began = None
+    return found
+
+def sound(here, controller="intel-hda", disk="if=ide,index=1", more=[], folder="/"):
+    """A file and a beep, as they come out of the computer."""
+    out, img = os.path.join(here, controller + ".wav"), os.path.join(here, "user.img")
+    qemu_files.make_disk(img, {"LONG    WAV": wav(44100, 2, 440, 3), "LOW     WAV": wav(8000, 1, 300, 1), "BAD     WAV": b"RIFF????WAVE", "TONE    AOB": qemu_files.program("tone")})
+    q = start(here, ["-drive", "file=%s,format=raw,%s" % (img, disk), "-audiodev", "wav,id=s,path=" + out, ] + more + ["-device", controller, "-device", "hda-output,audiodev=s"])
+    try:
+        q.wait_boot(); q.type("cd %s\n" % folder)
+        q.say("volume", "Volume: 70%"); q.say("volume 100", "Volume: 100%"); q.say("volume 101", "Usage")
+        q.say("play bad.wav", "not a .wav file")
+        q.say("play long.wav low.wav", "8000 Hz, 16 bits, mono"); time.sleep(3)
+        q.check("the length is right", "0:03, 44100 Hz, 16 bits, stereo" in q.screen())
+        q.type("clear\n"); q.type("tone.aob\n"); q.check("a program beeps, and plays with others", q.wait_for("tone done", 20)); time.sleep(1)
+    finally: q.close()
+    heard = pieces(out)
+    print("     " + ", ".join("%.2f s of %d Hz up to %d" % h for h in heard))
+    near = lambda h, seconds, hz, loud: abs(h[0] - seconds) < 0.02 and abs(h[1] - hz) < hz / 50 and abs(h[2] - loud) < loud / 20
+    q.check("everything was heard once", len(heard) == 3)
+    if len(heard) == 3:
+        q.check("the files, one after the other without a gap", abs(heard[0][0] - 4) < 0.02 and abs(heard[0][1] - 405) < 10 and abs(heard[0][2] - 12000) < 600)
+        q.check("the beep", near(heard[1], 0.5, 1000, 8000))
+        q.check("two programs together", abs(heard[2][0] - 1) < 0.15 and abs(heard[2][2] - 16000) < 800)
+    return q.failed
+
+def sound_newer(here):
+    """The controller of newer chipsets, behind an IOMMU."""
+    return sound(here, "ich9-intel-hda", "if=none,id=u", ["-machine", "q35", "-device", "intel-iommu", "-device", "qemu-xhci", "-device", "usb-storage,drive=u"], "/usb")
+
+PARTS = [power, devices, sound, sound_newer]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)

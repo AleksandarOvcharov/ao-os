@@ -28,6 +28,7 @@
 #include "nvme.h"
 #include "iommu.h"
 #include "smp.h"
+#include "sound.h"
 #include "user.h"
 
 /* Boot flag written by stage2 bootloader at physical 0x7000:
@@ -96,6 +97,8 @@ void kernel_main(void) {
 
     klog_info("Looking for USB devices...");
     usb_init();
+
+    sound_init();
 
     if (random_init() != 0) klog_info("No trustworthy randomness: HTTPS is disabled");
 

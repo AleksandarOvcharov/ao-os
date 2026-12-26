@@ -37,6 +37,7 @@ void cmd_help(void) {
     terminal_writestring("  mounts   - List mounted filesystems\n");
     terminal_writestring("  lsusb    - List USB devices (sticks are at /usb)\n");
     terminal_writestring("  lspci    - List what is in the computer, and the drivers\n");
+    terminal_writestring("  volume   - Show or set how loud it is (usage: volume [0-100])\n");
     terminal_writestring("  install  - Install AO OS to disk\n");
     terminal_writestring("  ls       - List files (usage: ls [folder])\n");
     terminal_writestring("  cat      - Display file contents (usage: cat <filename>)\n");

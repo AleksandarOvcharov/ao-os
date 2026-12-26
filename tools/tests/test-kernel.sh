@@ -1,5 +1,5 @@
 #!/bin/sh
-# Host unit test for paths (kernel/fs/vfs/), page ranges (kernel/memory/pmm.c) scancodes, the editor's text, how to switch off and the headers of programs.
+# Host unit test for paths (kernel/fs/vfs/), page ranges (kernel/memory/pmm.c) scancodes, the editor's text, how to switch off and the headers of programs. Then the sound (kernel/drivers/sound/).
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 if [ -n "${HOST_CC:-}" ]; then CC=$HOST_CC; elif command -v cc >/dev/null 2>&1; then CC=cc; else CC=gcc; fi
@@ -11,3 +11,6 @@ $CC -std=gnu99 -Wall -Wextra -Werror -fno-builtin -DRAMFS_HOST_TEST -I"$ROOT/inc
     "$ROOT/kernel/drivers/iommu/dmar.c" "$ROOT/kernel/drivers/acpi/power.c" "$ROOT/kernel/aob/format.c" \
     -o "$ROOT/build/kernel-host-test"
 "$ROOT/build/kernel-host-test"
+$CC -std=gnu99 -Wall -Wextra -Werror -I"$ROOT/include" "$ROOT/tools/tests/sound_host_test.c" "$ROOT/kernel/drivers/sound/codec.c" "$ROOT/kernel/drivers/sound/sound.c" \
+    -o "$ROOT/build/sound-host-test"
+"$ROOT/build/sound-host-test"

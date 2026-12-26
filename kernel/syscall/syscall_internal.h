@@ -41,7 +41,11 @@ int sys_disk(uint64_t total_addr, uint64_t free_addr);
 
 /* clock.c */
 int sys_time(uint64_t out);
+
+/* sound.c */
 int sys_beep(int hz, int hundredths);
+int sys_sound(uint64_t addr, uint32_t count);
+int sys_volume(int volume);
 
 /* gfx.c */
 int sys_getkey(void);

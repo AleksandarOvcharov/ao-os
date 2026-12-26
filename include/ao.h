@@ -11,6 +11,7 @@
 #include "ao/net.h"
 #include "ao/process.h"
 #include "ao/screen.h"
+#include "ao/sound.h"
 #include "ao/text.h"
 #include "ao/thread.h"
 

@@ -109,6 +109,7 @@ typedef struct process {
     uint32_t may;               /* a program's rights: AOB_READ and so on (aob.h) */
     uint64_t image_start, image_end;    /* code and variables */
     area_t areas[AREAS];
+    uint64_t sound_at;          /* sound.h: where what it plays next goes */
 } process_t;
 
 /* Process management */

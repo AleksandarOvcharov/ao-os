@@ -29,7 +29,7 @@ static inline int ao_uptime(void) {
 /* The date and time of the computer's clock. */
 static inline int ao_time(ao_time_t* out) { return syscall(SYS_TIME, (uintptr_t)out, 0, 0); }
 
-/* A tone of 20..20000 Hz from the PC speaker, for at most 100 hundredths of a second. Returns when it is over. */
+/* A tone of 20..20000 Hz, from the PC speaker if there is no other sound, for at most 100 hundredths of a second. Returns when it is over. */
 static inline int ao_beep(int hz, int hundredths) { return syscall(SYS_BEEP, (uint64_t)hz, (uint64_t)hundredths, 0); }
 
 static inline int ao_sysinfo(char* buf, uint32_t maxlen) {
