@@ -1,7 +1,7 @@
 /* tasks.aob: what is running, how much of the processor and the memory it uses. Delete or the button ends a program. */
 #include "aoui.h"
 
-#define MAX 32
+#define MAX 256         /* as many as there can be */
 #define TOP 92
 
 static ao_process_t now[MAX], before[MAX];

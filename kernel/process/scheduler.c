@@ -25,7 +25,7 @@ void process_ready(process_t* p) {
 static process_t* wake_sleepers(void) {
     process_t* urgent = 0;
     uint64_t now = timer_get_ticks();
-    for (int i = 0; i < MAX_PROCESSES; i++) {
+    for (int i = 0; i < process_slots; i++) {
         int timed = processes[i].state == PROC_SLEEPING || (processes[i].state == PROC_BLOCKED && processes[i].wake_tick);
         if (timed && processes[i].wake_tick <= now) {
             processes[i].wake_tick = 0;
@@ -70,7 +70,7 @@ void process_sleep_ticks(uint64_t ticks) {
 }
 
 int process_others_ready(void) {
-    for (int i = 0; scheduling_enabled && i < MAX_PROCESSES; i++) if (processes[i].state == PROC_READY && !processes[i].on_cpu) return 1;
+    for (int i = 0; scheduling_enabled && i < process_slots; i++) if (processes[i].state == PROC_READY && !processes[i].on_cpu) return 1;
     return 0;
 }
 
@@ -103,7 +103,7 @@ void process_wait_on(const void* what) { process_wait_on_for(what, 0); }
 int process_wake(const void* what, int count) {
     int woken = 0;
     uint64_t flags = arch_irq_save();
-    for (int i = 0; i < MAX_PROCESSES && woken < count; i++) {
+    for (int i = 0; i < process_slots && woken < count; i++) {
         if (processes[i].state != PROC_BLOCKED || processes[i].waits_for != what) continue;
         processes[i].waits_for = 0;         /* it counts once, also if it does not run before the next call */
         process_ready(&processes[i]);
@@ -113,13 +113,13 @@ int process_wake(const void* what, int count) {
     return woken;
 }
 
-void process_wake_all(const void* what) { process_wake(what, MAX_PROCESSES); }
+void process_wake_all(const void* what) { process_wake(what, process_slots); }
 
 /* The next one in turn. The turn is common to all processors, so everyone gets one. */
 static process_t* next_ready(void) {
     static int last;
-    for (int i = 1; i <= MAX_PROCESSES; i++) {
-        int at = (last + i) % MAX_PROCESSES;
+    for (int i = 1; i <= process_slots; i++) {
+        int at = (last + i) % process_slots;
         if (processes[at].state != PROC_READY || processes[at].on_cpu) continue;
         last = at;
         return &processes[at];

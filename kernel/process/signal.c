@@ -24,7 +24,7 @@ void signal_post(process_t* p, int sig) {
         handler != SIG_IGN && !(handler == SIG_DFL && sig == SIGCHLD)) {
         p->sig_pending |= BIT(sig);
         /* The first thread runs the handlers; the others wake only for what ends the program. */
-        for (int i = 1; i < MAX_PROCESSES; i++) {
+        for (int i = 1; i < process_slots; i++) {
             process_t* t = &processes[i];
             if (t->program == p && (t == p || handler == SIG_DFL) && (t->state == PROC_BLOCKED || t->state == PROC_SLEEPING)) process_ready(t);
         }

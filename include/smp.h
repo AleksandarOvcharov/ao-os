@@ -49,6 +49,7 @@ void cpu_nudge(void);           /* something is ready: wakes a processor that ha
 
 /* kernel/smp/flush.c: after a page was taken out of a program's tables. Returns when no other processor
  * remembers it any more. */
+#define TLB_ALL 0               /* a page of the kernel's: it is in the tables of all */
 void tlb_flush_others(uint64_t cr3);
 void tlb_flush_here(void);      /* if this one was asked to. Needs no lock. */
 

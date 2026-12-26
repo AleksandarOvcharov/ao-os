@@ -14,7 +14,7 @@ void process_die(process_t* p, int exit_code) {
     aode_process_gone(p->pid);
 
     /* Orphans go to the kernel, which reaps them without being asked. */
-    for (int i = 1; i < MAX_PROCESSES; i++) {
+    for (int i = 1; i < process_slots; i++) {
         if (processes[i].state != PROC_UNUSED && processes[i].parent_pid == p->pid && processes[i].program == &processes[i]) {
             processes[i].parent_pid = 0;
             processes[i].detached = 1;
@@ -57,7 +57,7 @@ static int can_go(const process_t* p) {
 
 static void release_slot(process_t* p) {
     process_cleanup(p);
-    for (int i = 1; i < MAX_PROCESSES; i++)         /* the threads that nobody waited for, and itself */
+    for (int i = 1; i < process_slots; i++)         /* the threads that nobody waited for, and itself */
         if (processes[i].state != PROC_UNUSED && processes[i].program == p) process_free_slot(&processes[i]);
 }
 
@@ -74,7 +74,7 @@ int process_waitpid(uint64_t pid, int* status, int options) {
         uint64_t fl = arch_irq_save();
         process_t* dead = 0;
         int children = 0;
-        for (int i = 1; i < MAX_PROCESSES && !dead; i++) {
+        for (int i = 1; i < process_slots && !dead; i++) {
             process_t* c = &processes[i];
             if (c->state == PROC_UNUSED || c->program != c || (!any && c->pid != pid)) continue;
             /* A process may only wait for (and so reap) its own children. The
@@ -110,7 +110,7 @@ void process_detach(uint64_t pid) {
 
 int process_reap_terminated(void) {
     int reaped = 0;
-    for (int i = 1; i < MAX_PROCESSES; i++) {
+    for (int i = 1; i < process_slots; i++) {
         uint64_t fl = arch_irq_save();          /* the shell and the desktop both reap */
         if (processes[i].detached && can_go(&processes[i])) {
             release_slot(&processes[i]);

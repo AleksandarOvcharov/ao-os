@@ -11,7 +11,7 @@ void tlb_flush_others(uint64_t cr3) {
     uint64_t flags = arch_irq_save();
     int me = cpu_id();
     for (int i = 0; i < cpu_count; i++) {
-        if (i == me || !cpus[i].online || (cpus[i].current->cr3 & PTE_ADDR_MASK) != (cr3 & PTE_ADDR_MASK)) continue;
+        if (i == me || !cpus[i].online || (cr3 != TLB_ALL && (cpus[i].current->cr3 & PTE_ADDR_MASK) != (cr3 & PTE_ADDR_MASK))) continue;
         cpus[i].flush = 1;
         apic_send(cpus[i].apic_id, VECTOR_FLUSH);
     }

@@ -5,12 +5,36 @@
 
 static uint64_t next_pid = 1;
 
-/* The kernel stacks (PID 0 has the boot stack), each with a page below that is not there */
-static uint8_t kernel_stacks[MAX_PROCESSES][PAGE_SIZE + PROCESS_KERNEL_STACK_SIZE]
-    __attribute__((aligned(PAGE_SIZE)));
+/* Where the kernel stacks are (PID 0 has the boot stack), each with a page below that is not there. Away from
+ * the memory they are made of: the tables for this place are common to all programs, so no other table shows
+ * the page that is missing. A stack has memory while its slot is used. */
+#define STACKS_AT  0xFFFF800010000000ull
+#define STACK_STEP (PAGE_SIZE + PROCESS_KERNEL_STACK_SIZE)
 
+/* Makes the tables, before there is any program. */
 void process_init_stacks(void) {
-    for (int i = 0; i < MAX_PROCESSES; i++) vmm_guard_page(kernel_stacks[i]);
+    for (int i = 0; i < MAX_PROCESSES; i++) vmm_guard_page((void*)(uintptr_t)(STACKS_AT + (uint64_t)i * STACK_STEP));
+}
+
+static int stack_make(process_t* p) {
+    uint64_t at = (uint64_t)(uintptr_t)p->kernel_stack, flags = PTE_WRITABLE | (vmm_nx_supported() ? PTE_NX : 0);
+    for (uint64_t o = 0; o < PROCESS_KERNEL_STACK_SIZE; o += PAGE_SIZE) {
+        uint64_t phys = pmm_alloc_page();
+        if (!phys) return -1;
+        if (vmm_map_page_in(vmm_get_kernel_cr3(), at + o, phys, flags) != 0) { pmm_free_page(phys); return -1; }
+    }
+    memset(p->kernel_stack, 0, PROCESS_KERNEL_STACK_SIZE);
+    return 0;
+}
+
+static void stack_free(process_t* p) {
+    uint64_t at = (uint64_t)(uintptr_t)p->kernel_stack, pages[PROCESS_KERNEL_STACK_SIZE / PAGE_SIZE];
+    for (int i = 0; i < PROCESS_KERNEL_STACK_SIZE / PAGE_SIZE; i++) {
+        pages[i] = vmm_unmap_page_in(vmm_get_kernel_cr3(), at + (uint64_t)i * PAGE_SIZE);
+        vmm_invlpg(at + (uint64_t)i * PAGE_SIZE);
+    }
+    tlb_flush_others(TLB_ALL);          /* before anyone else may get the pages, or the slot */
+    for (int i = 0; i < PROCESS_KERNEL_STACK_SIZE / PAGE_SIZE; i++) if (pages[i]) pmm_free_page(pages[i]);
 }
 
 void process_cleanup(process_t* p) {
@@ -39,18 +63,22 @@ process_t* process_claim_slot(const char* name) {
     p->state = PROC_LOADING;
     p->pid = next_pid++;
     p->program = p;
+    if (slot >= process_slots) process_slots = slot + 1;
     arch_irq_restore(fl);
 
     strncpy(p->name, name, 31);
-    p->kernel_stack = kernel_stacks[slot] + PAGE_SIZE;
+    p->kernel_stack = (uint8_t*)(uintptr_t)(STACKS_AT + (uint64_t)slot * STACK_STEP + PAGE_SIZE);
     p->kernel_stack_top = (uint64_t)(uintptr_t)(p->kernel_stack + PROCESS_KERNEL_STACK_SIZE);
-    memset(p->kernel_stack, 0, PROCESS_KERNEL_STACK_SIZE);
-    return p;
+    if (pmm_get_free_pages() > PROCESS_SPARE_PAGES && stack_make(p) == 0) return p;
+    klog_error("No memory for a process");
+    process_free_slot(p);
+    return 0;
 }
 
 void process_free_slot(process_t* p) {
     pmm_free_pages(p->piece, p->piece_pages);
     p->piece_pages = 0;
+    stack_free(p);
     p->program = 0;
     p->pid = 0;
     p->detached = 0;

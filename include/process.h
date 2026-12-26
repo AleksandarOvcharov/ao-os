@@ -6,11 +6,9 @@
 #include "kmutex.h"
 
 /* Programs and their threads together. Each slot costs one process_t (some 6 KiB, most of it file
- * names) and one kernel stack (16 KiB, enough for a TLS handshake) of static BSS: some 700 KiB in all.
- * This doesn't remove the fixed ceiling (process_create() still fails
- * outright once full - see shell.c's handling of that return), just gives
- * more headroom before it's hit in normal interactive use. */
-#define MAX_PROCESSES 32
+ * names), 1.6 MiB in all, and one in use a kernel stack (16 KiB, enough for a TLS handshake).
+ * shortcut: a fixed table; let it grow when 256 are not enough, or 1.6 MiB too much. */
+#define MAX_PROCESSES 256
 #define THREADS_EACH 8                /* of a program, besides its first */
 #define PROCESS_KERNEL_STACK_SIZE 16384
 #define PROCESS_SPARE_PAGES 256      /* programs leave this much for the kernel: 1 MiB */

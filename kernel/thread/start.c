@@ -53,7 +53,7 @@ int thread_join(uint64_t tid, int* code) {
     for (;;) {
         uint64_t flags = arch_irq_save();
         process_t* t = 0;
-        for (int i = 0; i < MAX_PROCESSES && !t; i++)
+        for (int i = 0; i < process_slots && !t; i++)
             if (processes[i].state != PROC_UNUSED && processes[i].pid == tid && processes[i].program == p) t = &processes[i];
         if (!t || t == p || t == thread_current()) {
             arch_irq_restore(flags);

@@ -22,7 +22,7 @@ static int ensure_private_entry(uint64_t cr3, uint64_t* table, uint64_t idx, uin
 
 int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) {
     /* Ensure addresses are page-aligned */
-    virt &= PTE_ADDR_MASK;
+    virt &= ~(uint64_t)(PAGE_SIZE - 1);     /* with its upper bits: invlpg wants them */
     phys &= PTE_ADDR_MASK;
     flags &= ~PTE_ADDR_MASK;
     if (flags & PTE_NOCACHE && vmm_nx) flags |= PTE_NX;       /* a device */
@@ -118,7 +118,7 @@ void* vmm_map_device(uint64_t phys, uint64_t bytes) {
 
 /* Removes the 4 KiB mapping of virt and returns the page it pointed to (0 if none). */
 uint64_t vmm_unmap_page_in(uint64_t cr3, uint64_t virt) {
-    virt &= PTE_ADDR_MASK;
+    virt &= ~(uint64_t)(PAGE_SIZE - 1);
     cr3 &= PTE_ADDR_MASK;
     if (!cr3) return 0;
     uint64_t* pml4 = phys_to_virt(cr3);

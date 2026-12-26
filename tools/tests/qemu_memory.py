@@ -44,7 +44,7 @@ def main():
     qemu_files.PORT = 5801
     qemu_files.OUT = os.path.join(ROOT, "build", "qemu-memory")
     img = os.path.join(qemu_files.OUT, "user.img")
-    files = {n.upper(): program(n) for n in ("memory", "crash", "badptr")}
+    files = {n.upper(): program(n) for n in ("memory", "crash", "badptr", "family")}
     files.update(damaged(files["CRASH"]))
     files.update({"OLD": program("crash", FIXED, "old"), "AOB": program("aob", ANYWHERE + ["-DNEEDS=AO_READ|AO_START"]),
                   "FULL": program("aob", called="full"), "NONE": program("aob", ANYWHERE + ["-DNEEDS=0"], "none")})
@@ -74,14 +74,19 @@ def main():
         after = free_pages()
         check("all memory came back (%d pages free, %d before)" % (after, before), after == before)
 
+        qemu_files.KEYS["&"] = "shift-7"
+        for _ in range(3): q.type("family.aob sleep &\n"); time.sleep(1)       # their stacks are looked at below
+
         # What the processor sees, from the page tables: address, X = does not run, W = can be written
         pages = [(int(a, 16), "X" in f, "W" in f) for a, f in re.findall(r"^([0-9a-f]{16}): [0-9a-f]{16} (\S{9})", q.cmd("info tlb"), re.M)]
         check("nothing can be both written and run (%d pages)" % len(pages), len(pages) > 1000 and all(nx or not w for _, nx, w in pages))
         runs = [a for a, nx, _ in pages if not nx]
         check("only the kernel's code runs", all(SYMS["_kernel_start"] <= a < SYMS["_text_end"] or a == 0x8000 for a in runs))
         there = {a for a, _, _ in pages}
-        below = [SYMS["stack_bottom"] - 4096] + [SYMS["kernel_stacks"] + i * 20480 for i in range(32)]
-        check("a page is missing below each kernel stack", not there & set(below) and {a + 4096 for a in below} <= there)
+        stacks = [a for a in there if 0 <= a - 0xFFFF800010000000 < 256 * 20480]        # kernel/process/create.c
+        whole = {a - (a - 0xFFFF800010000000) % 20480 + i * 4096 for a in stacks for i in range(1, 5)}
+        check("a page is missing below each kernel stack (%d)" % (len(stacks) // 4), SYMS["stack_bottom"] - 4096 not in there and
+              SYMS["stack_bottom"] in there and len(stacks) >= 12 and set(stacks) == whole)
         registers = q.cmd("info registers")
         cr0, cr4 = (int(re.search(r + r"=([0-9a-f]+)", registers).group(1), 16) for r in ("CR0", "CR4"))
         check("read-only holds for the kernel, and it cannot run or touch a program's pages", cr0 >> 16 & 1 and cr4 >> 20 & 3 == 3)

@@ -20,11 +20,12 @@
 
 extern char stack_guard[], stack_bottom[], stack_top[];  /* From boot.asm */
 
-extern process_t processes[MAX_PROCESSES];
+extern process_t* processes;
+extern int process_slots;            /* no slot from this one on was ever used: nobody has to look there */
 #define current_process process_get_current()
 process_t* process_get(uint64_t pid);
 process_t* process_claim_slot(const char* name);     /* LOADING, with an empty kernel stack and nothing else; or 0 */
-void process_free_slot(process_t* p);
+void process_free_slot(process_t* p);                /* no processor may be on its stack any more */
 cpu_context_t* process_first_context(process_t* p, uint64_t entry);     /* what it starts with */
 void process_cleanup(process_t* p);
 void process_init_stacks(void);

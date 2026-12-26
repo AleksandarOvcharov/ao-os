@@ -2,9 +2,11 @@
 #include "process_internal.h"
 #include "entropy.h"
 #include "fs.h"
+#include "panic.h"
 #include "terminal.h"
 
-process_t processes[MAX_PROCESSES];
+process_t* processes;
+int process_slots;              /* 0: the clock already runs, but there is no table yet */
 
 void process_set_foreground(uint64_t pid) {
     terminal_current()->foreground = pid;
@@ -19,10 +21,12 @@ int process_is_foreground(uint64_t pid) {
 }
 
 void process_init(void) {
-    for (int i = 0; i < MAX_PROCESSES; i++) {
-        processes[i].state = PROC_UNUSED;
-        processes[i].pid = 0;
-    }
+    /* Not a variable: the kernel's have little room (BOOT_BSS_END). There is always memory for it this early. */
+    uint64_t size = MAX_PROCESSES * sizeof(process_t);
+    processes = (process_t*)(uintptr_t)pmm_alloc_pages((size + PAGE_SIZE - 1) / PAGE_SIZE);
+    if (!processes) panic("No memory for the processes");
+    memset(processes, 0, size);
+    process_slots = 1;
 
     /* Create kernel process (PID 0) - represents current execution */
     process_t* p = &processes[0];
@@ -64,7 +68,7 @@ int process_may_end(const process_t* p) {
 }
 
 process_t* process_get(uint64_t pid) {
-    for (int i = 0; i < MAX_PROCESSES; i++) {
+    for (int i = 0; i < process_slots; i++) {
         if (processes[i].state != PROC_UNUSED && processes[i].pid == pid && processes[i].program == &processes[i]) {
             return &processes[i];
         }
@@ -74,7 +78,7 @@ process_t* process_get(uint64_t pid) {
 
 int process_list(process_t** list) {
     *list = processes;
-    return MAX_PROCESSES;
+    return process_slots;
 }
 
 const char* process_state_name(process_state_t s) {

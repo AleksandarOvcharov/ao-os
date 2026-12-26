@@ -6,7 +6,7 @@
 #include "string.h"
 #include "syscall.h"
 
-#define FILES 64                /* of all programs */
+#define FILES 256               /* of all programs */
 
 static struct {
     int users;

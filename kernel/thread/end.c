@@ -23,7 +23,7 @@ void thread_end_program(process_t* t, int code) {
     if (!p->ending) {
         p->ending = 1;
         p->exit_code = code;
-        for (int i = 0; i < MAX_PROCESSES; i++)
+        for (int i = 0; i < process_slots; i++)
             if (processes[i].program == p && &processes[i] != t &&
                 (processes[i].state == PROC_BLOCKED || processes[i].state == PROC_SLEEPING)) process_ready(&processes[i]);
     }
@@ -39,7 +39,7 @@ void thread_exit(int code) {
 }
 
 int thread_siblings(const process_t* p) {
-    for (int i = 0; i < MAX_PROCESSES; i++)
+    for (int i = 0; i < process_slots; i++)
         if (processes[i].program == p && processes[i].state != PROC_UNUSED && processes[i].on_cpu) return 1;
     return 0;
 }

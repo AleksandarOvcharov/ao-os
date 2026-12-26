@@ -14,7 +14,7 @@ def run(n):
     qemu_files.PORT = 5820 + n
     qemu_files.OUT = os.path.join(ROOT, "build", "qemu-process", str(n))
     img = os.path.join(qemu_files.OUT, "user.img")
-    qemu_files.make_disk(img, {"PROCESS AOB": qemu_files.program("process"), "FAMILY  AOB": qemu_files.program("family"), "SERVICE CFG": SERVICES})
+    qemu_files.make_disk(img, {"PROCESS AOB": qemu_files.program("process"), "FAMILY  AOB": qemu_files.program("family"), "MANY    AOB": qemu_files.program("many"), "SERVICE CFG": SERVICES})
     start = shutil.copy(os.path.join(ROOT, "ao-os.iso"), qemu_files.OUT)       # QEMU lets nobody else open it
     q = Qemu(["-drive", "file=%s,format=raw,index=0,media=disk" % start, "-drive", "file=%s,format=raw,if=ide,index=1" % img, "-smp", str(n), "-m", "64",
               "-cpu", "qemu64" if n == 1 else qemu_files.SMAP])        # and once on a processor without SMAP
@@ -40,6 +40,9 @@ def run(n):
         q.type("clear\n"); q.type("ps\n"); time.sleep(1)
         check("no thread is left", "thread" not in q.screen())
         check("all memory came back (%d pages free, %d before)" % (free_pages(), before), free_pages() == before)
+        text = command("many.aob", "many done")
+        check("many.aob: 250 programs at the same time", "failures: 0" in text and "FAIL" not in text)
+        check("all of them are gone, and their memory is back (%d pages free, %d before)" % (free_pages(), before), free_pages() == before)
         text = command("family.aob", "family done")      # last: it leaves an orphan asleep
         check("family.aob", "family done" in text and "FAIL" not in text)
         text = command("service", "does not run", 10)
