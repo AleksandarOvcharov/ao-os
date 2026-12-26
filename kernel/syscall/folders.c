@@ -116,9 +116,9 @@ int sys_chdir(uint64_t name_addr) {
 int sys_getcwd(uint64_t addr, uint32_t len) {
     process_t* p = process_get_current();
     char cwd[FS_MAX_FILENAME];
-    fs_lock();
+    uint64_t flags = process_table_lock();
     strcpy(cwd, p->cwd);
-    fs_unlock();
+    process_table_unlock(flags);
     uint32_t n = (uint32_t)strlen(cwd);
     if (n + 1 > len || copy_to_user(addr, cwd, n + 1) != 0) return -1;
     return (int)n;

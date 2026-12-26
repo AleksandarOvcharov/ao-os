@@ -52,6 +52,9 @@ static int terminal_read(process_t* p, char* data, uint32_t len) {
     return (int)n;
 }
 
+void handle_hold(handle_t h) { if (h.kind == HANDLE_FILE) file_hold(h.at); }
+void handle_release(handle_t h) { if (h.kind == HANDLE_FILE) file_release(h.at); }
+
 int handle_get(process_t* p, handle_t h, char* data, uint32_t len) {
     if (h.kind == HANDLE_TERMINAL) return terminal_read(p, data, len);
     if (h.kind == HANDLE_FILE) return file_read(h.at, data, len);
@@ -61,7 +64,9 @@ int handle_get(process_t* p, handle_t h, char* data, uint32_t len) {
 
 int handle_read(process_t* p, int n, char* data, uint32_t len) {
     handle_t h = handle_use(p, n);
+    handle_hold(h);
     int got = handle_get(p, h, data, len);
+    handle_release(h);
     handle_drop(h);
     return got;
 }
@@ -81,7 +86,9 @@ int handle_put(handle_t h, const char* data, uint32_t len) {
 
 int handle_write(process_t* p, int n, const char* data, uint32_t len) {
     handle_t h = handle_use(p, n);
+    handle_hold(h);
     int put = handle_put(h, data, len);
+    handle_release(h);
     handle_drop(h);
     return put;
 }

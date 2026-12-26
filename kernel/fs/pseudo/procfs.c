@@ -16,14 +16,23 @@ static void append_u64(char* b, uint32_t* p, uint32_t max, uint64_t v) {
     while (n > 0 && *p + 1 < max) b[(*p)++] = tmp[--n];
 }
 
+static int read_net(const char* path, char* buffer, uint32_t* size, uint32_t max_size) {
+    if (strcmp(path, "arp") == 0) return net_format_arp_cache(buffer, size, max_size);
+    if (strcmp(path, "dev") == 0) return net_format_device_stats(buffer, size, max_size);
+    return strcmp(path, "udp") == 0 ? net_format_udp(buffer, size, max_size) : -1;
+}
+
 static int proc_read(const char* path, char* buffer, uint32_t* size, uint32_t max_size) {
     if (!path) return -1;
     if (max_size == 0) return -1;
-    if (in_net && strcmp(path, "arp") == 0) return net_format_arp_cache(buffer, size, max_size);
-    if (in_net && strcmp(path, "dev") == 0) return net_format_device_stats(buffer, size, max_size);
-    if (in_net && strcmp(path, "udp") == 0) return net_format_udp(buffer, size, max_size);
+    if (in_net) {
+        common_lock();
+        int r = read_net(path, buffer, size, max_size);
+        common_unlock();
+        return r;
+    }
     uint32_t pos = 0;
-    if (!in_net && strcmp(path, "cpus") == 0) {
+    if (strcmp(path, "cpus") == 0) {
         append_str(buffer, &pos, max_size, "CPU BUSY NOW\n");
         for (int i = 0; i < cpu_count; i++) {
             append_u64(buffer, &pos, max_size, (uint64_t)i);
@@ -37,7 +46,7 @@ static int proc_read(const char* path, char* buffer, uint32_t* size, uint32_t ma
         *size = pos;
         return 0;
     }
-    if (in_net || strcmp(path, "processes") != 0) return -1;
+    if (strcmp(path, "processes") != 0) return -1;
     process_t* list = 0;
     int count = process_list(&list);
     append_str(buffer, &pos, max_size, "PID STATE NAME\n");

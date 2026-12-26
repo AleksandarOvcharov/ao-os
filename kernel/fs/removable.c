@@ -26,9 +26,12 @@ static int mount_any(uint32_t disk, uint32_t start, int kind) {
     return 0;
 }
 
+int removable_changed(void) { return seen != usb_disk_changes(); }
+
 void removable_update(void) {
-    if (seen == usb_disk_changes()) return;
+    if (!removable_changed()) return;
     seen = usb_disk_changes();
+    cache_forget();
     for (int v = 1; v < FAT_VOLUMES; v++) {
         if (!on[v] || disk_is_available(on[v])) continue;
         vfs_umount(places[v]);

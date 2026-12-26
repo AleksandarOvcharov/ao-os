@@ -8,8 +8,8 @@
  * which one processor has at a time. It belongs to a thread: one that sleeps, halts or loses its turn gives it back
  * and has it again when it goes on, and an interrupt in between that wants it, or a processor that waited long, may
  * have it for a moment where interrupts are allowed. So what is behind it is as safe as with one processor, and
- * "interrupts off" there means "alone". The threads of the kernel always have it (shells, desktop, USB), and so far
- * all system calls.
+ * "interrupts off" there means "alone". The threads of the kernel always have it (shells, desktop, USB); of
+ * the system calls those in needs_common(), kernel/syscall/dispatch.c.
  *
  * The order: a sleeping lock, the common lock, spinlocks. Who waits for a sleeping lock gives the common one back. */
 

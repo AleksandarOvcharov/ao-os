@@ -2,9 +2,10 @@
 #include "fs_internal.h"
 #include "disk.h"
 #include "partition.h"
+#include "pmm.h"
 #include "thread.h"
 
-/* One caller in the filesystem at a time: programs are preempted in the middle
+/* One caller in the filesystem at a time, except for what cache.c still knows: programs are preempted in the middle
  * of a call, and the drivers below keep global state (the current directory,
  * the cache, the shared listing). The same thread may take it again. Who takes
  * it finds the filesystem in its own current directory. */
@@ -46,6 +47,13 @@ void fs_unlock(void) {
     spin_unlock(&lock, flags);
 }
 
+/* For what changed something, perhaps also if it failed. */
+static int changed(int r) {
+    cache_forget();
+    fs_unlock();
+    return r;
+}
+
 static const vfs_ops_t* root = &ramfs_ops;
 
 /* AO OS on ext4: the FAT volume it starts from is a small one, and the other begins right after it, in the same partition.
@@ -67,6 +75,8 @@ void fs_init(void) {
     klog_info("Initializing VFS and filesystem layer...");
 
     block_cache_init();
+    cache_init();
+    cache_forget();
     vfs_init();
     fat_init();
 
@@ -125,8 +135,7 @@ int fs_get_access(const char* name, fs_access_t* a) {
 int fs_set_access(const char* name, const fs_access_t* a) {
     fs_lock();
     int r = vfs_set_access(name, a);
-    fs_unlock();
-    return r;
+    return changed(r);
 }
 
 const char* fs_getcwd(void) { return process_get_current()->cwd; }
@@ -134,8 +143,7 @@ const char* fs_getcwd(void) { return process_get_current()->cwd; }
 int fs_create(const char* name, const char* data, uint32_t size) {
     fs_lock();
     int r = fs_is_system(name) ? -1 : vfs_create(name, data, size);
-    fs_unlock();
-    return r;
+    return changed(r);
 }
 
 int fs_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size) {
@@ -146,8 +154,25 @@ int fs_read(const char* name, char* buffer, uint32_t* size, uint32_t max_size) {
 }
 
 int fs_read_at(const char* name, uint32_t offset, char* buffer, uint32_t len) {
+    static char around[2 * PAGE_SIZE];              /* a small piece brings in the pages it is in */
+    int r = cache_read(name, offset, buffer, len);
+    if (r >= 0) return r;
     fs_lock();
-    int r = vfs_read_at(name, offset, buffer, len);
+    uint32_t before = offset % PAGE_SIZE, all = (before + len + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE;
+    if (offset > 0x7FFFFFFF || len >= PAGE_SIZE || !vfs_may_keep(name)) {
+        r = vfs_read_at(name, offset, buffer, len);
+        uint32_t skip = (PAGE_SIZE - before) % PAGE_SIZE;
+        if (r > (int)skip && vfs_may_keep(name)) cache_keep(name, offset + skip, buffer + skip, (uint32_t)r - skip, (uint32_t)r < len);
+    } else {
+        if (!all) all = PAGE_SIZE;
+        r = vfs_read_at(name, offset - before, around, all);
+        if (r >= 0) {
+            cache_keep(name, offset - before, around, (uint32_t)r, (uint32_t)r < all);
+            r = r > (int)before ? r - (int)before : 0;
+            if (r > (int)len) r = (int)len;
+            memcpy(buffer, around + before, (size_t)r);
+        }
+    }
     fs_unlock();
     return r;
 }
@@ -155,15 +180,13 @@ int fs_read_at(const char* name, uint32_t offset, char* buffer, uint32_t len) {
 int fs_write_at(const char* name, uint32_t offset, const char* data, uint32_t len) {
     fs_lock();
     int r = fs_is_system(name) ? -1 : vfs_write_at(name, offset, data, len);
-    fs_unlock();
-    return r;
+    return changed(r);
 }
 
 int fs_delete(const char* name) {
     fs_lock();
     int r = fs_is_system(name) ? -1 : vfs_delete(name);
-    fs_unlock();
-    return r;
+    return changed(r);
 }
 
 int fs_list(fs_file_info_t** files, int* count) {
@@ -183,22 +206,19 @@ const char* fs_get_type(void) {
 int fs_mkdir(const char* name) {
     fs_lock();
     int r = fs_is_system(name) ? -1 : vfs_mkdir(name);
-    fs_unlock();
-    return r;
+    return changed(r);
 }
 
 int fs_rmdir(const char* name) {
     fs_lock();
     int r = fs_is_system(name) ? -1 : vfs_rmdir(name);
-    fs_unlock();
-    return r;
+    return changed(r);
 }
 
 int fs_rename(const char* path, const char* name) {
     fs_lock();
     int r = fs_is_system(path) ? -1 : vfs_rename(path, name);
-    fs_unlock();
-    return r;
+    return changed(r);
 }
 
 int fs_chdir(const char* name) {
@@ -227,15 +247,13 @@ static int mount_locked(const char* type, const char* path) {
 int fs_mount(const char* type, const char* path) {
     fs_lock();
     int r = mount_locked(type, path);
-    fs_unlock();
-    return r;
+    return changed(r);
 }
 
 int fs_umount(const char* path) {
     fs_lock();
     int r = vfs_umount(path);
-    fs_unlock();
-    return r;
+    return changed(r);
 }
 
 int fs_mounts(char* buffer, uint32_t* size, uint32_t max_size) {

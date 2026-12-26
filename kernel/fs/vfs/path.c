@@ -30,7 +30,15 @@ static int join(char* out, int max, const char* dir, const char* path) {
 /* Damaged UTF-8 is no path: what it looks like could be another name than what the disk makes of it. */
 static int is_text(const char* path) { return utf8_ok(path, (int)strlen(path)); }
 
-int vfs_full_path(char* out, int max, const char* path) { return !is_text(path) ? -1 : join(out, max, vfs_getcwd(), path); }
+int vfs_path_in(const char* dir, char* out, int max, const char* path) { return !is_text(path) ? -1 : join(out, max, dir, path); }
+int vfs_full_path(char* out, int max, const char* path) { return vfs_path_in(vfs_getcwd(), out, max, path); }
+
+/* /proc and /dev make up what they say. */
+int vfs_may_keep(const char* path) {
+    char full[FS_MAX_FILENAME];
+    const char* sub;
+    return vfs_full_path(full, sizeof full, path) == 0 && strcmp(full, path) == 0 && vfs_mounts[vfs_mount_of(path, &sub)].ops->read_at;
+}
 
 static int has_up(const char* path) {
     for (const char* p = path; *p; p++) if (p[0] == '.' && p[1] == '.' && vfs_is_sep(p[2]) && (p == path || p[-1] == '/')) return 1;

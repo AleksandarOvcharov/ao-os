@@ -27,6 +27,8 @@ int handle_close(struct process* p, int n);
 void handle_close_all(struct process* p);
 
 /* stream.c: what works the same for a file, a pipe and the terminal. data is memory of the kernel. */
+void handle_hold(handle_t h);                           /* a file: around the next two, so that what is read or written is in one piece */
+void handle_release(handle_t h);
 int handle_get(struct process* p, handle_t h, char* data, uint32_t len);
 int handle_put(handle_t h, const char* data, uint32_t len);
 int handle_read(struct process* p, int n, char* data, uint32_t len);
@@ -35,6 +37,8 @@ int handle_read_byte(struct process* p);                /* of the standard input
 
 /* file.c */
 handle_t file_open(const char* name, const char* dir, uint32_t flags);      /* HANDLE_FREE if it cannot be */
+void file_hold(int at);                                 /* the next three are for whoever has it: threads and children may share the position */
+void file_release(int at);
 int file_read(int at, char* data, uint32_t len);
 int file_write(int at, const char* data, uint32_t len);
 int file_seek(int at, int64_t offset, int whence);

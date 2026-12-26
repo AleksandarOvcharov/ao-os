@@ -7,6 +7,23 @@
 #include "smp.h"
 #include "thread.h"
 
+/* What is still behind the common lock (smp.h): the screen, the keys, the mouse, the sound, the windows and the clipboard;
+ * and the network. The others take the locks of what they use, also when a handle is the terminal. */
+static int needs_common(uint64_t num) {
+    switch (num) {
+        case SYS_CLEAR: case SYS_SETCOLOR: case SYS_TERM_SIZE: case SYS_PUT_CELL: case SYS_GETKEY: case SYS_END_PROCESS:
+        case SYS_BEEP: case SYS_SOUND: case SYS_VOLUME: case SYS_DARK: case SYS_MOUSE: case SYS_MOUSE_EVENT:
+        case SYS_GFX_INFO: case SYS_GFX_FILL: case SYS_GFX_TEXT: case SYS_GFX_BLIT:
+        case SYS_WINDOW: case SYS_WINDOW_SIZE: case SYS_WINDOW_TITLE: case SYS_CLIP_SET: case SYS_CLIP_GET:
+        case SYS_RESOLVE: case SYS_LOOKUP: case SYS_CONNECT: case SYS_CONNECTHOST: case SYS_CONNECTSTART: case SYS_TLSCONNECT:
+        case SYS_TLSERROR: case SYS_LISTEN: case SYS_ACCEPT: case SYS_SEND: case SYS_RECV: case SYS_SOCKCLOSE: case SYS_UDPOPEN:
+        case SYS_SENDTO: case SYS_RECVFROM: case SYS_SENDTOADDR: case SYS_RECVFROMADDR: case SYS_SOCKOPTION: case SYS_POLL:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
 int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3) {
     if (!syscall_allowed(num, arg1, arg2)) return -1;
     int waits = num == SYS_ACCEPT || num == SYS_SEND || num == SYS_RECV || num == SYS_SENDTO || num == SYS_RECVFROM ||
@@ -284,15 +301,16 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
 
 /* int 0x80 (boot/interrupt/syscall.asm). */
 void syscall_entry(cpu_context_t* ctx) {
-    common_lock();
+    int common = needs_common(ctx->rax);
+    if (common) common_lock();
     if (ctx->rax == SYS_SIGRETURN) {        /* replaces the whole context */
         if (signal_return(ctx) != 0) process_exit(128 + SIGKILL);
     } else {
         ctx->rax = (uint64_t)syscall_dispatch(ctx->rax, ctx->rbx, ctx->rcx, ctx->rdx);
         thread_current()->socket = 0;
     }
+    if (common) common_unlock();
     asm volatile("cli");                    /* iretq turns them back on */
     int fatal = signal_deliver(ctx);
     if (fatal) process_exit(128 + fatal);
-    common_unlock();
 }

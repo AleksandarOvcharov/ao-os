@@ -32,6 +32,8 @@ typedef struct {
 
 void vfs_init(void);
 int vfs_full_path(char* out, int max, const char* path);     /* from the root, without "." and "..". 0 or -1 */
+int vfs_path_in(const char* dir, char* out, int max, const char* path);      /* the same from this directory, without fs_lock() */
+int vfs_may_keep(const char* path);     /* 1: what is read from this file stays the same until somebody writes; path is a full one */
 int vfs_mount_root(const vfs_ops_t* ops);
 int vfs_mount(const char* path, const vfs_ops_t* ops);
 int vfs_umount(const char* path);

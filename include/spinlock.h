@@ -17,6 +17,7 @@ enum {
                                held then */
     LOCK_WORDS,             /* words that threads wait for: kernel/thread/word.c */
     LOCK_SHARED,            /* which shared memory there is */
+    LOCK_FILES,             /* a part of what was read from files: kernel/fs/cache.c */
     LOCK_DEVICE,            /* a disk's registers */
     LOCK_DISK,              /* whether the disk has answered: kernel/drivers/storage/pause.c */
     LOCK_MUTEX,             /* who has a sleeping lock: kmutex.h, fs_lock() */

@@ -7,9 +7,9 @@ int sys_open(uint64_t name_addr, uint32_t flags) {
     process_t* p = process_get_current();
     char name[FS_MAX_FILENAME], dir[FS_MAX_FILENAME];
     if (flags > AO_O_APPEND || user_str_copy(name, name_addr, sizeof name) < 0) return -1;
-    fs_lock();                      /* another thread may be changing the folder */
+    uint64_t irq = process_table_lock();        /* another thread may be changing the folder */
     strcpy(dir, p->cwd);
-    fs_unlock();
+    process_table_unlock(irq);
     handle_t h = file_open(name, dir, flags);
     return h.kind == HANDLE_FREE ? -1 : handle_new(p, h);
 }
@@ -21,14 +21,14 @@ int sys_read(int fd, uint64_t addr, uint32_t len) {
     if (!piece) return -1;
     handle_t h = handle_use(p, fd);
     int got, file = h.kind == HANDLE_FILE;      /* the others would wait for more than there is */
-    if (file) fs_lock();                        /* what is read is in one piece, whoever shares the position */
+    handle_hold(h);
     do {
         want = len - done < size ? len - done : size;
         got = handle_get(p, h, piece, want);
         if (got > 0 && copy_to_user(addr + done, piece, (uint32_t)got) != 0) got = -1;
         if (got > 0) done += (uint32_t)got;
     } while (file && got == (int)want && done < len);
-    if (file) fs_unlock();
+    handle_release(h);
     handle_drop(h);
     return got < 0 && !done ? -1 : (int)done;
 }
@@ -39,7 +39,7 @@ int sys_fwrite(int fd, uint64_t addr, uint32_t len) {
     if (!piece) return -1;
     handle_t h = handle_use(process_get_current(), fd);
     int put, file = h.kind == HANDLE_FILE;
-    if (file) fs_lock();
+    handle_hold(h);
     do {
         want = len - done < size ? len - done : size;
         put = copy_from_user(piece, addr + done, want) == 0 ? handle_put(h, piece, want) : -1;
@@ -49,14 +49,16 @@ int sys_fwrite(int fd, uint64_t addr, uint32_t len) {
         file_seek(h.at, -(int64_t)done, 1);
         done = 0;
     }
-    if (file) fs_unlock();
+    handle_release(h);
     handle_drop(h);
     return put < 0 && !done ? -1 : (int)done;
 }
 
 int sys_seek(int fd, int64_t offset, int whence) {
     handle_t h = handle_use(process_get_current(), fd);
+    handle_hold(h);
     int pos = h.kind == HANDLE_FILE ? file_seek(h.at, offset, whence) : -1;
+    handle_release(h);
     handle_drop(h);
     return pos;
 }
