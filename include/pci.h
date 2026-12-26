@@ -17,15 +17,25 @@ typedef struct {
     uint8_t revision;
     uint8_t interrupt_line;
     uint32_t bar[6];
+    const char* driver;         /* who has it, or 0 */
 } pci_device_t;
 
 void pci_init(void);
 uint32_t pci_config_read32(uint8_t bus, uint8_t slot, uint8_t function, uint8_t offset);
 void pci_config_write32(const pci_device_t* dev, uint8_t offset, uint32_t value);
-void pci_power_on(const pci_device_t* dev);  /* the firmware may have left it asleep */
-/* Lets the device do DMA (and keeps its I/O and memory decoding on). */
-void pci_enable_bus_master(const pci_device_t* dev);
 int pci_get_devices(pci_device_t** devices);
-const pci_device_t* pci_find_class(uint8_t class_code, uint8_t subclass);
+
+/* A driver: what it is for (class, subclass and programming interface, as far as mask says), and how it starts.
+ * start: 0 if the device works and is this driver's from now on, -1 if it is not. */
+typedef struct {
+    const char* name;
+    uint32_t kind, mask;
+    int (*start)(const pci_device_t* dev);
+} pci_driver_t;
+
+/* Offers it the devices of its kind that nobody has, awake and able to do DMA. How many it took. */
+int pci_start(const pci_driver_t* driver);
+volatile uint8_t* pci_registers(const pci_device_t* dev, uint32_t bytes);       /* the first memory of the device, or 0 */
+uint8_t pci_capability(const pci_device_t* dev, uint8_t id);    /* where it is in the configuration space, or 0 */
 
 #endif

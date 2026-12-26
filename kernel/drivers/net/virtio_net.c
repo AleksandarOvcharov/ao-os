@@ -154,8 +154,6 @@ const nic_ops_t* virtio_net_attach(const pci_device_t* dev) {
     if (!(dev->bar[0] & 1)) return 0;       /* modern-only device: not supported */
     io = (uint16_t)(dev->bar[0] & ~0x3u);
     if (iommu_allow(dev, (uintptr_t)&dma, sizeof dma) != 0) return 0;
-    pci_enable_bus_master(dev);
-
     outb(io + R_STATUS, 0);                 /* reset */
     outb(io + R_STATUS, S_ACKNOWLEDGE);
     outb(io + R_STATUS, S_ACKNOWLEDGE | S_DRIVER);

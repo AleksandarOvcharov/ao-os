@@ -10,7 +10,6 @@
 #include "timer.h"
 #include "vmm.h"
 
-#define MAP_BASE  0xFFFF800000000000ull     /* away from anything a program can have */
 #define MAP_SIZE  0x10000
 
 /* Operational registers */
@@ -230,21 +229,17 @@ static int start(xhci_t* hc, const pci_device_t* dev, volatile uint8_t* base) {
     return 0;
 }
 
+static int attach(const pci_device_t* dev) {
+    volatile uint8_t* base = xhci_count < XHCI_MAX ? pci_registers(dev, MAP_SIZE) : 0;
+    if (!base) return -1;
+    xhci_t* hc = &xhci_controllers[xhci_count];
+    if (start(hc, dev, base) == 0) { xhci_count++; return 0; }
+    memset(hc, 0, sizeof *hc);
+    klog_warn("USB: a controller does not start");
+    return -1;
+}
+
 void xhci_find(void) {
-    pci_device_t* devices;
-    int n = pci_get_devices(&devices);
-    for (int i = 0; i < n && xhci_count < XHCI_MAX; i++) {
-        const pci_device_t* dev = &devices[i];
-        if (dev->class_code != 0x0C || dev->subclass != 0x03 || dev->prog_if != 0x30) continue;
-        uint64_t phys = dev->bar[0] & ~0xFull, virt = MAP_BASE + (uint64_t)xhci_count * MAP_SIZE;
-        if ((dev->bar[0] & 6) == 4) phys |= (uint64_t)dev->bar[1] << 32;
-        int mapped = phys != 0;
-        for (uint64_t o = 0; mapped && o < MAP_SIZE; o += PAGE_SIZE)
-            if (vmm_map_page_in(vmm_get_kernel_cr3(), virt + o, phys + o, PTE_WRITABLE | PTE_NOCACHE | PTE_WRITETHROUGH) != 0) mapped = 0;
-        if (!mapped) continue;
-        pci_enable_bus_master(dev);
-        xhci_t* hc = &xhci_controllers[xhci_count];
-        if (start(hc, dev, (volatile uint8_t*)(uintptr_t)virt) == 0) xhci_count++;
-        else { memset(hc, 0, sizeof *hc); klog_warn("USB: a controller does not start"); }
-    }
+    static const pci_driver_t driver = { "xhci", 0x0C0330, 0xFFFFFF, attach };
+    pci_start(&driver);
 }

@@ -101,7 +101,7 @@ int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) 
     return 0;
 }
 
-#define DEVICE_BASE 0xFFFF800002000000ull      /* above what xhci.c and mmc.c take */
+#define DEVICE_BASE 0xFFFF800002000000ull      /* away from anything a program can have */
 #define DEVICE_SIZE 0x1000000ull
 
 void* vmm_map_device(uint64_t phys, uint64_t bytes) {

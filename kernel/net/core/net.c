@@ -24,6 +24,22 @@ const net_config_t* net_get_config(void) { return &net_cfg; }
 const net_config6_t* net_get_config6(void) { return &net_cfg6; }
 int net_in_poll(void) { return poll_active; }
 
+static int attach(const pci_device_t* dev);
+static pci_driver_t driver = { "net", 0x020000, 0xFFFF00, attach };
+
+static int attach(const pci_device_t* dev) {
+    if (nic_ready()) return -1;
+    net_status.vendor_id = dev->vendor_id;
+    net_status.device_id = dev->device_id;
+    net_status.bus = dev->bus;
+    net_status.slot = dev->slot;
+    net_status.function = dev->function;
+    net_status.irq = dev->interrupt_line;
+    if (nic_attach(dev) != 0) return -1;
+    driver.name = net_driver_name(net_status.driver);
+    return 0;
+}
+
 void net_init(void) {
     memset(&net_status, 0, sizeof(net_status));
     memset(&net_cfg, 0, sizeof(net_cfg));
@@ -33,26 +49,8 @@ void net_init(void) {
     net_status.mac[0] = 0x52; net_status.mac[1] = 0x54; net_status.mac[2] = 0x00;
     net_status.mac[3] = 0x12; net_status.mac[4] = 0x34; net_status.mac[5] = 0x56;
 
-    pci_device_t* devices = 0;
-    int count = pci_get_devices(&devices);
-    for (int i = 0; i < count; i++) {
-        if (devices[i].class_code != 0x02 || devices[i].subclass != 0x00) continue;
-
-        net_status.vendor_id = devices[i].vendor_id;
-        net_status.device_id = devices[i].device_id;
-        net_status.bus = devices[i].bus;
-        net_status.slot = devices[i].slot;
-        net_status.function = devices[i].function;
-        net_status.irq = devices[i].interrupt_line;
-
-        if (nic_attach(&devices[i]) != 0) continue;
-
-        klog_info(net_status.driver == NET_DRIVER_NE2000 ? "Network device initialized: NE2000"
-                                                        : "Network device initialized: virtio-net");
-        return;
-    }
-
-    klog_warn("No supported network device detected");
+    if (!pci_start(&driver)) klog_warn("No supported network device detected");
+    else klog_info(net_status.driver == NET_DRIVER_NE2000 ? "Network device initialized: NE2000" : "Network device initialized: virtio-net");
 }
 
 void net_irq_handler(uint64_t irq) {

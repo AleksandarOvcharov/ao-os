@@ -365,6 +365,7 @@ version's. The folders and the programs that come with AO OS cannot be deleted, 
 - `cd [dirname]` / `pwd` - Navigate and display the current directory
 - `mount <type> <path>` / `umount <path>` / `mounts` - Manage and list VFS mounts
 - `lsusb` - List USB devices; sticks are at `/usb`, `/usb2` and `/usb3`
+- `lspci` - List the devices on PCI and which driver has them (`-`: none)
 - `cat /proc/processes`, `cat /proc/cpus`, `cat /dev/null`, `cat /dev/random` - Use pseudo-filesystems and devices
 - `aode` - Start the desktop; `aode exit` leaves it, `aode boot on` or `off` sets whether it starts at boot
 - `keyb [en|bg]` - English or Bulgarian letters; Alt+Shift changes them too

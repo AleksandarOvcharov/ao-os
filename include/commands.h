@@ -44,6 +44,7 @@ void cmd_mount(const char* args);
 void cmd_umount(const char* args);
 void cmd_mounts(void);
 void cmd_lsusb(void);
+void cmd_lspci(void);
 void print_uint32(uint32_t n);
 void cmd_install(void);
 void cmd_mkdir(const char* args);

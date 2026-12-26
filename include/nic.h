@@ -20,6 +20,7 @@ const nic_ops_t* virtio_net_attach(const pci_device_t* dev);
 
 /* drivers/net/nic.c */
 int  nic_attach(const pci_device_t* dev);   /* 0 if some driver took it */
+int  nic_ready(void);
 void nic_irq(void);
 
 #endif

@@ -9,7 +9,6 @@
 #include "pmm.h"
 #include "string.h"
 #include "timer.h"
-#include "vmm.h"
 
 #define R_CAPS       0x00
 #define R_MASK       0x0C                       /* interrupts that stay away */
@@ -83,6 +82,7 @@ static int run(int queue, uint32_t what, uint32_t space, const volatile void* pa
 }
 
 static int start(const pci_device_t* dev) {
+    if (sectors || !(base = pci_registers(dev, REGISTERS))) return -1;
     uint32_t caps = rd(R_CAPS), caps2 = rd(R_CAPS + 4);
     int patience = (int)((caps >> 24) + 1) * 500;
     stride = 4u << (caps2 & 15);
@@ -126,20 +126,8 @@ off:
 }
 
 void nvme_init(void) {
-    pci_device_t* devices;
-    int n = pci_get_devices(&devices);
-    for (int i = 0; i < n && !sectors; i++) {
-        const pci_device_t* dev = &devices[i];
-        if (dev->class_code != 0x01 || dev->subclass != 0x08 || dev->prog_if != 0x02) continue;
-        uint64_t phys = dev->bar[0] & ~0xFull;
-        if ((dev->bar[0] & 6) == 4) phys |= (uint64_t)dev->bar[1] << 32;
-        base = phys ? vmm_map_device(phys, REGISTERS) : 0;
-        if (!base) continue;
-        pci_power_on(dev);
-        pci_enable_bus_master(dev);
-        start(dev);
-    }
-    if (sectors) klog_info("NVMe drive found");
+    static const pci_driver_t driver = { "nvme", 0x010802, 0xFFFFFF, start };
+    if (pci_start(&driver)) klog_info("NVMe drive found");
 }
 
 uint32_t nvme_sectors(void) { return sectors; }

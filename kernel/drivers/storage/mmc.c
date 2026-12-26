@@ -8,9 +8,6 @@
 #include "pmm.h"
 #include "string.h"
 #include "timer.h"
-#include "vmm.h"
-
-#define MAP_AT       0xFFFF800001000000ull      /* above what xhci.c takes */
 
 #define R_ADDRESS    0x00                       /* of the data in memory */
 #define R_BLOCK      0x04                       /* size, and the number of them above */
@@ -130,6 +127,7 @@ static void find_memory(const pci_device_t* dev) {
 }
 
 static int start(const pci_device_t* dev) {
+    if (sectors || !(base = pci_registers(dev, 256))) return -1;
     data = 0;
     if (rd(R_CAPS) == 0xFFFFFFFF) return -1;
     wr(R_CLOCK, RESET_ALL);
@@ -167,20 +165,8 @@ static int start(const pci_device_t* dev) {
 }
 
 void mmc_init(void) {
-    pci_device_t* devices;
-    int n = pci_get_devices(&devices);
-    for (int i = 0; i < n && !sectors; i++) {
-        const pci_device_t* dev = &devices[i];
-        if (dev->class_code != 0x08 || dev->subclass != 0x05) continue;
-        uint64_t phys = dev->bar[0] & ~0xFull;
-        if ((dev->bar[0] & 6) == 4) phys |= (uint64_t)dev->bar[1] << 32;
-        if (!phys || vmm_map_page_in(vmm_get_kernel_cr3(), MAP_AT, phys & ~0xFFFull, PTE_WRITABLE | PTE_NOCACHE | PTE_WRITETHROUGH) != 0) continue;
-        base = (volatile uint8_t*)(uintptr_t)(MAP_AT + (phys & 0xFFF));
-        pci_power_on(dev);
-        pci_enable_bus_master(dev);
-        if (start(dev) != 0) sectors = 0;
-    }
-    if (sectors) klog_info("eMMC storage found");
+    static const pci_driver_t driver = { "mmc", 0x080500, 0xFFFF00, start };
+    if (pci_start(&driver)) klog_info("eMMC storage found");
 }
 
 uint32_t mmc_sectors(void) { return sectors; }

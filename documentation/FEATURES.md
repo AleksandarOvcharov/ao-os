@@ -230,6 +230,7 @@
 - **kernel**: Display kernel version information (supports -v and --version flags)
 - **sysinfo**: Display system information (CPU vendor, RAM, uptime, OS version)
 - **lsusb**: List the USB devices with their numbers, speed and kind
+- **lspci**: List the devices on PCI with their numbers, kind and driver
 - **diskinfo**: Display ATA disk controller status and configuration
 - **sconsole**: Display serial console status (use `sconsole --status`)
 - **mem**: Display memory usage statistics (total, used, free)
