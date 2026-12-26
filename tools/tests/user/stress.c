@@ -5,6 +5,7 @@
 #include "ao/thread.h"
 
 #define TURN 150                /* ticks that one works */
+#define ENDLESS 999     /* instead of a number: until it is ended, however late that comes */
 #define SHARED_FILE 5000        /* larger than a page, so in several pieces */
 
 static uint32_t seed;
@@ -156,7 +157,7 @@ static int spin(void* unused) { (void)unused; for (;;) ao_getpid(); }
 
 static int children(void) {
     while (going()) {
-        int status, code = 1 + (int)any(100), a = spawn("exit", code), b = spawn("spin", 0), c = spawn("files", 0), d = spawn("pipes", 0);
+        int status, code = 1 + (int)any(100), a = spawn("exit", code), b = spawn("spin", 0), c = spawn("files", ENDLESS), d = spawn("pipes", ENDLESS);
         if (any(2)) ao_sleep_ticks(any(4));
         if (b > 0) ao_kill(b, SIGKILL);
         if (c > 0) ao_kill(c, SIGTERM);
@@ -240,7 +241,7 @@ static const char* const kinds[] = { "files", "pipes", "memory", "children", "si
 
 static int work(const char* what, int n) {
     seed = (uint32_t)(ao_getpid() * 7919 + n);
-    ends = ao_uptime() + TURN;
+    ends = n == ENDLESS ? 0x7FFFFFFF : ao_uptime() + TURN;
     if (ao_strcmp(what, "exit") == 0) return n;
     if (ao_strcmp(what, "spin") == 0) { ao_thread_start(spin, 0); spin(0); }
     if (ao_strcmp(what, "answer") == 0) return answer();
