@@ -1,12 +1,13 @@
 /* Terminal buffer management: text output, scrolling, editing */
 #include "vga.h"
 #include "string.h"
+#include "utf8.h"
 #include "display_internal.h"
 #include "entropy.h"
 #include "pmm.h"
 #include "process.h"
 
-static char term_buffer[TERM_HISTORY][TERM_MAX_WIDTH];
+static uint16_t term_buffer[TERM_HISTORY][TERM_MAX_WIDTH];
 static uint8_t term_color_buffer[TERM_HISTORY][TERM_MAX_WIDTH];
 static uint16_t term_shown[TERM_MAX_HEIGHT][TERM_MAX_WIDTH];
 
@@ -30,13 +31,13 @@ static void redraw(terminal_t* t) { if (!batching) render(t); }
 static void move_cursor(terminal_t* t) { if (!batching) show_cursor(t); }
 
 static void blank(terminal_t* t, int line, int lines) {
-    memset(t->text + line * t->stride, ' ', (size_t)(lines * t->stride));
+    for (int i = line * t->stride; i < (line + lines) * t->stride; i++) t->text[i] = ' ';
     memset(t->colors + line * t->stride, t->color, (size_t)(lines * t->stride));
 }
 
 /* The terminal, its text, its colors and what is shown lie one after the other. */
 static uint64_t pages_for(int cols, int rows) {
-    return (sizeof(terminal_t) + (uint64_t)cols * (TERM_HISTORY * 2 + rows * 2) + PAGE_SIZE - 1) / PAGE_SIZE;
+    return (sizeof(terminal_t) + (uint64_t)cols * (TERM_HISTORY * 3 + rows * 2) + PAGE_SIZE - 1) / PAGE_SIZE;
 }
 
 terminal_t* terminal_new(int cols, int rows, terminal_cell_fn fn, void* window) {
@@ -47,8 +48,8 @@ terminal_t* terminal_new(int cols, int rows, terminal_cell_fn fn, void* window) 
     t->rows = rows;
     t->color = vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
     t->shown = (uint16_t*)(t + 1);
-    t->text = (char*)(t->shown + cols * rows);
-    t->colors = (uint8_t*)t->text + cols * TERM_HISTORY;
+    t->text = t->shown + cols * rows;
+    t->colors = (uint8_t*)(t->text + cols * TERM_HISTORY);
     t->cell = fn;
     t->window = window;
     blank(t, 0, TERM_HISTORY);
@@ -98,7 +99,7 @@ static void newline(terminal_t* t) {
     if (t->line >= TERM_HISTORY) {
         size_t w = (size_t)t->stride;
         for (size_t i = 0; i < TERM_HISTORY - 1; i++) {
-            memcpy(t->text + i * w, t->text + (i + 1) * w, w);
+            memcpy(t->text + i * w, t->text + (i + 1) * w, w * sizeof t->text[0]);
             memcpy(t->colors + i * w, t->colors + (i + 1) * w, w);
         }
         t->line = TERM_HISTORY - 1;
@@ -110,19 +111,16 @@ static void newline(terminal_t* t) {
     redraw(t);
 }
 
-static void put(terminal_t* t, char c) {
-    /* Red text is an error message: it stays on the screen. */
-    if (t->capture && (t->color & 0x0F) != VGA_COLOR_LIGHT_RED) {
-        if (t->capture_len < t->capture_max) t->capture[t->capture_len++] = c;
-        return;
-    }
+static uint16_t cell_of(uint32_t u) { return u > 0xFFFF ? UTF8_BAD : (uint16_t)u; }
+
+static void put_character(terminal_t* t, uint32_t c) {
     if (c == '\n') {
         newline(t);
     } else if (c == '\t') {
         t->column = (t->column + 4) & ~(4 - 1);
         if (t->column >= t->cols) newline(t);
     } else {
-        t->text[t->line * t->stride + t->column] = c;
+        t->text[t->line * t->stride + t->column] = cell_of(c);
         t->colors[t->line * t->stride + t->column] = t->color;
         if (++t->column == t->cols) {
             newline(t);
@@ -132,6 +130,23 @@ static void put(terminal_t* t, char c) {
         }
     }
     move_cursor(t);
+}
+
+/* The next byte: a character is there when its last one is. */
+static void put(terminal_t* t, char c) {
+    /* Red text is an error message: it stays on the screen. */
+    if (t->capture && (t->color & 0x0F) != VGA_COLOR_LIGHT_RED) {
+        if (t->capture_len < t->capture_max) t->capture[t->capture_len++] = c;
+        return;
+    }
+    t->part[t->part_len++] = c;
+    while (t->part_len && utf8_unfinished(t->part, t->part_len) != t->part_len) {
+        uint32_t u;
+        int k = utf8_next(t->part, t->part_len, &u);
+        t->part_len -= k;
+        for (int i = 0; i < t->part_len; i++) t->part[i] = t->part[i + k];
+        put_character(t, u);
+    }
 }
 
 void terminal_putchar(char c) {
@@ -159,7 +174,7 @@ void terminal_clear(void) {
     uint64_t flags = arch_irq_save();
     terminal_t* t = terminal_current();
     terminal_select_none(t);
-    t->line = t->lines_below = t->column = t->scroll_offset = 0;
+    t->line = t->lines_below = t->column = t->scroll_offset = t->part_len = 0;
     blank(t, 0, TERM_HISTORY);
     render(t);
     move_cursor(t);
@@ -169,6 +184,7 @@ void terminal_clear(void) {
 void terminal_backspace(void) {
     uint64_t flags = arch_irq_save();
     terminal_t* t = terminal_current();
+    t->part_len = 0;
     if (t->column > 0) {
         t->column--;
         t->text[t->line * t->stride + t->column] = ' ';
@@ -209,9 +225,17 @@ void terminal_move_cursor(int cells) {
 
 void terminal_put_line(int line, const char* text, int len, uint8_t color) {
     terminal_t* t = terminal_current();
-    if (line < 0 || line >= TERM_HISTORY || len > t->stride) return;
-    memset(t->text + line * t->stride, ' ', (size_t)t->stride);
-    memcpy(t->text + line * t->stride, text, (size_t)len);
+    if (line < 0 || line >= TERM_HISTORY) return;
+    uint16_t* cells = t->text + line * t->stride;
+    uint32_t u;
+    for (int i = 0; i < t->stride; i++) {
+        cells[i] = ' ';
+        if (len <= 0) continue;
+        int k = utf8_next(text, len, &u);
+        cells[i] = cell_of(u);
+        text += k;
+        len -= k;
+    }
     memset(t->colors + line * t->stride, color, (size_t)t->stride);
 }
 

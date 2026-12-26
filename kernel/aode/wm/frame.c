@@ -1,5 +1,6 @@
 /* What is around a window: border, title bar and buttons */
 #include "wm.h"
+#include "utf8.h"
 
 static int outer_w(const window_t* w) { return w->w + 2 * BORDER; }
 static int outer_h(const window_t* w) { return w->h + 2 * BORDER + TITLE_H; }
@@ -11,14 +12,14 @@ void frame_draw(canvas_t* c, const window_t* win, int focused) {
     if (win->x >= c->x + c->w || win->y >= c->y + c->h || win->x + outer_w(win) <= c->x || win->y + outer_h(win) <= c->y) return;
 
     uint32_t text = focused ? 0xE6E9F0 : 0x8A90A2;
-    int y = win->y + BORDER, x = close_x(win) + (BUTTON_W - 10) / 2, n = 0;
+    int y = win->y + BORDER, x = close_x(win) + (BUTTON_W - 10) / 2;
     canvas_fill(c, win->x, win->y, outer_w(win), outer_h(win), focused ? C_FRAME : C_FRAME_BACK);
 
     char title[sizeof win->title];                              /* in the middle, cut before the buttons */
-    int room = (win->w - 6 * BUTTON_W - 16) / 8;
-    for (; win->title[n] && n < room; n++) title[n] = win->title[n];
+    int n = utf8_bytes(win->title, utf8_cut(win->title, sizeof title - 1), (win->w - 6 * BUTTON_W - 16) / 8);
+    for (int i = 0; i < n; i++) title[i] = win->title[i];
     title[n] = '\0';
-    canvas_text(c, win->x + (outer_w(win) - n * 8) / 2, y, title, text, NO_COLOR);
+    canvas_text(c, win->x + (outer_w(win) - utf8_count(title, n) * 8) / 2, y, title, text, NO_COLOR);
 
     for (int i = 0; i < 9; i++) {                               /* a cross, two pixels thick */
         canvas_fill(c, x + i, y + 4 + i, 2, 1, text);

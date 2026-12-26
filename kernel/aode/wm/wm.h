@@ -18,7 +18,7 @@
 
 typedef struct {
     int used, id;               /* id counts up: also the order they were opened in */
-    char title[32];
+    char title[WINDOW_TITLE];
     char icon[32];              /* its program's name: the title may become a page's or a file's */
     uint64_t pid;               /* its program or shell; 0: the first terminal */
     terminal_t* term;           /* the terminal in it, or 0 */
@@ -32,7 +32,7 @@ typedef struct {
     int closing;                /* was asked to end, and did not react yet */
     mouse_event_t events[WQUEUE];
     int ev_head, ev_tail;
-    uint8_t keys[WQUEUE];
+    int keys[WQUEUE];
     int key_head, key_tail;
 } window_t;
 
@@ -66,9 +66,9 @@ void window_show_desktop(void);                 /* minimizes all, or brings thos
 
 /* queue.c */
 void window_push_event(window_t* win, const mouse_event_t* e);
-void window_push_key(window_t* win, uint8_t key);
+void window_push_key(window_t* win, int key);
 int  window_pop_event(window_t* win, mouse_event_t* out);
-uint8_t window_pop_key(window_t* win);
+int  window_pop_key(window_t* win);
 void window_ask_close(window_t* win);
 
 /* frame.c */
@@ -92,7 +92,7 @@ void popup_open(int x, int y, int screen_w, int screen_h);
 void popup_close(void);
 void popup_draw(canvas_t* c);
 int  popup_mouse(const mouse_event_t* e);       /* 1 if it was for the menu */
-int  popup_key(uint8_t key);
+int  popup_key(int key);
 
 /* ../desktop/rest.c: only the time on the wallpaper */
 void rest_start(int screen_w, int screen_h);
@@ -112,7 +112,7 @@ int  termwin_run(const char* cmdline);
 /* ../programs/termclip.c */
 void termclip_reset(terminal_t* t);
 int  termclip_mouse(terminal_t* t, const mouse_event_t* e);
-void termclip_key(window_t* win, uint8_t k);
+void termclip_key(window_t* win, int k);
 void termclip_run(void);        /* called again and again */
 
 #endif

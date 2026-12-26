@@ -3,6 +3,7 @@
 #include "found.h"
 #include "fs.h"
 #include "string.h"
+#include "utf8.h"
 
 char programs[MAX_PROGRAMS][MAX_NAME + 1];
 int program_count;
@@ -10,8 +11,7 @@ found_t files[MAX_FILES_FOUND];
 int file_count;
 
 int begins(const char* s, const char* part) {
-    while (*part && (*s | 32) == (*part | 32)) { s++; part++; }
-    return !*part;
+    return !part[utf8_alike(s, part)];
 }
 
 int has(const char* s, const char* part) {

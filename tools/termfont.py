@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 LOW = "\0☺☻♥♦♣♠•◘○◙♂♀♪♫☼►◄↕‼¶§▬↨↑↓→←∟↔▲▼"             # what the PC font has below the space
 table = open(os.path.join(ROOT, "include", "cp1251.h"), encoding="utf-8").read().split("middle[64] = {")[1].split("}")[0]
-LETTERS = LOW + "".join(map(chr, range(32, 127))) + "⌂" + "".join(chr(int(c, 16)).replace("\x98", "\0").replace("\xAD", "-") for c in re.findall("0x[0-9A-F]+", table)) \
+LETTERS = LOW + "".join(map(chr, range(32, 127))) + "⌂" + "".join(chr(int(c, 16)).replace("\xAD", "-") for c in re.findall("0x[0-9A-F]+", table)) \
     + "".join(map(chr, range(0x410, 0x450)))
 assert len(LETTERS) == 256
 
@@ -35,7 +35,11 @@ def cells(file, size, w, h, mode):
         elif right - left == w + 1 and right > 2 * w:               # a bold "щ" is one too wide: a thinner first stem
             wide.paste(wide.crop((left, 0, left + 1, h)), (left + 1, 0))
             x = left + 1
-        yield wide.crop((x, 0, x + w, h)).tobytes()
+        cell = wide.crop((x, 0, x + w, h)).tobytes()
+        if char == "?": question = cell
+        if char == "\x98":                                          # what the font does not have: a question mark cut out of a block
+            cell = bytes(255 - v if 2 <= i // w < h - 2 else 0 for i, v in enumerate(question))
+        yield cell
 
 def grey(name, size, w, h):
     rows = []

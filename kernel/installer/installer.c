@@ -22,8 +22,8 @@ static int load(const char* path) { return fs_read(path, loader, &loader_size, s
 
 unsigned char installer_choose(char from, char to) {
     for (;;) {
-        unsigned char c = keyboard_getchar();
-        if (c >= from && c <= to) { terminal_putchar((char)c); terminal_writestring("\n"); return c; }
+        int c = keyboard_getchar();
+        if (c >= from && c <= to) { terminal_putchar((char)c); terminal_writestring("\n"); return (unsigned char)c; }
         cpu_halt();
     }
 }
@@ -45,7 +45,7 @@ static int ask(const char* question) {
     terminal_writestring(question);
     terminal_writestring(" (y/n): ");
     for (;;) {
-        unsigned char c = keyboard_getchar() | 0x20;            /* lower case */
+        int c = keyboard_getchar() | 0x20;            /* lower case */
         if (c == 'y' || c == 'n') { terminal_putchar((char)c); terminal_writestring("\n"); return c == 'y'; }
         cpu_halt();
     }

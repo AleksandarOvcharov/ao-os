@@ -27,7 +27,7 @@ static int put_number(char* line, int at, int end, int n) {
 }
 
 static void draw_status(const editor_t* e, const char* filename, int row) {
-    char line[TERM_MAX_WIDTH], info[80];
+    char line[TERM_MAX_WIDTH + 64], info[80];
     int number = 1, n = 0;
     for (int i = 0; i < e->cursor; i++) number += e->text[i] == '\n';
     n = put(info, n, sizeof info, "Ln:");
@@ -41,11 +41,13 @@ static void draw_status(const editor_t* e, const char* filename, int row) {
     n = put(info, n, sizeof info, " | ESC:Exit Ctrl+S:Save");
 
     memset(line, ' ', sizeof line);
-    int at = put(line, 1, 30, filename);
-    if (e->status[0]) at = put(line, put(line, at, 33, " - "), 60, e->status);
-    if (e->cols - n > at) at = e->cols - n;
-    memcpy(line + at, info, (size_t)(at + n > e->cols ? e->cols - at : n));
-    terminal_put_line(row, line, e->cols, vga_entry_color(VGA_COLOR_BLACK, VGA_COLOR_LIGHT_GREY));
+    int name = utf8_bytes(filename, utf8_cut(filename, 60), 29), at = 1 + name;
+    memcpy(line + 1, filename, (size_t)name);
+    int end = e->cols + name - utf8_count(filename, name);        /* the line in bytes */
+    if (e->status[0]) at = put(line, put(line, at, at + 3, " - "), at + 30, e->status);
+    if (end - n > at) at = end - n;
+    memcpy(line + at, info, (size_t)(at + n > end ? end - at : n));
+    terminal_put_line(row, line, end, vga_entry_color(VGA_COLOR_BLACK, VGA_COLOR_LIGHT_GREY));
 }
 
 static void draw(editor_t* e, const char* filename) {
@@ -53,14 +55,16 @@ static void draw(editor_t* e, const char* filename) {
     edit_follow(e, rows);
     int at = edit_row(e, e->cursor);
     for (int y = 0, p = e->top; y < rows; y++) {
-        char line[TERM_MAX_WIDTH];
-        int col = 0, next = p < 0 ? -1 : edit_next_row(e, p), end = next < 0 ? e->size : next;
+        char line[4 * TERM_MAX_WIDTH];
+        int col = 0, n = 0, next = p < 0 ? -1 : edit_next_row(e, p), end = next < 0 ? e->size : next;
         if (p == at) row = y;
         for (int i = p; p >= 0 && i < end && e->text[i] != '\n'; i++) {
             int cells = edit_cell(e->text[i], col);
-            for (int k = 0; k < cells && col < e->cols; k++) line[col++] = (unsigned char)e->text[i] < ' ' ? ' ' : e->text[i];
+            col += cells;
+            if ((unsigned char)e->text[i] >= ' ') line[n++] = e->text[i];
+            else for (int k = 0; k < cells; k++) line[n++] = ' ';
         }
-        terminal_put_line(y, line, col, vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
+        terminal_put_line(y, line, n, vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
         p = next;
     }
     draw_status(e, filename, rows);
@@ -68,27 +72,29 @@ static void draw(editor_t* e, const char* filename) {
 }
 
 static int save(const editor_t* e, const char* filename) {
-    if (!e->is_utf8) return fs_create(filename, e->text, (uint32_t)e->size);
-    uint32_t size = (uint32_t)cp1251_to_utf8(e->text, e->size, 0);
-    uint64_t pages = size / PAGE_SIZE + 1;
+    int size = e->old ? cp1251_from_utf8(e->text, e->size, 0) : -1;
+    if (size < 0) return fs_create(filename, e->text, (uint32_t)e->size);      /* also an old one, once it has other characters */
+    uint64_t pages = (uint64_t)size / PAGE_SIZE + 1;
     char* text = (char*)(uintptr_t)pmm_alloc_pages(pages);
     if (!text) return -1;
-    cp1251_to_utf8(e->text, e->size, text);
-    int r = fs_create(filename, text, size);
+    cp1251_from_utf8(e->text, e->size, text);
+    int r = fs_create(filename, text, (uint32_t)size);
     pmm_free_pages((uint64_t)(uintptr_t)text, pages);
     return r;
 }
 
 static void edit(editor_t* e, const char* filename) {
     e->cols = terminal_cols();
-    e->top = e->is_utf8 = e->size = 0;
+    e->top = e->old = e->size = 0;
     e->status = "New file";
 
     uint32_t size = UINT32_MAX;        /* left alone when there is no such file */
     if (fs_read(filename, e->text, &size, EDITOR_BUFFER_SIZE - 1) == 0) {
-        int length = utf8_to_cp1251(e->text, (int)size, 0);
-        e->size = length < 0 ? (int)size : length;
-        e->is_utf8 = e->size != (int)size;
+        e->size = text_from_file(e->text, (int)size, EDITOR_BUFFER_SIZE - 1, &e->old);
+        if (e->size < 0) {
+            terminal_writestring("Cannot open: file is too large as UTF-8\n");
+            return;
+        }
         e->status = "Loaded";
     } else if (size != UINT32_MAX) {
         /* Editing it as an empty file would save over it. */
@@ -101,7 +107,7 @@ static void edit(editor_t* e, const char* filename) {
     terminal_clear();
     int ok, save_failed = 0;           /* Esc was refused once */
     for (int drawn = 0;;) {
-        unsigned char key = keyboard_getchar();
+        int key = keyboard_getchar();
         if (key == 0) {                /* a paste is drawn once */
             if (!drawn) draw(e, filename);
             drawn = 1;

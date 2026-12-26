@@ -1,6 +1,7 @@
 /* Screen output of the terminal: VGA text mode or, when the bootloader set one, the framebuffer */
 #include "vga.h"
 #include "io.h"
+#include "gfx.h"
 #include "display_internal.h"
 #include "entropy.h"
 
@@ -38,12 +39,12 @@ void render(terminal_t* t) {
         if (buffer_line < 0) buffer_line = 0;
 
         for (int x = 0; x < t->cols; x++) {
-            char c = t->text[buffer_line * t->stride + x];
+            uint16_t c = t->text[buffer_line * t->stride + x];
             uint8_t color = t->colors[buffer_line * t->stride + x];
             if (y == cur_row && x == t->column)   /* no hardware cursor: show it inverted */
                 color = (uint8_t)(color << 4 | color >> 4);
             if (terminal_is_selected(t, buffer_line, x)) color = SELECTED_COLOR;
-            uint16_t entry = vga_entry(c, color);
+            uint16_t entry = vga_entry(glyph_of(c), color);
             if (fb_active) fb_cell(t, y, x, entry);
             else vga_memory[y * t->cols + x] = entry;
         }
@@ -60,10 +61,10 @@ void terminal_cell_at(int x, int y, int* col, int* row) {
     if (*row >= t->rows) *row = t->rows - 1;
 }
 
-void terminal_put_cell(int row, int col, char c, uint8_t color) {
+void terminal_put_cell(int row, int col, uint32_t character, uint8_t color) {
     terminal_t* t = terminal_current();
     if (row < 0 || row >= t->rows || col < 0 || col >= t->cols) return;
-    uint16_t entry = vga_entry((unsigned char)c, color);
+    uint16_t entry = vga_entry(glyph_of(character), color);
     if (fb_active) fb_cell(t, row, col, entry);
     else vga_memory[row * t->cols + col] = entry;
 }

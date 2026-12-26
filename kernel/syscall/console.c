@@ -1,7 +1,7 @@
 /* SYS_READLINE and SYS_SYSINFO. */
 #include "syscall_internal.h"
 #include "vga.h"
-#include "cp1251.h"
+#include "utf8.h"
 #include "version.h"
 
 int sys_readline(uint64_t addr, uint32_t maxlen) {
@@ -9,7 +9,13 @@ int sys_readline(uint64_t addr, uint32_t maxlen) {
     char* buf = user_piece(&maxlen);
     if (!buf) return -1;
     process_t* self = process_get_current();
-    int piped = self->handles[0].kind != HANDLE_TERMINAL;
+    if (self->handles[0].kind == HANDLE_TERMINAL) {
+        int n = handle_read(self, 0, buf, maxlen - 1);
+        if (n > 0 && buf[n - 1] == '\n') n--;
+        if (n < 0) n = 0;
+        buf[n] = '\0';
+        return copy_to_user(addr, buf, (uint64_t)n + 1) == 0 ? n : -1;
+    }
     uint32_t i = 0;
     while (i < maxlen - 1) {
         int c = handle_read_byte(self);
@@ -20,16 +26,11 @@ int sys_readline(uint64_t addr, uint32_t maxlen) {
             if (i == 0) return -1;
             break;
         } else if (c == '\n' || c == '\r') {
-            if (!piped) terminal_putchar('\n');
             break;
         } else if (c == '\b') {
-            if (i > 0) {
-                i--;
-                if (!piped) terminal_backspace();
-            }
-        } else if (cp1251_is_text(c)) {
+            if (i > 0) i -= (uint32_t)utf8_before(buf, (int)i);
+        } else if (c >= ' ' && c != 0x7F) {
             buf[i++] = (char)c;
-            if (!piped) terminal_putchar((char)c);
         }
     }
     buf[i] = '\0';

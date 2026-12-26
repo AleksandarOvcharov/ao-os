@@ -10,7 +10,7 @@
 
 /* Ring buffer for interrupt-driven keyboard input */
 #define KB_BUFFER_SIZE 256
-static unsigned char kb_buffer[KB_BUFFER_SIZE];
+static int kb_buffer[KB_BUFFER_SIZE];
 static volatile int kb_head = 0;
 static volatile int kb_tail = 0;
 
@@ -23,10 +23,10 @@ void keyboard_redirect(int on) {
     redirected = on;
 }
 
-void keyboard_give(terminal_t* t, unsigned char ch) {
+void keyboard_give(terminal_t* t, int key) {
     int next = (t->key_head + 1) % TERMINAL_KEYS;
     if (next == t->key_tail) return;
-    t->keys[t->key_head] = ch;
+    t->keys[t->key_head] = key;
     t->key_head = next;
 }
 
@@ -115,7 +115,7 @@ void keyboard_scancode(unsigned char scancode) {
     volume_key(scancode);
     entropy_event(ENTROPY_KEYBOARD);
     int bulgarian = keyboard_bulgarian();
-    unsigned char ch = translate_scancode(scancode);
+    int ch = translate_scancode(scancode);
     if (keyboard_bulgarian() != bulgarian) terminal_status_update();
     if (ch == 3 && !redirected && signal_interrupt_foreground()) return;   /* Ctrl+C */
     if (ch != 0) {
@@ -127,8 +127,8 @@ void keyboard_scancode(unsigned char scancode) {
     }
 }
 
-unsigned char keyboard_getchar(void) {
-    unsigned char ch = 0;
+int keyboard_getchar(void) {
+    int ch = 0;
     terminal_t* t = terminal_current();
     if (!redirected) ch = keyboard_take();
     else if (keyboard_given(t)) {
@@ -138,9 +138,9 @@ unsigned char keyboard_getchar(void) {
     return ch >= KEY_UP + KEY_SHIFT && ch <= KEY_DELETE + KEY_SHIFT ? ch - KEY_SHIFT : ch;
 }
 
-unsigned char keyboard_take(void) {
+int keyboard_take(void) {
     if (kb_tail != kb_head) {
-        unsigned char ch = kb_buffer[kb_tail];
+        int ch = kb_buffer[kb_tail];
         kb_tail = (kb_tail + 1) % KB_BUFFER_SIZE;
         return ch;
     }

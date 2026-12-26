@@ -4,13 +4,17 @@
 #include "fs.h"
 #include "process.h"
 #include "string.h"
+#include "utf8.h"
 
 /* "Not found: paint" for "/bin/paint.aob" */
 static void not_found(const char* path) {
-    char text[40] = "Not found: ";
+    char text[64] = "Not found: ";
     for (const char* p = path; *p; p++) if (*p == '/') path = p + 1;
-    size_t n = strlen(text);
-    while (*path && strcmp(path, ".aob") != 0 && n < sizeof text - 1) text[n++] = *path++;
+    size_t len = strlen(path), n = strlen(text);
+    if (len > 4 && strcmp(path + len - 4, ".aob") == 0) len -= 4;
+    if (len > sizeof text - 1 - n) len = (size_t)utf8_cut(path, (int)(sizeof text - 1 - n));
+    memcpy(text + n, path, len);
+    text[n + len] = '\0';
     taskbar_say(text);
 }
 

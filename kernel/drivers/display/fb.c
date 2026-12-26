@@ -108,7 +108,7 @@ void terminal_status_update(void) {
     if (!fb_active || t->cell) return;
 
     uint32_t secs = timer_get_ticks() / TIMER_HZ;
-    char line[TERM_MAX_WIDTH + 1], *p = line;
+    char line[2 * TERM_MAX_WIDTH + 1], *p = line;
     p = put_text(p, " AO OS  |  up ");
     p = put_number(p, secs / 3600, 2); *p++ = ':';
     p = put_number(p, secs / 60 % 60, 2); *p++ = ':';
@@ -118,9 +118,10 @@ void terminal_status_update(void) {
     p = put_text(p, " of ");
     p = put_number(p, (uint32_t)(pmm_get_total_memory() >> 20), 0);
     p = put_text(p, " MB  |  ");
-    p = put_text(p, keyboard_bulgarian() ? "\xC1\xC3" : "EN");         /* the keyboard; the letters are BG in Cyrillic */
-    while (p - line < t->cols) *p++ = ' ';
+    p = put_text(p, keyboard_bulgarian() ? "БГ" : "EN");         /* the keyboard */
     *p = 0;
-    line[t->cols] = 0;
+    for (int n = utf8_count(line, (int)(p - line)); n < t->cols; n++) *p++ = ' ';
+    *p = 0;
+    line[utf8_bytes(line, (int)(p - line), t->cols)] = 0;
     gfx_draw_string(x0, bar_y, line, BAR_FG, BAR_BG);
 }

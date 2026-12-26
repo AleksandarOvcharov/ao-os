@@ -1,6 +1,6 @@
 /* Asking for a name and a password. */
 #include "user.h"
-#include "cp1251.h"
+#include "utf8.h"
 #include "fs.h"
 #include "keyboard.h"
 #include "ksignal.h"
@@ -14,17 +14,23 @@ int ask_line(const char* question, char* out, int max, int hidden) {
     int n = 0;
     terminal_writestring(question);
     for (;;) {
-        unsigned char c = keyboard_getchar();
+        int c = keyboard_getchar();
         if (!c) {
             if (terminal_current()->shell.closing) return -1;
             signal_interrupted();
             process_idle();
         } else if (c == '\n') break;
         else if (c == '\b') {
-            if (n && n-- && !hidden) terminal_putchar('\b');
-        } else if (cp1251_is_text(c) && n < max - 1) {
-            out[n++] = (char)c;
-            if (!hidden) terminal_putchar((char)c);
+            if (n) n -= utf8_before(out, n);
+            else continue;
+            if (!hidden) terminal_backspace();
+        } else if (utf8_is_text((uint32_t)c)) {
+            char text[UTF8_MAX];
+            int k = utf8_put((uint32_t)c, text);
+            if (n + k >= max) continue;
+            memcpy(out + n, text, (size_t)k);
+            n += k;
+            if (!hidden) terminal_write(text, (size_t)k);
         }
     }
     out[n] = '\0';
@@ -33,7 +39,7 @@ int ask_line(const char* question, char* out, int max, int hidden) {
 }
 
 void login(void) {
-    char name[USER_NAME], password[64];
+    char name[USER_NAME], password[128];
     process_t* p = process_get_current();
     if (!users_exist()) return;
     for (;;) {

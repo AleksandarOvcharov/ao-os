@@ -1,18 +1,19 @@
 /* Reading and writing through a handle, whatever it stands for. */
 #include "handle.h"
 #include "aode.h"
-#include "cp1251.h"
+#include "utf8.h"
 #include "keyboard.h"
 #include "ksignal.h"
 #include "pipe.h"
 #include "process.h"
+#include "terminal.h"
 #include "vga.h"
 
-/* The next key, once this program is in the foreground. */
+/* The next key (keyboard.h), once this program is in the foreground. */
 static int wait_key(process_t* p) {
-    unsigned char c = 0;
+    int c = 0;
     while (c == 0) {
-        if (aode_has_window()) c = (unsigned char)aode_getkey();
+        if (aode_has_window()) c = aode_getkey();
         else if (process_is_foreground(p->pid)) c = keyboard_getchar();
         signal_interrupted();           /* a fatal signal ends the wait */
         if (!c) process_idle();
@@ -20,9 +21,14 @@ static int wait_key(process_t* p) {
     return c;
 }
 
-/* A line from the keyboard, with its '\n' if there is room. */
+/* A line from the keyboard, with its '\n' if there is room. The bytes of a character that are too many are for the next read. */
 static int terminal_read(process_t* p, char* data, uint32_t len) {
+    terminal_t* t = terminal_current();
     uint32_t n = 0;
+    for (; n < len && t->rest_len; t->rest_len--) {
+        data[n++] = t->rest[0];
+        for (int i = 1; i < t->rest_len; i++) t->rest[i - 1] = t->rest[i];
+    }
     while (n < len) {
         int c = wait_key(p);
         if (c == '\n' || c == '\r') {
@@ -30,8 +36,13 @@ static int terminal_read(process_t* p, char* data, uint32_t len) {
             data[n++] = '\n';
             break;
         }
-        if (c == '\b' && n > 0) { n--; terminal_backspace(); }
-        else if (cp1251_is_text(c)) { data[n++] = (char)c; terminal_putchar((char)c); }
+        if (c == '\b' && n > 0) { n -= (uint32_t)utf8_before(data, (int)n); terminal_backspace(); }
+        else if (utf8_is_text((uint32_t)c)) {
+            char text[UTF8_MAX];
+            int k = utf8_put((uint32_t)c, text);
+            terminal_write(text, (size_t)k);
+            for (int i = 0; i < k; i++) if (n < len) data[n++] = text[i]; else t->rest[t->rest_len++] = text[i];
+        }
     }
     return (int)n;
 }

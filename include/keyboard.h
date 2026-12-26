@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 
+/* A key is the character it gives (its code point: Cyrillic is U+0410 and up), or one of these, which no text has. */
 #define KEY_UP      0x80
 #define KEY_DOWN    0x81
 #define KEY_LEFT    0x82
@@ -29,14 +30,14 @@ void ps2_poll(void);                        /* for long waits with interrupts of
 int keyboard_bulgarian(void);
 void keyboard_set_bulgarian(int on);
 void keyboard_irq_handler(void);
-unsigned char keyboard_getchar(void);       /* the next key for the caller's terminal, or 0 */
+int keyboard_getchar(void);                 /* the next key for the caller's terminal, or 0 */
 
 /* For the desktop: after keyboard_redirect(1) it takes every key with
  * keyboard_take() and passes a terminal's on with keyboard_give(). */
 void keyboard_redirect(int on);
-unsigned char keyboard_take(void);
+int keyboard_take(void);
 struct terminal;
-void keyboard_give(struct terminal* t, unsigned char ch);
+void keyboard_give(struct terminal* t, int key);
 int keyboard_given(const struct terminal* t);                  /* 1 while the terminal has not taken all of it */
 
 #endif

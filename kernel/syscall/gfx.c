@@ -5,8 +5,9 @@
 #include "keyboard.h"
 #include "vga.h"
 #include "aode.h"
+#include "utf8.h"
 
-#define TEXT_MAX 256
+#define TEXT_MAX 1024                    /* four bytes for a character: more than a screen is wide */
 
 static int lo(uint64_t v) { return (int)(int32_t)(uint32_t)v; }
 static int hi(uint64_t v) { return (int)(int32_t)(uint32_t)(v >> 32); }
@@ -40,8 +41,9 @@ int sys_gfx_text(uint64_t xy, uint64_t text, uint64_t colors) {
     long len = user_str_len(text);
     if (len < 0) return -1;
     char s[TEXT_MAX];
-    if (len >= TEXT_MAX) len = TEXT_MAX - 1;
+    if (len > TEXT_MAX) len = TEXT_MAX;
     if (copy_from_user(s, text, (uint64_t)len) != 0) return -1;
+    if (len == TEXT_MAX) len = utf8_cut(s, TEXT_MAX - 1);
     s[len] = '\0';
     if (aode_active()) return aode_text(lo(xy), hi(xy), s, (int)len, (uint32_t)colors & 0xFFFFFF, (uint32_t)(colors >> 32) & 0xFFFFFF);
     gfx_mark_dirty();
@@ -65,7 +67,7 @@ int sys_put_cell(int row, int col, uint32_t cell) {
     process_t* self = process_get_current();
     if (!self || !process_is_foreground(self->pid)) return -1;
     gfx_mark_dirty();                        /* redraw the terminal when the program ends */
-    terminal_put_cell(row, col, (char)cell, (uint8_t)(cell >> 8));
+    terminal_put_cell(row, col, (cell & 0xFF) | (cell >> 16) << 8, (uint8_t)(cell >> 8));        /* the color lies in between: programs from before UTF-8 */
     return 0;
 }
 

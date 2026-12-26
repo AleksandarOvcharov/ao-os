@@ -75,8 +75,8 @@ class Desktop(Qemu):
         self.failed += not good and not skip
     def title(self, i):
         """The i-th button on the bar."""
-        found = re.findall(r"0x([0-9a-f]{2})\b", self.cmd("xp /32xb 0x%x" % (SYMS["wins"] + i * 76 + 4)).split("\n", 1)[1])
-        return bytes(int(b, 16) for b in found).split(b"\0")[0].decode("cp1251")
+        found = re.findall(r"0x([0-9a-f]{2})\b", self.cmd("xp /64xb 0x%x" % (SYMS["wins"] + i * 108 + 4)).split("\n", 1)[1])
+        return bytes(int(b, 16) for b in found).split(b"\0")[0].decode()
     def windows(self):
         return self.word("nwins")
     def say(self, command, expect, seconds=15):

@@ -11,6 +11,7 @@
 #include "rtc.h"
 #include "sound.h"
 #include "system.h"
+#include "utf8.h"
 
 #define W 640
 #define H 480
@@ -24,7 +25,7 @@ static int cfg_len = -1;
 static uint32_t ticks = 1000;
 static wm_info_t wins[MAX_WINDOWS];
 static int nwins, activated, minimized, quits, damaged;
-static char launched[64];
+static char launched[128];
 
 static int disk_busy;
 int fs_try_lock(void) { return !disk_busy; }
@@ -48,12 +49,13 @@ static fs_file_info_t disk[80] = { { "snake.aob", 1, 1, 0 }, { "fm.aob", 1, 1, 0
     { ".aob", 1, 1, 0 }, { "a-name-that-is-much-too-long.aob", 1, 1, 0 }, { "paint.aob", 1, 1, 0 } };
 static int disk_files = 7;
 static fs_file_info_t root[] = { { "bin", 0, 1, 1 }, { "note.txt", 1, 1, 0 }, { "a dir", 0, 1, 1 } };
-static fs_file_info_t folder[] = { { "Picture.BMP", 1, 1, 0 }, { "deep.txt", 1, 1, 0 }, { "hidden.aob", 1, 1, 0 } };
+static fs_file_info_t folder[] = { { "Picture.BMP", 1, 1, 0 }, { "deep.txt", 1, 1, 0 }, { "hidden.aob", 1, 1, 0 },
+    { "Моите снимки и други неща с дълго име.txt", 1, 1, 0 } };
 static const char* place;
 int fs_go(const char* dir) { place = strcmp(dir, "/bin") == 0 ? "bin" : strcmp(dir, "/a dir") == 0 ? "dir" : "root"; return 0; }
 int fs_list(fs_file_info_t** files, int* count) {
     *files = *place == 'b' ? disk : *place == 'd' ? folder : root;
-    *count = *place == 'b' ? disk_files : 3;
+    *count = *place == 'b' ? disk_files : *place == 'd' ? 4 : 3;
     return 0;
 }
 
@@ -278,7 +280,9 @@ static void test_taskbar(void) {
     CHECK(aode_config.color == 0xFFFFFF && damaged == 1);
 }
 
-static void type(const char* text) { while (*text) CHECK(menu_key((uint8_t)*text++)); }
+static void type(const char* text) {
+    for (uint32_t u; *text; ) { text += utf8_next(text, UTF8_MAX, &u); CHECK(menu_key((int)u)); }
+}
 
 static void test_search(void) {
     int bar = H - TASKBAR_HEIGHT + 10;
@@ -320,12 +324,22 @@ static void test_search(void) {
     click(100, bar);
     for (int i = 0; i < 100; i++) type("x");
     draw();
-    CHECK(strlen(menu_query()) == 40);
+    CHECK(strlen(menu_query()) == 77);
     type("\x1B");
     click(100, bar);
-    type("\xF1\xED\xE0\n");                            /* the keys of "sna" with the Bulgarian keyboard */
+    type("сна\n");                                      /* the keys of "sna" with the Bulgarian keyboard */
     CHECK(strcmp(launched, "/bin/snake.aob") == 0);
     click(100, bar);
+    type("сНИМки\b\bК\n");                              /* in any case; Backspace takes a whole letter */
+    CHECK(strcmp(launched, "/bin/notepad.aob \"/a dir/Моите снимки и други неща с дълго име.txt\"") == 0);
+    click(100, bar);
+    for (int i = 0; i < 100; i++) type("я");
+    draw();
+    CHECK(strlen(menu_query()) == 78 && utf8_ok(menu_query(), 78));
+    type("\x1B");
+    click(100, bar);
+    type("снимк");                                      /* its name is cut in the menu */
+    draw();
     launched[0] = '\0';
     type("\x1B");
     CHECK(!menu_is_open() && !launched[0] && !menu_key('x'));

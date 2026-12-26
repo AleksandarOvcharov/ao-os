@@ -15,10 +15,12 @@ void history_down(void);
 void history_stop_browsing(void);
 
 /* line.c */
-void line_move(int cells);
+void line_go(int at);           /* a place in the line, in bytes */
+void line_left(void);
+void line_right(void);
 void line_end(void);
-void line_insert(char c);
-void line_erase(int n);         /* characters before the cursor */
+void line_insert(const char* text);
+void line_erase(int n);         /* bytes before the cursor */
 void line_set(const char* text);
 
 /* complete.c */

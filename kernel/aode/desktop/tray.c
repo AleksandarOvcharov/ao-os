@@ -124,7 +124,7 @@ void tray_press(int x) {
 
 void tray_draw(canvas_t* c) {
     int y = bar_y + (TASKBAR_HEIGHT - 20) / 2;
-    canvas_letters(c, sign_x(LANGUAGE) + 4, y + 1, bulgarian ? "\xC1\xC3\xD0" : "ENG", C_BAR_TEXT);
+    canvas_letters(c, sign_x(LANGUAGE) + 4, y + 1, bulgarian ? "БГР" : "ENG", C_BAR_TEXT);
     icon_draw(c, sign_x(BATTERY) + 5, y, has_battery ? "battery" : "mains", 20);
     icon_draw(c, sign_x(NETWORK) + 5, y, online ? "net_on" : "net_off", 20);
     if (loud <= 0) icon_draw(c, sign_x(SOUND) + 5, y, "sound_off", 20);

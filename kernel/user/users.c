@@ -6,6 +6,7 @@
 #include "fs.h"
 #include "process.h"
 #include "string.h"
+#include "cp1251.h"
 
 #define FILE_NAME "/etc/users"
 #define ROUNDS    50000
@@ -94,7 +95,16 @@ int user_check(const char* name, const char* password, uint32_t* user) {
     close_users(me);
     if (!ok) return -1;
     derive(password, want, have);
-    return crypto_equal(have, want + SALT, HASH) ? 0 : -1;
+    ok = crypto_equal(have, want + SALT, HASH);
+    char old[128];                                      /* a password from before text was UTF-8 */
+    int len = (int)strlen(password), n = ok || len >= (int)sizeof old ? -1 : cp1251_from_utf8(password, len, old);
+    if (n >= 0 && n < len) {
+        old[n] = '\0';
+        derive(old, want, have);
+        ok = crypto_equal(have, want + SALT, HASH);
+        memset(old, 0, sizeof old);
+    }
+    return ok ? 0 : -1;
 }
 
 /* secret 0: none. */

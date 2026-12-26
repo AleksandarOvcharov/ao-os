@@ -3,7 +3,7 @@
 #include "found.h"
 #include "fs.h"
 #include "keyboard.h"
-#include "cp1251.h"
+#include "utf8.h"
 #include "system.h"
 #include "string.h"
 
@@ -11,7 +11,7 @@
 #define MENU_W 250
 #define ITEM_H 26
 #define EDGE   6
-#define MAX_QUERY 40
+#define MAX_QUERY 80                    /* bytes */
 
 /* Items that are not a program */
 enum { WEB = -1, TERMINAL = -2, NEW_TERMINAL = -3, EXIT = -4, RESTART = -5, TURN_OFF = -6 };
@@ -42,7 +42,8 @@ static void damage(void) {              /* from the old or new top of the menu t
 static void find(void) {
     char typed[MAX_QUERY + 1];                  /* a program is found in either keyboard language */
     int n = 0;
-    for (; query[n]; n++) typed[n] = (char)cp1251_latin((unsigned char)query[n]);
+    uint32_t u;
+    for (const char* q = query; *q; ) { q += utf8_next(q, UTF8_MAX, &u); n += utf8_put((uint32_t)key_latin((int)u), typed + n); }
     typed[n] = '\0';
     if (is_open) damage();
     count = 0;
@@ -117,7 +118,7 @@ void menu_draw(canvas_t* c) {
             const char* by = opener(items[i] - A_FILE);
             if (!by || !icon_draw(c, MENU_X + 12, y + 1, by, 24)) icon_draw(c, MENU_X + 12, y + 1, by ? "terminal" : "program", 24);
             strcpy(name, last_name(files[items[i] - A_FILE].path));
-            name[(MENU_W - 52) / 9] = '\0';
+            name[utf8_bytes(name, (int)strlen(name), (MENU_W - 52) / 9)] = '\0';
         } else {
             short_name(name, items[i]);
             if (!icon_draw(c, MENU_X + 12, y + 1, name, 24)) icon_draw(c, MENU_X + 12, y + 1, "terminal", 24);
@@ -171,17 +172,17 @@ int menu_mouse(const mouse_event_t* e) {
     return inside;
 }
 
-int menu_key(uint8_t key) {
+int menu_key(int key) {
     if (!is_open) return 0;
     pinned = 1;
-    size_t n = strlen(query);
+    int n = (int)strlen(query);
     if (key >= KEY_UP + KEY_SHIFT && key <= KEY_DELETE + KEY_SHIFT) key -= KEY_SHIFT;
     if (key == 27) menu_close();
     else if (key == '\n' || key == '\r') choose(hot < 0 ? 0 : hot);
     else if (key == KEY_UP || key == KEY_DOWN) {
         hot = key == KEY_DOWN ? (hot + 1) % count : hot <= 0 ? count - 1 : hot - 1;
         damage();
-    } else if (key == '\b' && n) { query[n - 1] = '\0'; find(); }
-    else if (cp1251_is_text(key) && n < MAX_QUERY) { query[n] = (char)key; query[n + 1] = '\0'; find(); }
+    } else if (key == '\b' && n) { query[n - utf8_before(query, n)] = '\0'; find(); }
+    else if (utf8_is_text((uint32_t)key) && n + UTF8_MAX <= MAX_QUERY) { query[n + utf8_put((uint32_t)key, query + n)] = '\0'; find(); }
     return 1;
 }

@@ -1,7 +1,7 @@
 /* PS/2 scancode tables and translation logic */
 #include "keyboard.h"
 #include "scancode.h"
-#include "cp1251.h"
+#include "utf8.h"
 
 static const char scancode_to_ascii[] = {
     0, 27, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '\b',
@@ -31,9 +31,9 @@ static int switching;                           /* Alt and Shift are down, and n
 int keyboard_bulgarian(void) { return bulgarian; }
 void keyboard_set_bulgarian(int on) { bulgarian = on; }
 
-static unsigned char to_bulgarian(unsigned char ch) {
-    const char* keys = shift_pressed ? CP1251_KEYS_SHIFT : CP1251_KEYS;
-    for (int i = 0; keys[i]; i++) if (keys[i] == ch) return (unsigned char)((shift_pressed ? 0xC0 : 0xE0) + i);
+static int to_bulgarian(char ch) {
+    const char* keys = shift_pressed ? CYRILLIC_KEYS_SHIFT : CYRILLIC_KEYS;
+    for (int i = 0; keys[i]; i++) if (keys[i] == ch) return (shift_pressed ? 0x410 : 0x430) + i;
     return ch;
 }
 
@@ -43,7 +43,7 @@ static void maybe_switch(void) {
     switching = 0;
 }
 
-unsigned char translate_scancode(unsigned char scancode) {
+int translate_scancode(unsigned char scancode) {
     if (scancode == 0xE0) {
         extended_key = 1;
         return 0;
@@ -140,7 +140,7 @@ unsigned char translate_scancode(unsigned char scancode) {
             return ch - 'A' + 1;
         }
 
-        return bulgarian ? to_bulgarian((unsigned char)ch) : (unsigned char)ch;
+        return bulgarian ? to_bulgarian(ch) : ch;
     }
 
     return 0;

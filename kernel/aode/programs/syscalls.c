@@ -4,6 +4,7 @@
 #include "process.h"
 #include "string.h"
 #include "usercopy.h"
+#include "utf8.h"
 
 #define PIECE 64                /* rows drawn at a time: interrupts are off meanwhile */
 #define FAR 0x10000             /* beyond any screen; keeps the sums below from overflowing */
@@ -90,7 +91,7 @@ static int draw(int x, int y, int w, int h, const uint32_t* pixels, const char* 
 
 int aode_fill(int x, int y, int w, int h, uint32_t rgb) { return draw(x, y, w, h, 0, 0, rgb, 0); }
 int aode_blit(int x, int y, int w, int h, const uint32_t* pixels) { return draw(x, y, w, h, pixels, 0, 0, 0); }
-int aode_text(int x, int y, const char* s, int len, uint32_t fg, uint32_t bg) { return draw(x, y, len * 8, 16, 0, s, fg, bg); }
+int aode_text(int x, int y, const char* s, int len, uint32_t fg, uint32_t bg) { return draw(x, y, utf8_count(s, len) * 8, 16, 0, s, fg, bg); }
 
 int aode_getkey(void) {
     uint64_t flags = arch_irq_save();

@@ -1,5 +1,6 @@
-/* The letters of code page 1251 (cp1251.h) that the BIOS font does not have */
+/* The letters of code page 1251 (cp1251.h) that the BIOS font does not have, in place of its lines and boxes */
 #include "display_internal.h"
+#include "gfx.h"
 #include "string.h"
 
 /* Letters that look like one the font has. */
@@ -66,8 +67,16 @@ static const uint8_t drawn[][17] = {
     {0xB9, 0x00,0x00,0xC8,0xC8,0xEB,0xEB,0xBB,0xB8,0x9B,0x98,0x88,0x00,0x00,0x00,0x00,0x00},   /* U+2116 */
 };
 
-/* The copies come first: a drawn letter takes the place of a glyph that one of them needs. */
+/* A question mark cut out of a block */
+static const uint8_t unknown[16] = {0x00,0x00,0x7E,0xC3,0x99,0xF9,0xF3,0xE7,0xE7,0xFF,0xE7,0xE7,0xFF,0x7E,0x00,0x00};
+
+/* The copies come first: the others take the place of glyphs that they need. */
 void add_cyrillic(uint8_t font[256 * 16]) {
     for (unsigned i = 0; i < sizeof like / sizeof like[0]; i++) memcpy(font + like[i][0] * 16, font + like[i][1] * 16, 16);
+    for (int c = 0x80; c < 0xC0; c++) {
+        int copied = 0;
+        for (unsigned i = 0; i < sizeof like / sizeof like[0]; i++) copied |= like[i][0] == c;
+        if (!copied) memcpy(font + c * 16, unknown, 16);
+    }
     for (unsigned i = 0; i < sizeof drawn / sizeof drawn[0]; i++) memcpy(font + drawn[i][0] * 16, drawn[i] + 1, 16);
 }

@@ -20,6 +20,7 @@ void aode_process_gone(uint64_t pid);   /* a process ended; interrupts off */
  * pointers are already checked. Drawing opens a window if it has none. */
 int  aode_has_window(void);
 int  aode_has_keys(void);           /* its window is the one in front */
+#define WINDOW_TITLE 64                 /* bytes of a title that are kept, with the 0 */
 int  aode_window(const char* title, int w, int h);
 int  aode_window_title(const char* title);
 int  aode_window_size(int* w, int* h);

@@ -3,6 +3,7 @@
 #include "fs.h"
 #include "string.h"
 #include "timer.h"
+#include "utf8.h"
 
 #define WINDOWS_X (SEARCH_X + SEARCH_W + 8)
 #define BUTTON_W  168
@@ -29,13 +30,15 @@ void taskbar_init(int width, int height) {
     tray_init(width, bar_y);
 }
 
-/* The end of text that does not fit is cut, or its beginning if tail is 1. */
+/* The end of text with more than max characters is cut, or its beginning if tail is 1. */
 static void label(canvas_t* c, int x, int y, const char* s, int max, int tail, uint32_t fg) {
-    char cut[40];
-    int len = (int)strlen(s), n = len < max ? len : max;
-    if (n > (int)sizeof cut - 1) n = sizeof cut - 1;
-    if (n <= 0) return;
-    memcpy(cut, tail ? s + len - n : s, (size_t)n);
+    char cut[128];
+    int len = (int)strlen(s), more = utf8_count(s, len) - max;
+    if (max <= 0) return;
+    if (tail && more > 0) s += utf8_bytes(s, len, more);
+    int n = utf8_cut(s, sizeof cut - 1);
+    n = utf8_bytes(s, n, max);
+    memcpy(cut, s, (size_t)n);
     cut[n] = '\0';
     canvas_letters(c, x, y, cut, fg);
 }
@@ -43,7 +46,7 @@ static void label(canvas_t* c, int x, int y, const char* s, int max, int tail, u
 static void draw_search(canvas_t* c) {
     int y = bar_y + 5, open = menu_is_open();
     const char* query = menu_query();
-    int room = (SEARCH_W - 44) / 9, len = (int)strlen(query);
+    int room = (SEARCH_W - 44) / 9, len = utf8_count(query, (int)strlen(query));
     canvas_tint(c, SEARCH_X, y, SEARCH_W, TASKBAR_HEIGHT - 10, C_BAR_LIT, open ? 255 : 170);
     if (open) canvas_fill(c, SEARCH_X, y + TASKBAR_HEIGHT - 12, SEARCH_W, 2, C_BAR_LINE);
     icon_draw(c, SEARCH_X + 7, y + 5, "search", 20);

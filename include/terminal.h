@@ -18,10 +18,12 @@ typedef struct terminal {
     int scroll_offset;
     int lines_below;                /* of a text that the cursor went back into: they stay on the screen */
     int stride;                     /* the width of a line in the three below */
-    char* text;                     /* TERM_HISTORY lines */
+    uint16_t* text;                 /* TERM_HISTORY lines of characters. shortcut: one above U+FFFF is kept as UTF8_BAD, when the font has some */
     uint8_t* colors;
     uint16_t* shown;                /* what is on the screen now, rows lines */
     uint8_t color;
+    char part[4];                   /* the start of a character whose other bytes were not written yet */
+    int part_len;
     int select_from, select_to;     /* line * (stride + 1) + column */
     char* capture;                  /* what is written goes here instead, if set */
     uint32_t capture_len, capture_max;
@@ -29,8 +31,10 @@ typedef struct terminal {
     void* window;
 
     /* kernel/drivers/input/keyboard.c */
-    unsigned char keys[TERMINAL_KEYS];
+    int keys[TERMINAL_KEYS];
     volatile int key_head, key_tail;
+    char rest[4];                   /* of a character that a read had no room for: the next one gets it */
+    int rest_len;
 
     uint64_t foreground;            /* the program that has the keyboard; 0: the shell */
     shell_t shell;
@@ -47,6 +51,6 @@ void terminal_to_window(terminal_cell_fn fn, void* window, int cols, int rows);
 void terminal_select(terminal_t* t, int col, int row, int start);
 void terminal_select_none(terminal_t* t);
 uint32_t terminal_selected_max(const terminal_t* t);                    /* room for the selected text; 0: there is none */
-uint32_t terminal_selected(const terminal_t* t, char* out, uint32_t max);     /* returns its length */
+uint32_t terminal_selected(const terminal_t* t, char* out, uint32_t max);     /* as UTF-8; returns its length */
 
 #endif

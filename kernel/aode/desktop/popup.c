@@ -68,7 +68,7 @@ int popup_mouse(const mouse_event_t* e) {
     return inside;
 }
 
-int popup_key(uint8_t key) {
+int popup_key(int key) {
     if (!shown) return 0;
     if (key == KEY_DOWN) hot = (hot + 1) % COUNT;
     else if (key == KEY_UP) hot = hot <= 0 ? COUNT - 1 : hot - 1;

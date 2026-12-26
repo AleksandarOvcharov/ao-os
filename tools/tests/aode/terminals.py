@@ -114,7 +114,7 @@ def closing(q):
 def cyrillic(q):
     word, page = "\u0437\u0434\u0440\u0430\u0432\u0435\u0439", "\u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0430"
     q.wait_boot()
-    q.say("cat /odd.txt", "\n" + word + "  ?")                      # what the page does not have is a ?
+    q.say("cat /odd.txt", "\n" + word + "  \u4e2d")                  # the terminal keeps what its font does not have
     q.type("clear\n"); q.type("echo "); q.key("alt-shift"); q.type("zdrawej"); q.key("alt-shift"); q.type(" abc\n"); time.sleep(0.5); q.shot("shell")
     q.check("Alt+Shift changes the letters", "\n" + word + " abc" in q.screen())
     q.type("keyb bg\n"); q.type("write "); q.type("PISMO.txt"); q.type(" strANica\n"); time.sleep(0.5); q.type("clear\n")
@@ -134,7 +134,7 @@ def cyrillic(q):
     q.key("alt-shift"); q.say("cat /utf8.txt", "\u0411\u044a\u043b\u0433\u0430\u0440\u0438\u044f")
     data = open(q.disk, "rb").read()
     q.check("a UTF-8 file stays UTF-8", "\u0411\u044a\u043b\u0433\u0430\u0440\u0438\u044f".encode() in data)
-    q.check("a new file has one byte for a letter", page.encode("cp1251") in data)
+    q.check("a new file is UTF-8", page.encode() in data and page.encode("cp1251") not in data)
     q.check("a name is on the disk in Unicode", "\u041f\u0418\u0421\u041c\u041e".encode("utf-16-le")[:10] in data)
 
 def folders(q):

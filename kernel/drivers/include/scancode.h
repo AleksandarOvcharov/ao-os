@@ -3,8 +3,8 @@
 
 #include <stdint.h>
 
-/* Translate PS/2 scancode to ASCII or special key code.
+/* Translate PS/2 scancode to a character or special key code (keyboard.h).
  * Handles shift, ctrl, and extended key state internally. */
-unsigned char translate_scancode(unsigned char scancode);
+int translate_scancode(unsigned char scancode);
 
 #endif

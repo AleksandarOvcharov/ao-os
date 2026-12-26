@@ -9,7 +9,7 @@ extern char programs[MAX_PROGRAMS][MAX_NAME + 1];       /* "snake.aob", sorted *
 extern int program_count;
 
 #define MAX_FILES_FOUND 250
-#define MAX_PATH 64
+#define MAX_PATH 128
 /* What else the disk has, as "/folder/name" */
 typedef struct { char path[MAX_PATH]; int folder; } found_t;
 extern found_t files[MAX_FILES_FOUND];

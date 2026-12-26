@@ -1,7 +1,7 @@
 /* Copying from a terminal's window and pasting into it */
 #include "../wm/wm.h"
 #include "clipboard.h"
-#include "cp1251.h"
+#include "utf8.h"
 #include "keyboard.h"
 #include "ksignal.h"
 #include "pmm.h"
@@ -39,7 +39,7 @@ static int copy(const terminal_t* t) {
     return 1;
 }
 
-void termclip_key(window_t* win, uint8_t k) {
+void termclip_key(window_t* win, int k) {
     terminal_t* t = win->term;
     win->closing = t->shell.closing = 0;        /* it still works for its user */
     pasting = 0;                                /* a key ends a paste: it may close what the text was for */
@@ -59,15 +59,17 @@ void termclip_run(void) {
     if (!t || keyboard_given(t)) return;
     uint32_t n = clipboard_get(paste_at, text, PIECE);
     if (!n) pasting = 0;
-    for (uint32_t i = 0; i < n; i++) {
-        char c = text[i];
-        paste_at++;
+    if (n == PIECE) n -= (uint32_t)utf8_unfinished(text, PIECE);        /* the rest of it comes with the next piece */
+    uint32_t c;
+    for (uint32_t i = 0, k; i < n; i += k) {
+        k = (uint32_t)utf8_next(text + i, (int)(n - i), &c);
+        paste_at += k;
         if (c == '\n') {
-            if (t->shell.running) keyboard_give(t, (unsigned char)c);
+            if (t->shell.running) keyboard_give(t, '\n');
             else pasting = 0;
             return;
         }
         if (c == '\t') c = ' ';
-        if (cp1251_is_text((unsigned char)c)) keyboard_give(t, (unsigned char)c);      /* the others would be keys like Esc */
+        if (utf8_is_text(c)) keyboard_give(t, (int)c);      /* the others would be keys like Esc */
     }
 }

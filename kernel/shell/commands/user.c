@@ -12,11 +12,11 @@ int only_root(void) {
 }
 
 /* 1: password has it. */
-static int ask_new(const char* who, char password[64]) {
-    char again[64];
+static int ask_new(const char* who, char password[128]) {
+    char again[128];
     terminal_writestring("New password for ");
     terminal_writestring(who);
-    int ok = ask_line(": ", password, 64, 1) == 0 && ask_line("Once more: ", again, sizeof again, 1) == 0;
+    int ok = ask_line(": ", password, 128, 1) == 0 && ask_line("Once more: ", again, sizeof again, 1) == 0;
     if (ok && !password[0]) { terminal_writestring("It cannot be empty.\n"); ok = 0; }
     else if (ok && strcmp(password, again) != 0) { terminal_writestring("They are not the same.\n"); ok = 0; }
     memset(again, 0, sizeof again);
@@ -24,7 +24,7 @@ static int ask_new(const char* who, char password[64]) {
 }
 
 static int new_password(const char* name, uint32_t* user) {
-    char password[64];
+    char password[128];
     int ok = ask_new(name, password) && user_set(name, password, user) == 0;
     memset(password, 0, sizeof password);
     if (!ok) terminal_writestring("Nothing was changed.\n");
@@ -78,7 +78,7 @@ void cmd_user(const char* args) {
 }
 
 void cmd_passwd(const char* args) {
-    char me[USER_NAME], old[64];
+    char me[USER_NAME], old[128];
     uint32_t user;
     user_name(fs_user(), me);
     const char* name = *args ? args : me;

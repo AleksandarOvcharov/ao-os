@@ -8,7 +8,7 @@
 #include "keyboard.h"
 #include "scancode.h"
 #include "../../kernel/editor/editor_internal.h"
-#include "cp1251.h"
+#include "utf8.h"
 #include "pci.h"
 #include "aob.h"
 #include "power.h"
@@ -175,8 +175,10 @@ static const char* edited(const char* text, const char* keys) {
     e.goal = edit_column(&e, e.cursor);
     for (; *keys; keys++) {
         static const char names[] = "<>^vHEDUN";
-        static const unsigned char codes[] = { KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_HOME, KEY_END, KEY_DELETE, KEY_PAGEUP, KEY_PAGEDOWN };
-        unsigned char key = (unsigned char)*keys;
+        static const int codes[] = { KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_HOME, KEY_END, KEY_DELETE, KEY_PAGEUP, KEY_PAGEDOWN };
+        uint32_t u;
+        keys += utf8_next(keys, UTF8_MAX, &u) - 1;
+        int key = (int)u;
         for (int i = 0; names[i]; i++) if (names[i] == *keys) key = codes[i];
         edit_key(&e, key, 3);
         edit_follow(&e, 3);
@@ -202,6 +204,10 @@ static void edit_checks(void) {
         { "0123456789abcdefghijxy", "^^^", "01|23456789abcdefghijxy" }, { "0123456789abc", "^EH", "|0123456789abc" },
         { "0123456789", "^", "|0123456789" }, { "0123456789\nz", "^", "0123456789|\nz" },
         { "\tab\nabcdef", "^", "\tab|\nabcdef" }, { "\tab\nabc", "^", "|\tab\nabc" },
+        { "а€", "<<x>б", "xаб|€" }, { "аб€в", "<\b", "аб|в" }, { "аб€в", "<<D", "аб|в" }, { "а", "\b\b", "|" },      /* two and three bytes */
+        { "жжж\nабвг", "^", "жжж|\nабвг" }, { "abcd\nжж", "^", "ab|cd\nжж" },                                     /* a column is a character */
+        { "абвгдежзийклмн", "^", "абвг|дежзийклмн" }, { "абвгдежзий\nя", "^E", "абвгдежзий|\nя" },                 /* a row is full after ten of them */
+        { "абвгдежзий", "^", "|абвгдежзий" }, { "абвгдежзийк", "HEх", "абвгдежзийкх|" },
     };
     for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         const char* got = edited(cases[i][0], cases[i][1]);
@@ -293,24 +299,20 @@ int main(void) {
     /* Alt+Shift changes the letters, in any order, but not with another key in between */
     CHECK(translate_scancode(0x38) == 0 && translate_scancode(0x2A) == 0 && !keyboard_bulgarian());
     CHECK(translate_scancode(0xAA) == 0 && keyboard_bulgarian() && translate_scancode(0xB8) == 0 && keyboard_bulgarian());
-    CHECK(translate_scancode(0x1E) == 0xE0 && translate_scancode(0x10) == 0xFF && translate_scancode(0x02) == '1');   /* a, q, 1 */
+    CHECK(translate_scancode(0x1E) == 0x430 && translate_scancode(0x10) == 0x44F && translate_scancode(0x02) == '1');   /* a, q, 1 */
     CHECK(translate_scancode(0x1D) == 0 && translate_scancode(0x2E) == 3 && translate_scancode(0x9D) == 0);          /* Ctrl+C */
-    CHECK(translate_scancode(0x2A) == 0 && translate_scancode(0x29) == 0xD7);                                       /* Shift+` */
+    CHECK(translate_scancode(0x2A) == 0 && translate_scancode(0x29) == 0x427);                                       /* Shift+` */
     CHECK(translate_scancode(0x38) == 0 && translate_scancode(0x3E) == KEY_ALT_F4);
     CHECK(translate_scancode(0xB8) == 0 && translate_scancode(0xAA) == 0 && keyboard_bulgarian());
     keyboard_set_bulgarian(0);
     CHECK(translate_scancode(0x1E) == 'a');
-    CHECK(cp1251_latin(0xDF) == 'q' && cp1251_latin(0xE4) == 'd' && cp1251_latin('Y') == 'y' && cp1251_latin(0x80) == 0x80);
 
-    /* UTF-8 */
-    char line[32] = "a\xD0\xBF\xD1\x8F\xE2\x80\x9E";                /* a, small pe, small ya, low quote */
-    CHECK(utf8_to_cp1251(line, 8, 0) == 4 && memcmp(line, "a\xEF\xFF\x84", 4) == 0);
-    CHECK(cp1251_to_utf8(line, 4, 0) == 8 && cp1251_to_utf8(line, 4, out) == 8 && memcmp(out, "a\xD0\xBF\xD1\x8F\xE2\x80\x9E", 8) == 0);
-    CHECK(utf8_to_cp1251(line, 4, 1) == -1 && memcmp(line, "a\xEF\xFF\x84", 4) == 0);          /* it is not UTF-8: left alone */
-    memcpy(line, "\xD0\xBF\xE4\xB8\xAD", 5);                         /* a Chinese character */
-    CHECK(utf8_to_cp1251(line, 5, 0) == -1 && utf8_to_cp1251(line, 5, 1) == 2 && line[1] == '?');
-    CHECK(utf8_to_cp1251(line, 0, 1) == 0 && utf8_unfinished("ab\xD0", 3) == 1 && utf8_unfinished("a\xE2\x80", 3) == 2);
-    CHECK(utf8_unfinished("\xD0\xBF", 2) == 0 && utf8_unfinished("ab", 2) == 0 && utf8_unfinished("\x80\x80\x80\x80", 4) == 0);
+    /* Damaged UTF-8 is no name and no path, and neither is what cannot be seen */
+    CHECK(vfs_go("/") == 0 && vfs_create("/папка", "x", 1) == 0 && vfs_read_at("/папка", 0, out, 1) == 1 && vfs_delete("/папка") == 0);
+    CHECK(vfs_create("/\xEF", "x", 1) == -1 && vfs_create("a\xC0\xAF" "b", "x", 1) == -1 && vfs_create("a\x01", "x", 1) == -1 && vfs_create("a\xC2\x85", "x", 1) == -1);
+    char path[64];
+    CHECK(vfs_full_path(path, sizeof path, "\xC0\xAE") == -1 && vfs_read_at("/\xC0\xAE\xC0\xAE/a", 0, out, 1) < 0 && vfs_chdir("\xD0") != 0);
+    CHECK(vfs_full_path(path, sizeof path, "я") == 0 && strcmp(path, "/я") == 0);
 
     power_checks();
     dmar_checks();

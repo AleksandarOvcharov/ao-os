@@ -1,7 +1,7 @@
 /* Tab: completes the name of a command, a program or a file */
 #include "shell_internal.h"
 #include "fs.h"
-#include "cp1251.h"
+#include "utf8.h"
 
 typedef struct {
     const char* typed;
@@ -12,15 +12,8 @@ typedef struct {
     char name[FS_MAX_FILENAME];
 } match_t;
 
-/* How many characters a and b have in common at the start; case does not count, as on the disk. */
-static int same(const char* a, const char* b, int max) {
-    int n = 0;
-    while (n < max && a[n] && cp1251_upper(a[n]) == cp1251_upper(b[n])) n++;
-    return n;
-}
-
 static void offer(match_t* m, const char* name, int is_dir) {
-    if (same(name, m->typed, m->len) < m->len) return;
+    if (utf8_alike(name, m->typed) < m->len) return;          /* case does not count, as on the disk */
     if (m->listing) {
         terminal_writestring(name);
         terminal_writestring(is_dir ? "/  " : "  ");
@@ -29,13 +22,14 @@ static void offer(match_t* m, const char* name, int is_dir) {
         m->common = (int)strlen(name);
         m->is_dir = is_dir;
     } else {
-        m->common = same(m->name, name, m->common);
+        int same = utf8_alike(m->name, name);
+        if (same < m->common) m->common = same;
     }
 }
 
 static int is_program(const char* name) {
     size_t n = strlen(name);
-    return n > 4 && same(name + n - 4, ".aob", 4) == 4;
+    return n > 4 && utf8_same(name + n - 4, ".aob");
 }
 
 /* dir: "" for the current one. */
@@ -84,8 +78,9 @@ void shell_complete(void) {
     offer_all(&m, dir, command);
     if (m.count == 1 || m.common > m.len) {
         line_erase(m.len);
-        for (int i = 0; i < m.common; i++) line_insert(m.name[i]);
-        if (m.count == 1) line_insert(m.is_dir ? '/' : ' ');
+        m.name[m.common] = '\0';
+        line_insert(m.name);
+        if (m.count == 1) line_insert(m.is_dir ? "/" : " ");
     } else if (m.count) {                       /* nothing to add: show what there is, and the line again */
         line_end();
         terminal_writestring("\n");
@@ -94,6 +89,7 @@ void shell_complete(void) {
         terminal_writestring("\n");
         shell_print_prompt();
         terminal_writestring(sh->line);
-        line_move(end - sh->length);
+        sh->at = sh->length;
+        line_go(end);
     }
 }

@@ -143,8 +143,8 @@ static void test_limits(void) {
 }
 
 static void size_is(int w, int h, int want_w, int want_h) {
-    window_t* win = window_open("a title that is much longer than thirty-one characters", w, h, 1, 1);
-    CHECK(win && win->w == want_w && win->h == want_h && strlen(win->title) == 31);
+    window_t* win = window_open("a title that is much longer than sixty-three characters, which is what is kept of it", w, h, 1, 1);
+    CHECK(win && win->w == want_w && win->h == want_h && strlen(win->title) == WINDOW_TITLE - 1);
     if (!win) return;
     CHECK(win->x >= 0 && win->y >= 0);
     memset(win->pixels, 7, (size_t)want_w * (size_t)want_h * 4);
@@ -218,8 +218,8 @@ static void test_queues(void) {
     while (window_pop_event(win, &e)) right &= e.x == n++;
     CHECK(right && n == WQUEUE - 1);
     n = 0;
-    for (int i = 1; i <= 100; i++) window_push_key(win, (uint8_t)i);
-    for (uint8_t key; (key = window_pop_key(win)); ) right &= key == ++n;
+    for (int i = 1; i <= 100; i++) window_push_key(win, 0x410 + i);
+    for (int key; (key = window_pop_key(win)); ) right &= key == 0x410 + ++n;
     CHECK(right && n == WQUEUE - 1);
     close_all();
 }

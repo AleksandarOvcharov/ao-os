@@ -3,7 +3,7 @@
 #include "terminal.h"
 #include "ksignal.h"
 #include "keyboard.h"
-#include "cp1251.h"
+#include "utf8.h"
 #include "fs.h"
 #include "process.h"
 
@@ -75,7 +75,7 @@ void shell_run(void) {
     shell_print_prompt();
     
     while (1) {
-        unsigned char c = keyboard_getchar();
+        int c = keyboard_getchar();
 
         if (c == 0) {
             if (sh->closing) return;
@@ -100,18 +100,17 @@ void shell_run(void) {
         } else if (c == KEY_DOWN) {
             history_down();
         } else if (c == KEY_LEFT) {
-            line_move(-1);
+            line_left();
         } else if (c == KEY_RIGHT) {
-            line_move(1);
+            line_right();
         } else if (c == KEY_HOME) {
-            line_move(-sh->at);
+            line_go(0);
         } else if (c == KEY_END) {
             line_end();
         } else if (c == KEY_DELETE) {
-            if (sh->at < sh->length) {
-                line_move(1);
-                line_erase(1);
-            }
+            int at = sh->at;
+            line_right();
+            line_erase(sh->at - at);
         } else if (c == '\t') {
             shell_complete();
         } else if (c == '\n') {
@@ -124,13 +123,16 @@ void shell_run(void) {
             if (fs_cwd_lost()) shell_error("This folder was removed. The command was not run.", 0);
             else shell_execute_command(sh->line);
             sh->running = 0;
+            terminal_current()->rest_len = 0;
             shell_clear_command();
             history_stop_browsing();
             shell_print_prompt();
         } else if (c == '\b') {
-            line_erase(1);
-        } else if (cp1251_is_text(c)) {
-            line_insert((char)c);
+            if (sh->at) line_erase(utf8_before(sh->line, sh->at));
+        } else if (utf8_is_text((uint32_t)c)) {
+            char text[UTF8_MAX + 1];
+            text[utf8_put((uint32_t)c, text)] = '\0';
+            line_insert(text);
         }
     }
 }

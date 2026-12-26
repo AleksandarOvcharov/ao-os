@@ -141,7 +141,10 @@ void gfx_draw_char(int x, int y, unsigned char c, uint32_t fg, uint32_t bg) {
 }
 
 void gfx_draw_string(int x, int y, const char* s, uint32_t fg, uint32_t bg) {
-    for (; *s; s++, x += 8) gfx_draw_char(x, y, (unsigned char)*s, fg, bg);
+    for (uint32_t u; *s; x += 8) {
+        s += utf8_next(s, UTF8_MAX, &u);
+        gfx_draw_char(x, y, glyph_of(u), fg, bg);
+    }
 }
 
 void gfx_blit(int x, int y, int w, int h, const uint32_t* pixels) {

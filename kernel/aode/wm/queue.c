@@ -20,16 +20,16 @@ int window_pop_event(window_t* win, mouse_event_t* out) {
     return 1;
 }
 
-void window_push_key(window_t* win, uint8_t key) {
+void window_push_key(window_t* win, int key) {
     uint64_t flags = arch_irq_save();
     int next = (win->key_head + 1) % WQUEUE;
     if (next != win->key_tail) { win->keys[win->key_head] = key; win->key_head = next; }
     arch_irq_restore(flags);
 }
 
-uint8_t window_pop_key(window_t* win) {
+int window_pop_key(window_t* win) {
     if (win->key_head == win->key_tail) return 0;
-    uint8_t key = win->keys[win->key_tail];
+    int key = win->keys[win->key_tail];
     win->key_tail = (win->key_tail + 1) % WQUEUE;
     win->closing = 0;
     return key;

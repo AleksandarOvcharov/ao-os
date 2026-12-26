@@ -100,7 +100,7 @@ static void mouse(const mouse_event_t* e) {
     if (hit == HIT_INSIDE) to_program(win, e);
 }
 
-static void key(uint8_t k) {
+static void key(int k) {
     window_t* win = window_focused();
     if (k == KEY_ALT_TAB) {
         if (window_next()) wm_activate(window_next()->id);
@@ -118,7 +118,7 @@ static void key(uint8_t k) {
 void input_run(void) {
     mouse_event_t e;
     while (mouse_next_event(&e)) mouse(&e);
-    for (uint8_t k; (k = keyboard_take()) != 0; ) {
+    for (int k; (k = keyboard_take()) != 0; ) {
         if (rest_is_on()) rest_end();
         else if (k == KEY_PRINT) screenshot(screen_w, screen_h);
         else if (k == KEY_WIN || k == KEY_CTRL_ESC) { popup_close(); tray_press(-1); menu_show(!menu_is_open()); }

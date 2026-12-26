@@ -69,7 +69,7 @@ void quit_programs(void);                       /* no more windows; ends who ope
 
 typedef struct {
     int id;
-    char title[32], icon[32];
+    char title[WINDOW_TITLE], icon[32];
     int minimized, focused;
 } wm_info_t;
 
@@ -105,7 +105,7 @@ void tray_press(int x);                         /* tells about the sign there, o
 /* ── desktop/menu.c ─────────────────────────────────────────────────────── */
 int  menu_is_open(void);
 void menu_show(int on);
-int  menu_key(uint8_t key);                     /* gets every key; 1 if it was for the open menu */
+int  menu_key(int key);                     /* gets every key; 1 if it was for the open menu */
 
 /* ── programs/termwin.c ─────────────────────────────────────────────────── */
 void termwin_show(void);                        /* brings the first terminal to the front */
