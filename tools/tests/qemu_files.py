@@ -80,7 +80,7 @@ class Qemu:
                 "-drive", "file=%s,format=raw,if=ide,index=1" % img]) + ([] if "-m" in img else ["-m", "32"]) + ([] if "-smp" in img else ["-smp", os.environ.get("AO_SMP", "2")]) + ([] if "-cpu" in img else ["-cpu", SMAP]) + ["-accel", "tcg,tb-size=128", "-display", "none",      # it would reserve 1 GB each
                 "-monitor", "tcp:127.0.0.1:%d,server,nowait" % PORT]
         # What AO OS wants on the disk is in the image, but this computer need not hurry: half of a start is writing the system files
-        args = [a + ",cache=unsafe" if before == "-drive" and "cache=" not in a else a for before, a in zip([""] + args, args)]
+        args = [a + ",cache=unsafe" if before == "-drive" and "file=" in a else a for before, a in zip([""] + args, args)]
         self.p = subprocess.Popen(args)
         try:
             for _ in range(50):
