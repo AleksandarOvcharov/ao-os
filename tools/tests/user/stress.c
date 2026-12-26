@@ -205,18 +205,29 @@ static int signals(void) {
     return ao_waitpid(child, &status, 0) == child && status == 128 + SIGKILL ? 0 : 4;
 }
 
+static int why(int code) {
+    char text[100];
+    ao_tls_error(text, sizeof text);
+    ao_print("TLS says: "); ao_print(text); ao_print("\n");
+    return code;
+}
+
 /* What the server sends back is what it got. */
 static int talk(int tls, const char* host, int port) {
     static char out[9000], in[9000];
     while (going()) {
         int sock = tls ? ao_tls_connect(host, (uint16_t)port) : ao_connect_host(host, (uint16_t)port);
-        if (sock < 0) { ao_sleep_ticks(5); if (sock == AO_NET_ERR || tls) return 1; continue; }
+        if (sock < 0) {
+            if (sock == AO_NET_ERR || tls) return why(1);
+            ao_sleep_ticks(5);
+            continue;
+        }
         for (int round = 0; round < 4; round++) {
             int n = 1 + (int)any(sizeof out), got = 0, more;
             for (int i = 0; i < n; i++) out[i] = (char)any(256);
-            if (ao_send(sock, out, (uint32_t)n) != n) return 2;
+            if (ao_send(sock, out, (uint32_t)n) != n) return why(2);
             while (got < n && (more = ao_recv(sock, in + got, (uint32_t)(n - got))) > 0) got += more;
-            if (got != n) return 3;
+            if (got != n) return why(3);
             for (int i = 0; i < n; i++) if (in[i] != out[i]) return 4;
         }
         if (any(4) && ao_sockclose(sock) != 0) return 5;
