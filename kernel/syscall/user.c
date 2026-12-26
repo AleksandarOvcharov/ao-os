@@ -33,7 +33,7 @@ int user_out_ok(uint64_t addr, uint64_t len) {
 static void copy(void* to, const void* from, uint64_t size) {
     uint64_t words = size / 8;
     user_access_begin();
-    asm volatile("rep movsq; mov %3, %%rcx; rep movsb" : "+D"(to), "+S"(from), "+c"(words) : "r"(size % 8) : "memory");
+    asm volatile("rep movsq; mov %3, %%rcx; rep movsb" : "+D"(to), "+S"(from), "+&c"(words) : "r"(size % 8) : "memory");
     user_access_end();
 }
 
