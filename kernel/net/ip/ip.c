@@ -79,6 +79,8 @@ void ip_input(const uint8_t* frame, uint16_t len) {
     if (net_cfg.configured) {
         uint32_t subnet_bcast = net_cfg.ip | ~net_cfg.mask;
         if (dst != net_cfg.ip && dst != 0xFFFFFFFFu && dst != subnet_bcast) return;
+        /* Forged: the answer would go to everyone (RFC 1122, 3.2.1.3). */
+        if (src == 0 || src >> 28 >= 14 || src == subnet_bcast) { net_status.dropped++; return; }
     }
 
     /* Only learn a MAC for on-link senders; for remote hosts the frame came
