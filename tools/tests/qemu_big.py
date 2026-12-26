@@ -3,7 +3,7 @@
 network and the disk work in them as well.
 
 Needs what qemu_uefi.py needs, and 6 GB of free memory: one part at a time.
-Usage: python tools/tests/qemu_big.py [bios_1g|bios_3g|bios_6g|uefi_3g|uefi_8g]
+Usage: python tools/tests/qemu_big.py [bios_1g|bios_3g|bios_6g|sata_6g|uefi_3g|uefi_8g]
 """
 import os, re, shutil, sys, time
 import qemu_files, qemu_usb
@@ -37,12 +37,13 @@ def use(q, megabytes, fill):
     q.say("ls /usb", "again.aob"); q.say("copy.aob 10", "10 MB: big done, failures: 0")
     q.say("ping 10.0.2.2", "reply from 10.0.2.2", 20)
 
-def bios(here, megabytes, fill, card):
-    disk = shutil.copy(os.path.join(ROOT, "ao-os.iso"), here)
-    q = Desktop(["-drive", "file=%s,format=raw,index=0,media=disk" % disk, "-m", str(megabytes), "-device", "qemu-xhci"] + programs(here) + network(card))
+def bios(here, megabytes, fill, card, image="ao-os.iso", more=[]):
+    disk = shutil.copy(os.path.join(ROOT, image), here)
+    q = Desktop(["-drive", "file=%s,format=raw,index=0,media=disk" % disk, "-m", str(megabytes), "-device", "qemu-xhci"] + programs(here) + network(card) + more)
     q.dir = here
     try:
         q.wait_boot()
+        if more: q.say("mounts", "/ FAT16"); q.say("lspci", "ahci")
         use(q, megabytes, fill)
         if megabytes == 3400:                   # the last of it shares a gigabyte with the screen, which is not cached
             page = re.search(r"^0*c0000000: 0*c0000000 (\S+)", q.cmd("info tlb"), re.M)
@@ -55,6 +56,10 @@ def bios(here, megabytes, fill, card):
 def bios_1g(here): return bios(here, 1024, 900, "ne2k_pci")
 def bios_3g(here): return bios(here, 3400, 3200, "virtio-net-pci")
 def bios_6g(here): return bios(here, 6144, 5500, "virtio-net-pci")
+
+def sata_6g(here):
+    """The newer chipset has its first disk behind AHCI, and here a volume is on it."""
+    return bios(here, 6144, 5500, "virtio-net-pci", "ao-os-usb.img", ["-machine", "q35"])
 
 def uefi(here, megabytes, fill, start):
     q = Laptop(here, start + programs(here) + network("virtio-net-pci"), memory=megabytes)
@@ -73,7 +78,7 @@ def uefi_8g(here):
     return uefi(here, 8192, 3000, ["-device", "intel-iommu,aw-bits=48", "-device", "qemu-xhci", "-drive", "if=none,id=m,format=raw,file=" + disk,
                                    "-device", "nvme,serial=1,drive=m,bootindex=0"])
 
-PARTS = [bios_1g, bios_3g, bios_6g, uefi_3g, uefi_8g]
+PARTS = [bios_1g, bios_3g, bios_6g, sata_6g, uefi_3g, uefi_8g]
 
 def main():
     SYMS.update(qemu_files.kernel_symbols())
