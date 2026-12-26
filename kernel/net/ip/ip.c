@@ -91,7 +91,7 @@ void ip_input(const uint8_t* frame, uint16_t len) {
     case IP_PROTO_ICMP: icmp_input(ip, ihl, total); break;
     case IP_PROTO_UDP:  udp_input(net_v4(src), net_v4(dst), ip + ihl, (uint16_t)(total - ihl)); break;
     case IP_PROTO_TCP:
-        if (net_cfg.configured) tcp_input(net_v4(src), net_v4(dst), ip + ihl, (uint16_t)(total - ihl));
+        if (net_cfg.configured && dst == net_cfg.ip) tcp_input(net_v4(src), net_v4(dst), ip + ihl, (uint16_t)(total - ihl));
         break;
     default: break;
     }
