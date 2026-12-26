@@ -60,6 +60,8 @@ process_t* process_claim_slot(const char* name, process_t* program) {
     }
     process_t* p = &processes[slot];
     memset((uint8_t*)p + sizeof p->lock, 0, sizeof *p - sizeof p->lock);
+    p->space.rank = LOCK_SPACE;
+    p->handles_lock.rank = LOCK_HANDLES;
     p->state = PROC_LOADING;
     p->pid = next_pid++;
     p->program = program ? program : p;

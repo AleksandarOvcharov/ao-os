@@ -30,6 +30,7 @@ cpu_context_t* process_first_context(process_t* p, uint64_t entry);     /* what 
 void process_cleanup(process_t* p);
 void process_init_stacks(void);
 uint64_t process_forget_page(process_t* p, uint64_t virt);      /* the page it was, or 0; it is not given back */
+int process_map_zeros(process_t* p, uint64_t virt, uint64_t flags);     /* with p->space: a new page, unless there is one. 0 or -1 */
 
 /* queue.c, sleep.c */
 process_t* queue_next(void);

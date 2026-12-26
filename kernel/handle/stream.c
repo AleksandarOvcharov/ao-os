@@ -6,23 +6,27 @@
 #include "ksignal.h"
 #include "pipe.h"
 #include "process.h"
+#include "smp.h"
 #include "terminal.h"
 #include "vga.h"
 
 /* The next key (keyboard.h), once this program is in the foreground. */
 static int wait_key(process_t* p) {
     int c = 0;
+    common_lock();
     while (c == 0) {
         if (aode_has_window()) c = aode_getkey();
         else if (process_is_foreground(p->pid)) c = keyboard_getchar();
         signal_interrupted();           /* a fatal signal ends the wait */
         if (!c) process_idle();
     }
+    common_unlock();
     return c;
 }
 
 /* A line from the keyboard, with its '\n' if there is room. The bytes of a character that are too many are for the next read. */
 static int terminal_read(process_t* p, char* data, uint32_t len) {
+    common_lock();
     terminal_t* t = terminal_current();
     uint32_t n = 0;
     for (; n < len && t->rest_len; t->rest_len--) {
@@ -44,6 +48,7 @@ static int terminal_read(process_t* p, char* data, uint32_t len) {
             for (int i = 0; i < k; i++) if (n < len) data[n++] = text[i]; else t->rest[t->rest_len++] = text[i];
         }
     }
+    common_unlock();
     return (int)n;
 }
 
@@ -64,7 +69,9 @@ int handle_read(process_t* p, int n, char* data, uint32_t len) {
 int handle_put(handle_t h, const char* data, uint32_t len) {
     int put = -1;
     if (h.kind == HANDLE_TERMINAL) {
+        common_lock();
         for (uint32_t i = 0; i < len; i++) terminal_putchar(data[i]);
+        common_unlock();
         put = (int)len;
     }
     if (h.kind == HANDLE_FILE) put = file_write(h.at, data, len);

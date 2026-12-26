@@ -103,7 +103,9 @@ typedef struct process {
     int threads;                /* that have not ended */
     int had_threads;            /* more than one, now or before */
     int ending;                 /* its threads end as soon as they notice */
-    kmutex_t memory;            /* for whoever changes the areas */
+    kmutex_t memory;            /* for whoever changes the areas; and then, in the moment they do, */
+    spinlock_t space;           /* this one, which is enough to look at them, and for the page tables and page_count */
+    spinlock_t handles_lock;
     handle_t handles[HANDLES];
 
     /* Signals, see ksignal.h. */

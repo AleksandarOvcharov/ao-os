@@ -1,5 +1,8 @@
 /* Mapping and unmapping single pages. */
 #include "vmm_internal.h"
+#include "spinlock.h"
+
+static spinlock_t tables = SPINLOCK(LOCK_TABLES);     /* the kernel's own. Those of a program: process_t.space */
 
 static uint64_t copy_table_page(uint64_t src_phys) {
     uint64_t dst = pmm_alloc_page();
@@ -20,7 +23,7 @@ static int ensure_private_entry(uint64_t cr3, uint64_t* table, uint64_t idx, uin
     return 0;
 }
 
-int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) {
+static int map_page(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) {
     /* Ensure addresses are page-aligned */
     virt &= ~(uint64_t)(PAGE_SIZE - 1);     /* with its upper bits: invlpg wants them */
     phys &= PTE_ADDR_MASK;
@@ -99,6 +102,14 @@ int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) 
 
     if (cr3 == (vmm_get_cr3() & PTE_ADDR_MASK)) vmm_invlpg(virt);
     return 0;
+}
+
+int vmm_map_page_in(uint64_t cr3, uint64_t virt, uint64_t phys, uint64_t flags) {
+    if ((cr3 & PTE_ADDR_MASK) != vmm_kernel_pml4) return map_page(cr3, virt, phys, flags);
+    uint64_t irq = spin_lock(&tables);
+    int r = map_page(cr3, virt, phys, flags);
+    spin_unlock(&tables, irq);
+    return r;
 }
 
 #define DEVICE_BASE 0xFFFF800002000000ull      /* away from anything a program can have */

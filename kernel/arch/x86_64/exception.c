@@ -73,6 +73,7 @@ static void dump_register(const char* name, uint64_t val) {
 static void kill_faulting_process(registers_t* regs, const char* why) {
     process_t* p = process_get_current();
 
+    common_lock();
     terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK));
     terminal_writestring("\n");
     terminal_writestring(p->name);
@@ -100,6 +101,7 @@ static void kill_faulting_process(registers_t* regs, const char* why) {
     serial_writestring("  CR2="); serial_print_hex(regs->cr2);
     serial_writestring("\n");
 
+    common_unlock();
     process_exit(128 + (int)regs->int_no);
 }
 
@@ -113,11 +115,10 @@ void exception_handler(registers_t* regs) {
      * program that happened to be running. */
     if ((regs->cs & 3) == 3 &&
         regs->int_no != 2 && regs->int_no != 8 && regs->int_no != 18) {
-        common_lock();
         const char* why = regs->int_no < 22 ? exception_names[regs->int_no] : "Unknown Exception";
         if (regs->int_no == 14) {
             int fault = process_fault(regs->cr2, regs->err_code & 1);
-            if (fault == 0) { common_unlock(); return; }
+            if (fault == 0) return;
             if (fault == FAULT_NO_MEMORY) why = "Out of memory";
         }
         kill_faulting_process(regs, why);

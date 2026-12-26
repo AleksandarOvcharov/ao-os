@@ -28,6 +28,7 @@ void process_init(void) {
     if (!processes) panic("No memory for the processes");
     memset(processes, 0, size);
     for (int i = 0; i < MAX_PROCESSES; i++) processes[i].lock.rank = LOCK_THREAD;
+    processes[0].handles_lock.rank = LOCK_HANDLES;
     process_slots = 1;
 
     /* Create kernel process (PID 0) - represents current execution */

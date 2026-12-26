@@ -1,7 +1,6 @@
 /* Open files: a name, the directory it was opened in and a position. Reads go straight to the filesystem, so
  * a file may be any size. */
 #include "handle.h"
-#include "entropy.h"
 #include "fs.h"
 #include "string.h"
 #include "syscall.h"
@@ -14,17 +13,8 @@ static struct {
     char name[FS_MAX_FILENAME], dir[FS_MAX_FILENAME];
 } files[FILES];
 
-void file_share(int at) {
-    uint64_t irq = arch_irq_save();
-    files[at].users++;
-    arch_irq_restore(irq);
-}
-
-void file_drop(int at) {
-    uint64_t irq = arch_irq_save();
-    files[at].users--;
-    arch_irq_restore(irq);
-}
+void file_share(int at) { __sync_fetch_and_add(&files[at].users, 1); }
+void file_drop(int at) { __sync_fetch_and_sub(&files[at].users, 1); }
 
 /* Takes the filesystem and goes to dir. On -1 nothing is held. */
 static int enter(const char* dir) {
@@ -44,10 +34,7 @@ static long file_size(int at) {
 handle_t file_open(const char* name, const char* dir, uint32_t flags) {
     handle_t none = { HANDLE_FREE, 0 };
     int at = 0;
-    uint64_t irq = arch_irq_save();
-    while (at < FILES && files[at].users) at++;
-    if (at < FILES) files[at].users = 1;
-    arch_irq_restore(irq);
+    while (at < FILES && (files[at].users || !__sync_bool_compare_and_swap(&files[at].users, 0, 1))) at++;
     if (at == FILES) return none;
     files[at].pos = 0;
     files[at].flags = flags;

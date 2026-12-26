@@ -1,6 +1,7 @@
 #include "klog.h"
 #include "vga.h"
 #include "serial.h"
+#include "smp.h"
 
 static const char* log_level_strings[] = {
     "[INFO]  ",
@@ -24,6 +25,7 @@ void klog(log_level_t level, const char* message) {
     serial_writestring(message);
     serial_writestring("\n");
     
+    common_lock();
     terminal_setcolor(log_level_colors[level]);
     terminal_writestring(log_level_strings[level]);
     
@@ -32,6 +34,7 @@ void klog(log_level_t level, const char* message) {
     terminal_writestring("\n");
     
     terminal_setcolor(saved_color);
+    common_unlock();
 }
 
 void klog_info(const char* message) {

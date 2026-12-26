@@ -1,10 +1,7 @@
 /* Mapping, filling and zeroing a user process's memory. */
 #include "process_internal.h"
-#include "entropy.h"
 
-int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags) {
-    if (!p || !p->is_user || !p->cr3) return -1;
-
+int process_map_zeros(process_t* p, uint64_t virt, uint64_t flags) {
     /* Idempotency check: skip only if this page is already a *real* user
      * mapping. Every process's page tables start as a copy of the kernel's
      * own (vmm_create_address_space), which identity-maps the low address
@@ -16,34 +13,36 @@ int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags) {
      * every ring 3 process page-faulted on first access to its own code,
      * stack, or args. Checking user-accessibility instead of presence
      * ensures we only skip pages *this* function already mapped. */
-    uint64_t irq = arch_irq_save();             /* its threads may do the same at the same time */
-    int result = 0;
-    if (!vmm_user_range_ok(p->cr3, virt & ~(PAGE_SIZE - 1), 1)) {
-        uint64_t phys = pmm_get_free_pages() > PROCESS_SPARE_PAGES ? pmm_alloc_page() : 0;
-        if (phys) memset((void*)(uintptr_t)phys, 0, PAGE_SIZE);
-        result = phys && vmm_map_page_in(p->cr3, virt, phys, flags | PTE_USER) == 0 ? 0 : -1;
-        if (result == 0) p->page_count++;
-        if (phys && result) pmm_free_page(phys);
-    }
-    arch_irq_restore(irq);
+    if (vmm_user_range_ok(p->cr3, virt & ~(PAGE_SIZE - 1), 1)) return 0;
+    uint64_t phys = pmm_get_free_pages() > PROCESS_SPARE_PAGES ? pmm_alloc_page() : 0;
+    if (!phys) return -1;
+    memset((void*)(uintptr_t)phys, 0, PAGE_SIZE);
+    if (vmm_map_page_in(p->cr3, virt, phys, flags | PTE_USER) != 0) { pmm_free_page(phys); return -1; }
+    p->page_count++;
+    return 0;
+}
+
+int process_map_user_page(process_t* p, uint64_t virt, uint64_t flags) {
+    if (!p || !p->is_user || !p->cr3) return -1;
+    uint64_t irq = spin_lock(&p->space);
+    int result = process_map_zeros(p, virt, flags);
+    spin_unlock(&p->space, irq);
     return result;
 }
 
 uint64_t process_forget_page(process_t* p, uint64_t virt) {
-    uint64_t irq = arch_irq_save();
+    uint64_t irq = spin_lock(&p->space);
     uint64_t phys = vmm_unmap_page_in(p->cr3, virt);
     if (phys) p->page_count--;
     if (phys) tlb_flush_others(p->cr3 & PTE_ADDR_MASK);       /* before anyone else may get the page */
-    arch_irq_restore(irq);
+    spin_unlock(&p->space, irq);
     return phys;
 }
 
 int process_unmap_user_page(process_t* p, uint64_t virt) {
     if (!p || !p->is_user || !p->cr3) return -1;
-    uint64_t irq = arch_irq_save();
     uint64_t phys = process_forget_page(p, virt);
     if (phys) pmm_free_page(phys);
-    arch_irq_restore(irq);
     return phys ? 0 : -1;
 }
 
