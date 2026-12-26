@@ -8,6 +8,7 @@ All notable changes to AO OS will be documented in this file.
 - Sound: a driver for Intel HD Audio. Programs play with `ao_sound`, several at once; `volume` sets how loud it is, and headphones silence the speakers. Beeps come from there too, as new computers have no PC speaker.
 - New program `play` for `.wav` files of any rate, 8 to 32 bits.
 - The keyboard's keys for the volume work, and the desktop's sound sign shows it; a click on the sign opens a line that sets it. Files and the menu's search open `.wav` files.
+- `make run` and `make run-disk` start QEMU with sound.
 - `lspci` lists the devices on PCI and which driver has each. The drivers for USB, NVMe, eMMC and network cards get their devices in one place now (`kernel/drivers/pci/driver.c`); a device that its driver gives up cannot reach the memory any more.
 - Tests: how to switch off in `make test-kernel`, and `make test-qemu-hardware`.
 

@@ -150,6 +150,7 @@ usb: ao-os-usb.img
 run: iso
 	qemu-system-x86_64 -drive file=$(ISO_FILE),format=raw,index=0,media=disk \
 	                    -netdev user,id=n0 -device ne2k_pci,netdev=n0,mac=52:54:00:12:34:56 \
+	                    -device intel-hda -device hda-output \
 	                    -serial stdio -m 32 -rtc base=localtime
 
 # AO OS's own FAT formatter / checker (no dosfstools needed)
@@ -197,6 +198,7 @@ run-disk: iso floppy.img
 	qemu-system-x86_64 -drive file=$(ISO_FILE),format=raw,index=0,media=disk \
 	                    -drive file=floppy.img,format=raw,if=ide \
 	                    -netdev user,id=n0 -device ne2k_pci,netdev=n0,mac=52:54:00:12:34:56 \
+	                    -device intel-hda -device hda-output \
 	                    -serial stdio -m 32 -rtc base=localtime
 
 test-fat:
