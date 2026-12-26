@@ -48,9 +48,10 @@ def run(n):
         text = command("service", "does not run", 10)
         check("service without its manager", "does not run" in text)
         q.type("cp service.cfg /etc/services.cfg\n"); time.sleep(1); q.type("reboot\n"); time.sleep(4); q.wait_boot()
-        q.type("cd /\n"); time.sleep(6)
+        q.type("cd /\n"); time.sleep(1)
         def states(): return {l.split()[0]: l.split()[1:4] for l in command("service", "none ", 10).split("\n") if len(l.split()) > 4}
-        now = states()
+        now, end = states(), time.time() + 20
+        while now["bad"][0] != "failed" and time.time() < end: time.sleep(0.5); now = states()
         check("services start with the system", now["good"][0] == "running" and now["good"][2] == "0")
         check("one that fails is tried again, and then no more", now["bad"][0] == "failed" and now["bad"][2] == "4")
         check("one that is done stays so, and one is not there", now["once"][0] == "done" and now["none"][0] == "failed" and "broken" not in now)
