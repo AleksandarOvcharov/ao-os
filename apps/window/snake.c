@@ -45,7 +45,7 @@ static int play(void) {
     show_score();
 
     for (;;) {
-        int key = cp1251_latin(ao_getkey());
+        int key = key_latin(ao_getkey());
         if (key == 'q') return 0;
         if ((key == 'w' || key == AO_KEY_UP) && dy == 0) { dx = 0; dy = -1; }
         else if ((key == 's' || key == AO_KEY_DOWN) && dy == 0) { dx = 0; dy = 1; }
@@ -57,7 +57,7 @@ static int play(void) {
         if (nx < 0 || ny < 0 || nx >= gw || ny >= gh || on_snake(nx, ny)) {
             ao_draw_text(8 + 12 * 8, 8, "game over - Enter: again   Q: quit", 0xFF5555, 0x000000);
             for (;;) {
-                key = cp1251_latin(ao_getchar());
+                key = key_latin(ao_getchar());
                 if (key == '\n') return 1;
                 if (key == 'q' || key == 27) return 0;
             }

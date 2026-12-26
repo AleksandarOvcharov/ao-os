@@ -1,24 +1,23 @@
 /* Opening and saving. */
 #include "notepad.h"
+#include "cp1251.h"
 
 char name[256];
-static int utf8;                    /* the file was UTF-8, and is saved like that */
+static int old;                     /* the file was not UTF-8 but in the page of cp1251.h, and is saved like that */
 static char encoded[TEXT_MAX];
 
 /* The file's name in the window's title and so on the taskbar. */
 static void show_name(void) {
-    char title[32] = "Notepad";
+    char title[64] = "Notepad";
     const char* file = name;
     for (const char* p = name; *p; p++) if (*p == '/') file = p + 1;
-    int n = 0;
-    while (file[n] && n < 31) { title[n] = file[n]; n++; }
-    for (const char* p = " - Notepad"; file[0] && *p && n < 31; p++) title[n++] = *p;
-    if (n) title[n] = '\0';
+    int n = utf8_cut(file, 53);
+    if (n) { ao_memcpy(title, file, (size_t)n); ao_strcpy(title + n, " - Notepad"); }
     ao_window_title(title);
 }
 
 void empty(void) {
-    size = cursor = mark = top = left = goal = dirty = utf8 = 0;
+    size = cursor = mark = top = left = goal = dirty = old = 0;
     text[0] = name[0] = '\0';
     forget_changes();
     show_name();
@@ -30,12 +29,12 @@ void load(const char* file) {
     empty();
     while (n <= TEXT_MAX && (got = ao_read(fd, text + n, (uint32_t)(TEXT_MAX + 1 - n))) > 0) n += got;
     ao_close(fd);
-    const char* why = n > TEXT_MAX ? "The file is too big (over 256 KB)." : 0;
+    const char* why = n > TEXT_MAX ? "The file is too big (over 512 KB)." : 0;
     for (int i = 0; i < n && !why; i++) if (!text[i]) why = "This is not a text file.";
     if (why) { ui_message(why, "OK"); return; }
-    size = utf8_to_cp1251(text, n, 0);
-    if (size < 0) size = n;
-    utf8 = size != n;
+    n = text_from_file(text, n, TEXT_MAX, &old);
+    if (n < 0) { old = 0; ui_message("The file is too big (over 512 KB) as UTF-8.", "OK"); return; }
+    size = n;
     ao_strcpy(name, file);
     show_name();
 }
@@ -52,10 +51,8 @@ int save(int ask_name) {
             if (ui_message("This file exists. Replace it?", "Yes|No") != 0) return 0;
         }
     }
-    int length = utf8 ? cp1251_to_utf8(text, size, 0) : size;
-    if (length > TEXT_MAX) { ui_message("The file would be too big (over 256 KB).", "OK"); return 0; }
-    if (utf8) cp1251_to_utf8(text, size, encoded);
-    if (ao_write_file(file, utf8 ? encoded : text, (uint32_t)length) != 0) { ui_message("The file could not be saved.\nThe text is still here.", "OK"); return 0; }
+    int length = old ? cp1251_from_utf8(text, size, encoded) : -1;       /* -1 also if it has other characters now: UTF-8, then */
+    if (ao_write_file(file, length < 0 ? text : encoded, (uint32_t)(length < 0 ? size : length)) != 0) { ui_message("The file could not be saved.\nThe text is still here.", "OK"); return 0; }
     ao_strcpy(name, file);
     show_name();
     dirty = 0;

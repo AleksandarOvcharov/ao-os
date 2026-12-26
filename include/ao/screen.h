@@ -66,7 +66,7 @@ static inline int ao_window(const char* title, int w, int h) {
     return syscall(SYS_WINDOW, (uintptr_t)title, (uint64_t)w, (uint64_t)h);
 }
 
-/* Another title for the window, cut to 31 characters. -1 without a window. */
+/* Another title for the window, cut to 63 bytes. -1 without a window. */
 static inline int ao_window_title(const char* title) {
     return syscall(SYS_WINDOW_TITLE, (uintptr_t)title, 0, 0);
 }

@@ -209,13 +209,13 @@ void _start(void) {
         ui_wait(&e);
         int key = e.type == UI_KEY ? e.key : 0, button = -1, all = 1;
         for (int i = 0; i < nbuttons; i++) if (ui_clicked(&e, &buttons[i])) button = i;
-        if (e.type == UI_CLOSE || key == 27 || cp1251_latin(key) == 'q') { if (may_lose()) break; }
+        if (e.type == UI_CLOSE || key == 27 || key_latin(key) == 'q') { if (may_lose()) break; }
         else if (button == 0 || key == UI_CTRL('n')) { if (may_lose()) new_picture(); }
         else if (button == 1 || key == UI_CTRL('o')) ask_open();
         else if (button == 2 || key == UI_CTRL('s')) save();
         else if (button == 3 || key == UI_CTRL('z')) { undo(); all = 0; }
-        else if (button == 4 || cp1251_latin(key) == 'c') { keep(); clear(); }
-        else if (button == 5 || cp1251_latin(key) == 'f') { filling = !filling; draw_bar(); all = 0; }
+        else if (button == 4 || key_latin(key) == 'c') { keep(); clear(); }
+        else if (button == 5 || key_latin(key) == 'f') { filling = !filling; draw_bar(); all = 0; }
         else if (button == 6) { set_size((thick + 1) % (int)(sizeof sizes / sizeof sizes[0])); draw_bar(); all = 0; }
         else if (key == '+' || key == '=' || key == '-') { set_size(thick + (key == '-' ? -1 : 1)); draw_bar(); all = 0; }
         else if (ui_hit(&e, 0, TOP, ui_w, ui_h - TOP)) {

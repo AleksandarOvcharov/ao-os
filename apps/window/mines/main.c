@@ -112,9 +112,9 @@ void _start(void) {
     for (;;) {
         ui_event_t e;
         ui_wait(&e);
-        if (e.type == UI_CLOSE || (e.type == UI_KEY && cp1251_latin(e.key) == 'q')) break;
+        if (e.type == UI_CLOSE || (e.type == UI_KEY && key_latin(e.key) == 'q')) break;
         if (e.type == UI_TICK) { draw_state(); continue; }
-        if (e.type == UI_KEY) key(cp1251_latin(e.key));
+        if (e.type == UI_KEY) key(key_latin(e.key));
         for (int i = 0; i < 4; i++) if (ui_clicked(&e, &buttons[i])) start(i ? i - 1 : level);
         if (e.type == UI_MOUSE && e.mouse.type == AO_MOUSE_PRESSED && e.mouse.x >= left() && e.mouse.y >= TOP) {
             with_keys = 0;

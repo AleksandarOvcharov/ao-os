@@ -4,6 +4,7 @@
 /* A page as text with links and forms. What comes from the network is read here, without the kernel's rights. */
 
 #include "ao.h"
+#include "cp1251.h"
 #include "../net/net.h"
 
 #define TEXT_MAX  (512 * 1024)

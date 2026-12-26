@@ -23,7 +23,7 @@ static void draw(void) {
     ao_fill_rect(0, 0, ui_w, ui_h, UI_FACE);
     ui_box(12, 12, ui_w - 24, 24, 1);
     if (size) {
-        ao_strcpy(text, typed + (size > room - 1 ? size - room + 1 : 0));
+        ao_strcpy(text, ui_tail(typed, room - 1));
         ao_strcpy(text + ao_strlen(text), "_");
         ui_text(16, 16, text, room, UI_TEXT, UI_PAPER);
     } else ui_text(16, 16, "What is there to do? Type it and press Enter.", room, UI_COLOR(0x7A8296, 0x9AA1B5), UI_PAPER);
@@ -81,7 +81,7 @@ void _start(void) {
     if (keep_load(FILE_NAME, LONGEST) != 0) {
         keeps = 0;
         draw();
-        ui_message("todo.txt in your folder cannot be kept by this program: it is too long, or has\nletters that would be lost. Notepad can open it.", "OK");
+        ui_message("todo.txt in your folder cannot be kept by this program:\nit is too long, or a line in it is. Notepad can open it.", "OK");
         ao_exit(1);
     }
     add_boxes();

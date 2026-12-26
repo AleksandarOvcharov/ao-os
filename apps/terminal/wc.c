@@ -16,7 +16,8 @@ void _start(void) {
     int lines = 0, words = 0, chars = 0;
     while (next_line(line, sizeof line)) {
         lines++;
-        for (int i = 0, in = 0; line[i]; i++, chars++) {
+        chars += utf8_count(line, (int)ao_strlen(line));
+        for (int i = 0, in = 0; line[i]; i++) {
             int space = line[i] == ' ' || line[i] == '\t';
             if (!space && !in) words++;
             in = !space;

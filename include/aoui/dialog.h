@@ -5,27 +5,38 @@
 
 /* ── Boxes that wait for an answer ──────────────────────────────────────── */
 
-static inline void ui_insert(char* s, int at, char c) {
-    for (int i = (int)ao_strlen(s) + 1; i > at; i--) s[i] = s[i - 1];
-    s[at] = c;
+/* A character at *at, which goes behind it. 0: there is no room. */
+static inline int ui_insert(char* s, int* at, int max, uint32_t character) {
+    char c[UTF8_MAX];
+    int n = utf8_put(character, c), size = (int)ao_strlen(s);
+    if (size + n >= max) return 0;
+    for (int i = size; i >= *at; i--) s[i + n] = s[i];
+    for (int i = 0; i < n; i++) s[(*at)++] = c[i];
+    return 1;
 }
 
-/* A key for the text field with the cursor at *at. max: the room in s, with the '\0'. */
+/* A key for the text field with the cursor at *at, a place between two characters. max: the bytes of s, with the '\0'. */
 static inline void ui_field_key(char* s, int* at, int max, int key) {
     int size = (int)ao_strlen(s);
     if (key >= AO_KEY_UP + AO_KEY_SHIFT && key <= AO_KEY_DELETE + AO_KEY_SHIFT) key -= AO_KEY_SHIFT;
     if (key == AO_KEY_HOME) *at = 0;
     if (key == AO_KEY_END) *at = size;
-    if (key == AO_KEY_RIGHT && *at < size) ++*at;
-    if ((key == AO_KEY_LEFT || key == '\b') && *at) --*at;
+    if ((key == AO_KEY_LEFT || key == '\b') && *at) *at -= utf8_before(s, *at);
     else if (key == '\b') return;
-    if (key == '\b' || (key == AO_KEY_DELETE && *at < size)) ao_strcpy(s + *at, s + *at + 1);
+    uint32_t u;
+    int here = *at < size ? utf8_next(s + *at, size - *at, &u) : 0;
+    if (key == AO_KEY_RIGHT) *at += here;
+    if (key == '\b' || key == AO_KEY_DELETE) ao_strcpy(s + *at, s + *at + here);
     if (key == UI_CTRL('v')) {              /* the first line of what was copied */
         char clip[256];
         int n = ao_clip_get(clip, sizeof clip);
-        for (int i = 0; i < n && i < (int)sizeof clip && size < max - 1 && cp1251_is_text((unsigned char)clip[i]); i++, size++) ui_insert(s, (*at)++, clip[i]);
+        if (n > (int)sizeof clip) n = (int)sizeof clip - utf8_unfinished(clip, sizeof clip);
+        for (int i = 0; i < n; ) {
+            i += utf8_next(clip + i, n - i, &u);
+            if (!utf8_is_text(u) || !ui_insert(s, at, max, u)) break;
+        }
     }
-    if (cp1251_is_text(key) && size < max - 1) ui_insert(s, (*at)++, (char)key);
+    if (utf8_is_text((uint32_t)key)) ui_insert(s, at, max, (uint32_t)key);
 }
 
 /* The same for a field without a cursor of its own: typing goes to its end. Ctrl+U empties it, Ctrl+C copies all of it. */
@@ -36,16 +47,16 @@ static inline void ui_line_key(char* s, int max, int key) {
     else ui_field_key(s, &at, max, key);
 }
 
-/* at -1: without the cursor */
+/* at: where the cursor is in s, -1: without it */
 static inline void ui_draw_field(int x, int y, int w, const char* s, int at) {
-    int room = (w - 8) / 8, from = at > room - 1 ? at - room + 1 : 0;
+    int room = (w - 8) / 8, col = at > 0 ? utf8_count(s, at) : 0, from = col > room - 1 ? col - room + 1 : 0;
     ui_box(x, y, w, 22, 1);
-    ui_text(x + 4, y + 3, s + from, room, UI_TEXT, UI_PAPER);
-    if (at >= 0) ao_fill_rect(x + 4 + (at - from) * 8, y + 3, 2, 16, UI_TEXT);
+    ui_text(x + 4, y + 3, s + utf8_bytes(s, (int)ao_strlen(s), from), room, UI_TEXT, UI_PAPER);
+    if (at >= 0) ao_fill_rect(x + 4 + (col - from) * 8, y + 3, 2, 16, UI_TEXT);
 }
 
 /* text (lines separated by '\n'), the buttons of labels ("Yes|No") and, if field is not 0,
- * a text field of at most max - 1 characters. Returns the button's number, or -1 for Esc and
+ * a text field of at most max - 1 bytes. Returns the button's number, or -1 for Esc and
  * closing the window. Enter is the first button; a letter is the button that starts with it. */
 static inline int ui_dialog(const char* text, const char* labels, char* field, int max) {
     char names[64];
@@ -53,7 +64,7 @@ static inline int ui_dialog(const char* text, const char* labels, char* field, i
     int at = field ? (int)ao_strlen(field) : 0;     /* the cursor in the field */
     int lines = 1, widest = 24, len = 0, row_w = -6, n, answer = -2;
     for (const char* p = text; *p; p++) {
-        if (*p == '\n') { lines++; len = 0; } else if (++len > widest) widest = len;
+        if (*p == '\n') { lines++; len = 0; } else if (((unsigned char)*p & 0xC0) != 0x80 && ++len > widest) widest = len;
     }
     for (n = 0; labels[n] && n < 63; n++) names[n] = labels[n];
     names[n] = '\0';
@@ -71,9 +82,9 @@ static inline int ui_dialog(const char* text, const char* labels, char* field, i
         ao_fill_rect(x + 3, y + 3, w - 6, 3, UI_SELECT);
         const char* p = text;
         for (int i = 0; i < lines; i++) {
-            char line[128];
+            char line[512];
             int k = 0;
-            for (; *p && *p != '\n'; p++) if (k < 127) line[k++] = *p;
+            for (; *p && *p != '\n'; p++) if (k < 511) line[k++] = *p;
             if (*p) p++;
             line[k] = '\0';
             ao_draw_text(x + 16, y + 14 + i * 16, line, UI_TEXT, UI_FACE);
@@ -99,7 +110,7 @@ static inline int ui_dialog(const char* text, const char* labels, char* field, i
                 if (field) {
                     ui_field_key(field, &at, max, e.key);
                 } else {
-                    for (int i = 0; i < n; i++) if (cp1251_latin(e.key) == (b[i].label[0] | 0x20)) answer = i;
+                    for (int i = 0; i < n; i++) if (key_latin(e.key) == (b[i].label[0] | 0x20)) answer = i;
                 }
             }
             if (answer != -2) break;

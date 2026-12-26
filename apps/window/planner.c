@@ -99,7 +99,7 @@ static void draw(void) {
     ui_box(SIDE_X, ui_h - 68, list.w, 24, 1);
     if (size) {
         char text[LONGEST + 2];
-        ao_strcpy(text, typed + (size > room - 1 ? size - room + 1 : 0));
+        ao_strcpy(text, ui_tail(typed, room - 1));
         ao_strcpy(text + ao_strlen(text), "_");
         ui_text(SIDE_X + 4, ui_h - 64, text, room, UI_TEXT, UI_PAPER);
     } else ui_text(SIDE_X + 4, ui_h - 64, "09:00 dentist   (Enter adds it)", room, UI_COLOR(0x7A8296, 0x9AA1B5), UI_PAPER);
@@ -178,7 +178,7 @@ void _start(void) {
     if (keep_load(FILE_NAME, KEEP_LINE - 1) != 0) {
         keeps = 0;
         draw();
-        ui_message("planner.txt in your folder cannot be kept by this program: it is too long, or has\nletters that would be lost. Notepad can open it.", "OK");
+        ui_message("planner.txt in your folder cannot be kept by this program:\nit is too long, or a line in it is. Notepad can open it.", "OK");
         ao_exit(1);
     }
     for (int i = 1; i < keeps; i++)         /* somebody may have written in the file */

@@ -4,13 +4,14 @@
 #include "net/net.h"                    /* the browser's */
 #include "weather.h"
 #include "shared/dates.h"
+#include "cp1251.h"
 
 #define FILE_NAME "weather.txt"
 #define SKY_Y 46
 #define SKY_H 128
 #define FOOT  24
 
-static char typed[41], city[41], place[64], status[128];
+static char typed[81], city[81], place[128], status[128];      /* a city: 40 Cyrillic letters */
 static char server[128];                /* or empty: open-meteo.com */
 static weather_t weather;
 static int known;                       /* weather has something */
@@ -65,8 +66,8 @@ static void add_tenths(char* out, int v) {
 }
 
 static void draw_field(void) {
-    char text[44];
-    ao_strcpy(text, typed);
+    char text[84];
+    ao_strcpy(text, ui_tail(typed, 40));
     add(text, "_");
     ui_box(56, 11, 41 * 8 + 12, 24, 1);
     ui_text(62, 15, typed[0] || !city[0] ? text : city, 41, typed[0] || !city[0] ? UI_TEXT : UI_COLOR(0x7A8296, 0x9AA1B5), UI_PAPER);
@@ -98,7 +99,7 @@ static void draw(void) {
     ao_draw_text(156, SKY_Y + 22, place, 0xFFFFFF, sky);
     text[0] = '\0';
     add_tenths(text, weather.now);
-    add(text, " \xB0" "C   ");
+    add(text, " °C   ");
     add(text, weather_name(weather.code));
     ao_draw_text(156, SKY_Y + 50, text, 0xFFFFFF, sky);
     ao_strcpy(text, "Wind ");
@@ -117,21 +118,21 @@ static void draw(void) {
             for (int k = 0; k < 3; k++) { text[k] = date_day(date_weekday(y, m, d))[k]; text[k + 1] = '\0'; }
             add(text, " ");
             add_number(text, d);
-            ao_draw_text(x + (w - 4 - 8 * (int)ao_strlen(text)) / 2, top + 8, text, UI_TEXT, UI_PAPER);
+            ao_draw_text(x + (w - 4 - 8 * ui_places(text)) / 2, top + 8, text, UI_TEXT, UI_PAPER);
         }
         ao_fill_rect(x + (w - 60) / 2, top + 30, 56, 56, sky);
         picture(x + (w - 60) / 2 + 2, top + 32, 52, weather_kind(weather.day[i].code));
         text[0] = '\0';
         add_number(text, whole(weather.day[i].low));
-        add(text, "\xB0 ");
+        add(text, "° ");
         add_number(text, whole(weather.day[i].high));
-        add(text, "\xB0");
-        ao_draw_text(x + (w - 4 - 8 * (int)ao_strlen(text)) / 2, top + 96, text, UI_TEXT, UI_PAPER);
+        add(text, "°");
+        ao_draw_text(x + (w - 4 - 8 * ui_places(text)) / 2, top + 96, text, UI_TEXT, UI_PAPER);
         if (weather.day[i].rain < 0) continue;
         ao_strcpy(text, "rain ");
         add_number(text, weather.day[i].rain);
         add(text, "%");
-        ao_draw_text(x + (w - 4 - 8 * (int)ao_strlen(text)) / 2, top + 120, text, UI_COLOR(0x2060C0, 0x7CB0FF), UI_PAPER);
+        ao_draw_text(x + (w - 4 - 8 * ui_places(text)) / 2, top + 120, text, UI_COLOR(0x2060C0, 0x7CB0FF), UI_PAPER);
     }
 }
 
@@ -150,22 +151,19 @@ static int ask(const char* host, const char* path) {
     say("Asking...");
     int n = fetch(url, "", &data, body, &reply, stopped, &why);
     if (n < 0 || reply.status != 200) { say(why ? why : "The weather service gave no answer."); return 0; }
-    int size = utf8_to_cp1251(body, n, 1);
-    body[size < 0 ? n : size] = '\0';
+    body[n] = '\0';
     return 1;
 }
 
 static void load(void) {
-    static char path[512], name[128];
-    char found[64], where[64], *p;
+    static char path[512];
+    char found[128], where[64], *p;
     weather_t now;
     int cyrillic = 0;
-    for (const char* c = city; *c; c++) cyrillic |= (unsigned char)*c >= 0xC0;
-    int size = cp1251_to_utf8(city, (int)ao_strlen(city), name);        /* at most three times 40 */
-    name[size] = '\0';
+    for (const char* c = city; *c; c++) cyrillic |= (unsigned char)*c >= 0xD0 && (unsigned char)*c < 0xD4;
     ao_strcpy(path, "/v1/search?count=1&format=json&name=");
     p = path + ao_strlen(path);
-    for (const unsigned char* c = (const unsigned char*)name; *c; c++) {
+    for (const unsigned char* c = (const unsigned char*)city; *c; c++) {
         *p++ = '%';
         *p++ = "0123456789ABCDEF"[*c >> 4];
         *p++ = "0123456789ABCDEF"[*c & 15];
@@ -182,7 +180,7 @@ static void load(void) {
     weather = now;
     known = 1;
     ao_strcpy(place, found);
-    ao_write_file(FILE_NAME, name, (uint32_t)size);
+    ao_write_file(FILE_NAME, city, (uint32_t)ao_strlen(city));
     say("Weather data by Open-Meteo.com");
 }
 
@@ -216,11 +214,11 @@ void _start(void) {
     ao_chdir("");
     if (!city[0]) {
         char text[128];
-        int fd = ao_open(FILE_NAME), n = fd < 0 ? 0 : ao_read(fd, text, sizeof text - 1), size;
+        int fd = ao_open(FILE_NAME), n = fd < 0 ? 0 : ao_read(fd, text, sizeof text - 1), old;
         ao_close(fd);
-        if (n < 0) n = 0;
-        if ((size = utf8_to_cp1251(text, n, 1)) >= 0) n = size;
-        for (int i = 0; i < n && i < (int)sizeof city - 1 && cp1251_is_text((unsigned char)text[i]); i++) { city[i] = text[i]; city[i + 1] = '\0'; }
+        n = n < 0 ? 0 : text_from_file(text, n, sizeof text - 1, &old);
+        uint32_t u;
+        for (int i = 0, at = 0; i < n && ((i += utf8_next(text + i, n - i, &u)), utf8_is_text(u)) && ui_insert(city, &at, sizeof city, u); ) {}
     }
     draw();
     look_up();

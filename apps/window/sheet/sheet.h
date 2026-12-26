@@ -1,11 +1,11 @@
 /* The table of sheet.aob, without its window: what the cells come to, moving formulas and CSV files.
- * tools/tests/apps/sheet.c tests it. Include calc.h and cp1251.h before. */
+ * tools/tests/apps/sheet.c tests it. Include calc.h and utf8.h before. */
 #ifndef SHEET_H
 #define SHEET_H
 
 #define COLS 26
 #define ROWS 99
-#define CELL_MAX 64
+#define CELL_MAX 128                    /* bytes: 63 Cyrillic letters */
 
 enum { EMPTY, TEXT, NUMBER };
 
@@ -153,7 +153,7 @@ static void sheet_work(void) {
     }
 }
 
-/* What is seen in a cell of width characters. */
+/* What is seen in a cell of width characters, at most 32: out has room for four bytes of each, and the 0. */
 static void sheet_shown(int row, int col, int width, char* out) {
     const char* text = cells[row][col];
     char number[32];
@@ -165,7 +165,7 @@ static void sheet_shown(int row, int col, int width, char* out) {
         if (point < 0 || point > width) { for (n = 0; n < width; n++) number[n] = '#'; }
         else n = point + 1 >= width ? point : width;
     }
-    if (n > width) n = width;
+    n = utf8_bytes(text, n, width);
     for (int i = 0; i < n; i++) out[i] = text[i];
     out[n] = '\0';
 }
@@ -202,7 +202,7 @@ static int sheet_shift(const char* in, char out[CELL_MAX], int rows, int cols) {
     return 1;
 }
 
-/* Reads a CSV file in the page of cp1251.h, with ',' or ';' between the cells. 0, or -1 if it has more than fits: nothing is lost by saving then. */
+/* Reads a CSV file in UTF-8, with ',' or ';' between the cells. 0, or -1 if it has more than fits: nothing is lost by saving then. */
 static int sheet_load(const char* p, const char* end) {
     int commas = 0, semicolons = 0, quoted = 0, r = 0, c = 0;
     for (int i = 0; i < ROWS * COLS; i++) cells[i / COLS][i % COLS][0] = '\0';
@@ -235,7 +235,7 @@ static int sheet_load(const char* p, const char* end) {
 }
 
 /* Everything that sheet_save() may write */
-#define SHEET_FILE_MAX (ROWS * COLS * (CELL_MAX * 3 + 3))
+#define SHEET_FILE_MAX (ROWS * COLS * (CELL_MAX * 2 + 3))
 
 /* Writes the table as CSV in UTF-8. Its size. */
 static int sheet_save(char* out) {
@@ -251,7 +251,7 @@ static int sheet_save(char* out) {
             if (quote) out[n++] = '"';
             for (const char* p = cells[r][c]; *p; p++) {
                 if (*p == '"') out[n++] = '"';
-                n += cp1251_to_utf8(p, 1, out + n);
+                out[n++] = *p;
             }
             if (quote) out[n++] = '"';
         }

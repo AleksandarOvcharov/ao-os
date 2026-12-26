@@ -3,11 +3,11 @@
 
 #include "aoui.h"
 
-#define TEXT_MAX (256 * 1024)       /* the largest file on a live system */
+#define TEXT_MAX (512 * 1024)       /* the largest file on a live system, also when its letters take two bytes as UTF-8 */
 #define TOP 58                      /* the buttons and the file's name */
 #define PAD 4
 
-/* text.c */
+/* text.c. The text is UTF-8; places in it are bytes, between two characters. */
 extern char text[TEXT_MAX + 1];
 extern int size, cursor, dirty;
 extern int mark;                    /* the text from here to the cursor is selected */
@@ -17,6 +17,7 @@ int rows(void);
 int cols(void);
 int line_start(int p);
 int line_end(int p);
+int column(int p);                  /* how many characters its line has before it */
 int sel_from(void);
 int sel_to(void);
 int start_of(int n);

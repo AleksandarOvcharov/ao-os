@@ -5,7 +5,8 @@
 
 #include "ao/base.h"
 
-/* Keys without a character, from ao_getchar() and ao_getkey() */
+/* ao_getchar() and ao_getkey() give a key as a number: the character it types (its code point: '\n', 'a', 0x43F; utf8_put()
+ * makes text of it), or one of these. A pipe gives ao_getchar() a byte at a time. */
 #define AO_KEY_UP       0x80
 #define AO_KEY_DOWN     0x81
 #define AO_KEY_LEFT     0x82
@@ -85,8 +86,8 @@ static inline void ao_term_size(int* cols, int* rows) {
     *rows = v & 0xFFFF;
 }
 
-static inline void ao_put_cell(int row, int col, char c, uint8_t color) {
-    syscall(SYS_PUT_CELL, (uint64_t)row, (uint64_t)col, (uint8_t)c | (uint32_t)color << 8);
+static inline void ao_put_cell(int row, int col, uint32_t character, uint8_t color) {
+    syscall(SYS_PUT_CELL, (uint64_t)row, (uint64_t)col, (character & 0xFF) | (uint32_t)color << 8 | character >> 8 << 16);
 }
 
 #endif

@@ -18,17 +18,18 @@ static void forget_oldest(void) {
     for (int i = 0; i < nchanges; i++) changes[i] = changes[i + 1];
 }
 
-/* Before the text between from and to makes room for n characters. s: what somebody types, or 0. */
+/* Before the text between from and to makes room for n bytes. s: what somebody types, or 0. */
 static void remember(int from, int to, int n, const char* s) {
     change_t* last = nchanges ? &changes[nchanges - 1] : 0;
-    int typed = s && from == to && n == 1 && *s != '\n';
-    if (typed && *s != ' ' && last && last->typed && last->at + last->added == from) { last->added++; return; }
+    uint32_t u;
+    int typed = s && from == to && n && *s != '\n' && utf8_next(s, n, &u) == n;
+    if (typed && *s != ' ' && last && last->typed && last->at + last->added == from) { last->added += n; return; }
     while (nchanges && (nchanges == CHANGES || removed_len + to - from > TEXT_MAX)) forget_oldest();
     changes[nchanges++] = (change_t){ from, to - from, n, typed };
     for (int i = from; i < to; i++) removed_text[removed_len++] = text[i];
 }
 
-/* Puts room for n characters where the selected text was, with the cursor after it. */
+/* Puts room for n bytes where the selected text was, with the cursor after it. */
 static void make_room(int n) {
     int from = sel_from(), to = sel_to(), more = n - (to - from);
     if (more > 0) for (int i = size - 1; i >= to; i--) text[i + more] = text[i];
@@ -62,7 +63,7 @@ static void insert(const char* s, int n) {
 }
 
 static void erase(void) {
-    if (mark == cursor && cursor) mark--;
+    if (mark == cursor && cursor) mark -= utf8_before(text, cursor);
     if (mark != cursor) room(0, 0);
 }
 
@@ -77,7 +78,7 @@ int copy(void) {
 static void paste(void) {
     int n = ao_clip_get(0, 0), from = sel_from();
     if (n <= 0) return;
-    if (!room(n, 0)) { ui_message("This does not fit: the text would be over 256 KB.", "OK"); return; }
+    if (!room(n, 0)) { ui_message("This does not fit: the text would be over 512 KB.", "OK"); return; }
     int got = ao_clip_get(text + from, (uint32_t)n);
     if (got < n) { mark = from + (got > 0 ? got : 0); room(0, 0); }     /* another program copied meanwhile */
 }
@@ -93,11 +94,14 @@ void edit_key(int key) {
         follow();
         return;
     }
-    char c = (char)key;
+    char c[UTF8_MAX];
+    uint32_t u;
+    int here = cursor < size ? utf8_next(text + cursor, size - cursor, &u) : 0;       /* the character after the cursor */
     if (key == AO_KEY_LEFT || key == AO_KEY_RIGHT) {
         int right = key == AO_KEY_RIGHT;
         if (mark != cursor && !shift) cursor = right ? sel_to() : sel_from();
-        else if (right ? cursor < size : cursor > 0) cursor += right ? 1 : -1;
+        else if (right) cursor += here;
+        else if (cursor) cursor -= utf8_before(text, cursor);
         if (!shift) mark = cursor;
     }
     else if (key == AO_KEY_HOME || key == AO_KEY_END) {
@@ -105,7 +109,7 @@ void edit_key(int key) {
         if (!shift) mark = cursor;
     }
     else if (key == AO_KEY_DELETE) {
-        if (mark == cursor && cursor < size) mark++;
+        if (mark == cursor) mark += here;
         if (mark != cursor) room(0, 0);
     }
     else if (key == UI_CTRL('x')) { if (copy()) room(0, 0); }
@@ -113,8 +117,8 @@ void edit_key(int key) {
     else if (key == UI_CTRL('v')) paste();
     else if (key == '\b') erase();
     else if (key == '\t') insert("    ", 4);
-    else if (key == '\n' || cp1251_is_text(key)) insert(&c, 1);
+    else if (key == '\n' || utf8_is_text((uint32_t)key)) insert(c, utf8_put((uint32_t)key, c));
     else return;
-    goal = cursor - line_start(cursor);
+    goal = column(cursor);
     follow();
 }

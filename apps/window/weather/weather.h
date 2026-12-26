@@ -1,5 +1,5 @@
 /* The answers of open-meteo.com, for weather.aob: just as much JSON as they need. tools/tests/apps/weather.c tests it.
- * Include cp1251.h before; the answers are in its page. */
+ * Include utf8.h before. */
 #ifndef WEATHER_H
 #define WEATHER_H
 
@@ -50,33 +50,42 @@ static const char* json_item(const char* s, int n) {
     return s;
 }
 
-/* A text. 0 if there is none. */
+/* \u041f, without the \u. */
+static uint32_t json_code(const char** s) {
+    uint32_t code = 0;
+    for (int i = 0; i < 4 && **s; i++, ++*s) code = code * 16 + (uint32_t)((**s <= '9' ? **s - '0' : (**s | 32) - 'a' + 10) & 15);
+    return code;
+}
+
+/* A text in out, which has max bytes. 0 if there is none. */
 static int json_text(const char* s, char* out, int max) {
     int n = 0;
     if (!s || *s++ != '"') return 0;
     const char* end = s;
     while (*end) end++;
-    while (s < end && *s != '"' && n < max - 1) {
-        int code = (unsigned char)*s++, coded = 0;
+    while (s < end && *s != '"') {
+        uint32_t code;
+        char text[UTF8_MAX];
+        s += utf8_next(s, (int)(end - s), &code);
         if (code == '\\' && *s == 'u') {
-            code = 0;
-            coded = 1;
             s++;
-            for (int i = 0; i < 4 && *s; i++, s++) code = code * 16 + (*s <= '9' ? *s - '0' : (*s | 32) - 'a' + 10);
-        } else if (code == '\\' && *s) code = *s++;
-        if (coded) code = cp1251_from_unicode((uint32_t)code);
-        out[n++] = (char)(code >= ' ' ? code : '?');
+            code = json_code(&s);
+            if (code >= 0xD800 && code < 0xDC00 && s[0] == '\\' && s[1] == 'u') { s += 2; code = 0x10000 + ((code & 0x3FF) << 10) + (json_code(&s) & 0x3FF); }
+        } else if (code == '\\' && *s) s += utf8_next(s, (int)(end - s), &code);
+        int k = utf8_put(utf8_is_text(code) ? code : '?', text);
+        if (n + k >= max) break;
+        for (int i = 0; i < k; i++) out[n++] = text[i];
     }
     out[n] = '\0';
     return n > 0;
 }
 
 /* The place that was found. where: as it goes into the next question. 1 if there is one. */
-static int weather_place(const char* json, char name[64], char where[64]) {
+static int weather_place(const char* json, char name[128], char where[64]) {
     static const char* const parts[] = { "latitude", "longitude" };
     const char* s = json_find(json, "results");
     int n = 0;
-    if (!json_text(json_find(s, "name"), name, 40)) return 0;
+    if (!json_text(json_find(s, "name"), name, 80)) return 0;
     for (int i = 0; i < 2; i++) {
         const char* p = json_find(s, parts[i]);
         if (!p) return 0;
@@ -84,7 +93,7 @@ static int weather_place(const char* json, char name[64], char where[64]) {
         for (int k = 0; k < 12 && (*p == '-' || *p == '.' || (*p >= '0' && *p <= '9')); k++) where[n++] = *p++;
     }
     where[n] = '\0';
-    char country[21];
+    char country[41];
     for (n = 0; name[n]; ) n++;
     if (json_text(json_find(s, "country"), country, sizeof country)) {
         name[n++] = ',';

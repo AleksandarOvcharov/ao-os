@@ -30,15 +30,16 @@ int line_of(int p) {
     return n;
 }
 
+int column(int p) { int start = line_start(p); return utf8_count(text + start, p - start); }
+
 void put_cursor(int line, int col) {
-    int p = start_of(line), e = line_end(p);
-    if (col < 0) col = 0;
-    cursor = col > e - p ? e : p + col;
+    int p = start_of(line);
+    cursor = p + utf8_bytes(text + p, line_end(p) - p, col);
 }
 
 /* Scrolls until the cursor can be seen. */
 void follow(void) {
-    int line = line_of(cursor), col = cursor - line_start(cursor);
+    int line = line_of(cursor), col = column(cursor);
     if (line < top) top = line;
     if (line >= top + rows()) top = line - rows() + 1;
     if (col < left) left = col;

@@ -3,26 +3,18 @@
 
 static char wanted[128];
 
-static int small(char c) {                  /* capitals count as the small letters */
-    unsigned char u = (unsigned char)c;
-    return (u >= 'A' && u <= 'Z') || (u >= 0xC0 && u < 0xE0) ? u + 32 : u == 0xA8 ? 0xB8 : u;
-}
-
-static int found_at(int p) {
-    int n = 0;
-    while (wanted[n] && p + n < size && small(text[p + n]) == small(wanted[n])) n++;
-    return !wanted[n];
-}
+static int found_at(int p) { return !wanted[utf8_alike(text + p, wanted)]; }       /* in any case; the text ends with a 0 here */
 
 /* Selects the next place after the cursor, or from the start again. */
 void find_next(void) {
     if (!wanted[0]) { find(); return; }
+    text[size] = '\0';
     for (int i = 0; i <= size; i++) {
         int p = (cursor + i) % (size + 1);
         if (!found_at(p)) continue;
         mark = p;
         cursor = p + (int)ao_strlen(wanted);
-        goal = cursor - line_start(cursor);
+        goal = column(cursor);
         follow();
         return;
     }

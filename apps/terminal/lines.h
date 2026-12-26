@@ -3,6 +3,7 @@
 #define APPS_LINES_H
 
 #include "ao.h"
+#include "cp1251.h"
 
 static int src_fd = -1;
 static char src_buf[512];
@@ -18,11 +19,11 @@ static void lines_open(const char* file) {
     }
 }
 
-/* Next line without its newline, cut at max-1 characters. 0 at the end. */
+/* Next line without its newline, cut after max-1 bytes or before. One in a file from before UTF-8 becomes UTF-8. 0 at the end. */
 static int next_line(char* out, int max) {
     if (src_fd < 0) return ao_readline(out, max) >= 0;
 
-    int n = 0;
+    int n = 0, cut = 0, old, size;
     for (;;) {
         if (src_pos == src_len) {
             src_len = ao_read(src_fd, src_buf, sizeof src_buf);
@@ -31,8 +32,12 @@ static int next_line(char* out, int max) {
         }
         char c = src_buf[src_pos++];
         if (c == '\n') break;
-        if (c != '\r' && n < max - 1) out[n++] = c;
+        if (c == '\r') continue;
+        if (n < max - 1) out[n++] = c;
+        else cut = 1;
     }
+    if (cut) n -= utf8_unfinished(out, n);
+    if ((size = text_from_file(out, n, max - 1, &old)) >= 0) n = size;
     out[n] = '\0';
     return 1;
 }

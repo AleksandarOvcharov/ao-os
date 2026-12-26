@@ -45,14 +45,14 @@ void _start(void) {
         else if (ui_clicked(&e, &buttons[4]) || key == UI_CTRL('f')) find();
         else if (key == UI_CTRL('g')) find_next();
         else if (key == UI_CTRL('c')) copy();
-        else if (key == UI_CTRL('a')) { mark = 0; cursor = size; goal = cursor - line_start(cursor); }
+        else if (key == UI_CTRL('a')) { mark = 0; cursor = size; goal = column(cursor); }
         else if (key) edit_key(key);
         else if (in_text || (selecting && e.type == UI_MOUSE && e.mouse.type == AO_MOUSE_MOVED)) {
             int line = e.mouse.y < TOP ? top - 1 : top + (e.mouse.y - TOP - PAD) / 16;
             put_cursor(line < 0 ? 0 : line, left + (e.mouse.x - PAD + 4) / 8);
             if (in_text) mark = cursor;
             follow();                       /* a drag past the edge scrolls */
-            goal = cursor - line_start(cursor);
+            goal = column(cursor);
         } else if (e.type == UI_MOUSE && e.mouse.type == AO_MOUSE_WHEEL) {
             int last = line_of(size);
             top += 3 * e.mouse.button;

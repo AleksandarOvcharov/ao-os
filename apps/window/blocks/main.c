@@ -90,14 +90,14 @@ void _start(void) {
     for (;;) {
         ui_event_t e;
         ui_wait(&e);
-        if (e.type == UI_CLOSE || (e.type == UI_KEY && cp1251_latin(e.key) == 'q')) break;
+        if (e.type == UI_CLOSE || (e.type == UI_KEY && key_latin(e.key) == 'q')) break;
         if (e.type == UI_TICK) {
             int wait = 55 - 5 * well_level(&well);              /* hundredths of a second for a row */
             if (paused || well.over || ao_uptime() - fell < (wait > 6 ? wait : 6)) continue;
             fell = ao_uptime();
             well_down(&well);
         }
-        if (e.type == UI_KEY) key(cp1251_latin(e.key));
+        if (e.type == UI_KEY) key(key_latin(e.key));
         if (well.score > best) best = well.score;
         if (e.type == UI_RESIZE) draw();
         else draw_well();

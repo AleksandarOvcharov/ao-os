@@ -3,6 +3,9 @@
 ui_button_t buttons[5];
 int nbuttons;
 
+/* Where place q is in the line from p to e, whose end counts as a character. */
+static int column_in(int p, int e, int q) { return q <= p ? 0 : q > e ? utf8_count(text + p, e - p) + 1 : utf8_count(text + p, q - p); }
+
 void draw(void) {
     char title[260];
     int area = ui_h - TOP;
@@ -20,19 +23,19 @@ void draw(void) {
 
     int p = start_of(top), more = line_of(p) == top;    /* nothing if the text ends above */
     for (int y = 0; y < rows(); y++) {
-        char line[256];
+        char line[255 * UTF8_MAX + 1];
         int e = more ? line_end(p) : p, py = TOP + PAD + y * 16;
-        for (int k = 0, i = p + left; k < cols(); k++, i++) line[k] = !more || i >= e || (unsigned char)text[i] < ' ' ? ' ' : text[i];
-        line[cols()] = '\0';
-        int from = sel_from() - p - left, to = sel_to() - p - left;     /* the end of a line counts as a character */
-        if (to > e + 1 - p - left) to = e + 1 - p - left;
+        int seen = p + utf8_bytes(text + p, e - p, left), n = utf8_bytes(text + seen, e - seen, cols());
+        for (int i = 0; i < n; i++) line[i] = (unsigned char)text[seen + i] < ' ' ? ' ' : text[seen + i];
+        line[n] = '\0';
+        int from = column_in(p, e, sel_from()) - left, to = column_in(p, e, sel_to()) - left;
         if (to > cols()) to = cols();
         if (from < 0) from = 0;
         if (!more || from >= to) from = to = 0;
         ui_text(PAD, py, line, from, UI_TEXT, UI_PAPER);
-        ui_text(PAD + from * 8, py, line + from, to - from, UI_SELECT_TEXT, UI_SELECT);
-        ui_text(PAD + to * 8, py, line + to, cols() - to, UI_TEXT, UI_PAPER);
-        int col = cursor - p - left;
+        ui_text(PAD + from * 8, py, line + utf8_bytes(line, n, from), to - from, UI_SELECT_TEXT, UI_SELECT);
+        ui_text(PAD + to * 8, py, line + utf8_bytes(line, n, to), cols() - to, UI_TEXT, UI_PAPER);
+        int col = column_in(p, e, cursor) - left;
         if (more && cursor >= p && cursor <= e && col >= 0 && col < cols()) ao_fill_rect(PAD + col * 8, py, 2, 16, UI_TEXT);
         more = more && e < size;
         p = e + 1;

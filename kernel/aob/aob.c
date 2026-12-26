@@ -3,6 +3,7 @@
 #include "fs.h"
 #include "klog.h"
 #include "string.h"
+#include "utf8.h"
 #include "process.h"
 #include "vmm.h"
 #include "gfx.h"
@@ -68,6 +69,8 @@ int aob_start(const char* name, const char* cmdline, const handle_t* stdio) {
     char pname[32];
     memcpy(pname, h.name[0] ? h.name : filename, sizeof pname - 1);
     pname[sizeof pname - 1] = '\0';
+    size_t plen = strlen(pname);
+    pname[plen - (size_t)utf8_unfinished(pname, (int)plen)] = '\0';
 
     uint64_t base = h.version == 3 ? process_code_address() : USER_CODE_BASE;
     process_t* proc = process_create(pname, base + h.entry_point, 1);

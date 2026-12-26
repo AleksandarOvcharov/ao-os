@@ -36,7 +36,8 @@ KERNEL_OBJS = $(C_SRCS:%.c=$(BUILD_DIR)/%.o) $(BUILD_DIR)/apps_data.o
 # The programs every installation gets, built into .aob files and carried inside the kernel. Those in
 # apps/window/ open a window on the desktop, those in apps/terminal/ run in its terminal. A program is
 # NAME.c, or a folder NAME/ with a main.c; all .c files there and one folder below belong to it.
-APP_CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -O2 -nostdlib -mno-red-zone -mno-sse -fpie -pie -fvisibility=hidden \
+# Small rather than fast: they are all in the kernel, which has to end below 2 MB (linker.ld).
+APP_CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -Os -nostdlib -mno-red-zone -mno-sse -fpie -pie -fvisibility=hidden \
              -Ilib/include -Iinclude -Iapps -e _start -Wl,--no-dynamic-linker -Wl,-z,max-page-size=4096
 # The C library of programs. Only what a program uses gets into it; main() instead of _start() is one such use.
 LIBAO = $(BUILD_DIR)/libao.a

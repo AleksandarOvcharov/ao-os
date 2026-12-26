@@ -11,7 +11,7 @@
 typedef struct {
     int x, y, w, h;
     int count, at, top;                     /* at: the chosen one */
-    void (*text)(int i, char* out);         /* row i, at most 255 characters */
+    void (*text)(int i, char* out);         /* row i, at most 1023 bytes */
     int clicked_at, clicked;                /* for the double click */
 } ui_list_t;
 
@@ -47,7 +47,7 @@ static inline void ui_draw_list(ui_list_t* l) {
     ui_box(l->x, l->y, l->w, l->h, 1);
     ao_fill_rect(l->x + 2, l->y + 2, inner, l->h - 4, UI_PAPER);
     for (int i = l->top; i < l->count && i < l->top + rows; i++) {
-        char line[256];
+        char line[1024];
         int y = l->y + 2 + (i - l->top) * UI_ROW, on = i == l->at;
         l->text(i, line);
         if (on) ao_fill_rect(l->x + 2, y, inner, UI_ROW, UI_SELECT);

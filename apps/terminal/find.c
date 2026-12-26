@@ -5,11 +5,7 @@ static char path[512];
 static int found;
 
 static int contains(const char* s, const char* pat) {
-    for (; *s; s++) {
-        const char *a = s, *b = pat;
-        while (*a && *b && (*a | 32) == (*b | 32)) { a++; b++; }
-        if (!*b) return 1;
-    }
+    for (; *s; s++) if (!pat[utf8_alike(s, pat)]) return 1;        /* in any case */
     return 0;
 }
 

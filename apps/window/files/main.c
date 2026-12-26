@@ -18,8 +18,9 @@ static void row(int i, char* out) {
     char size[12];
     int name_w = (ui_w - 16 - UI_BAR) / 8 - 12, n = 0;
     if (name_w > 200) name_w = 200;
-    for (const char* p = files[i].name; *p && n < name_w; p++) out[n++] = *p;
-    while (n < name_w) out[n++] = ' ';
+    int size_of = utf8_bytes(files[i].name, (int)ao_strlen(files[i].name), name_w);
+    for (; n < size_of; n++) out[n] = files[i].name[n];
+    for (int k = utf8_count(out, n); k < name_w; k++) out[n++] = ' ';
     if (files[i].is_dir) ao_strcpy(size, "<folder>");
     else ao_itoa((int)files[i].size, size);
     for (int k = (int)ao_strlen(size); k < 10; k++) out[n++] = ' ';
@@ -103,12 +104,9 @@ static void start(const char* cmd) {
     else if (!ui_windowed) ao_waitpid(pid, 0, 0);       /* it has the screen until it ends */
 }
 
-/* end: in small letters. */
 static int ends(const char* name, const char* end) {
     size_t n = ao_strlen(name), k = ao_strlen(end);
-    if (n <= k) return 0;
-    for (size_t i = 0; i < k; i++) if ((name[n - k + i] | 32) != (end[i] | 32)) return 0;
-    return 1;
+    return n > k && utf8_same(name + n - k, end);
 }
 
 static void open_chosen(void) {
@@ -172,11 +170,7 @@ static void paste(void) {
     int folder = is_folder(path);
     for (int i = 0; path[i]; i++) if (path[i] == '/') slash = i;
     ao_strcpy(name, path + slash + 1);
-    for (int i = 0; folder && i <= n; i++) {                /* the folder shown is path or in it */
-        char a = i == n ? '/' : path[i], b = cwd[i] ? cwd[i] : '/';
-        if ((a | 32) != (b | 32)) break;
-        if (i == n) { ui_message("A folder cannot be copied into itself.", "OK"); return; }
-    }
+    if (folder && utf8_alike(path, cwd) == n && (!cwd[n] || cwd[n] == '/')) { ui_message("A folder cannot be copied into itself.", "OK"); return; }
     while (is_there(name)) if (!ui_ask("There is something with this name.\nName of the copy:", name, sizeof name)) return;
     int bad = !join(to, cwd, name) || (folder ? copy_tree(path, to, 0) : copy_file(path, to)) != 0;
     ao_chdir(cwd);
@@ -190,7 +184,7 @@ static void paste(void) {
 }
 
 static void new_folder(void) {
-    char name[32] = "";
+    char name[64] = "";
     if (!ui_ask("Name of the new folder:", name, sizeof name)) return;
     if (ao_mkdir(name) != 0) ui_message("The folder could not be made.", "OK");
     load();
@@ -211,7 +205,7 @@ void _start(void) {
         ui_event_t e;
         ui_wait(&e);
         if (e.type == UI_CLOSE) break;
-        int key = e.type == UI_KEY ? cp1251_latin(e.key) : 0, button = -1;
+        int key = e.type == UI_KEY ? key_latin(e.key) : 0, button = -1;
         for (int i = 0; i < nbuttons; i++) if (ui_clicked(&e, &buttons[i])) button = i;
         if (button == 0 || (e.type == UI_KEY && e.key == '\b')) go("..");
         else if (button == 1 || key == 'n') new_folder();

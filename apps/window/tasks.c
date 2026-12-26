@@ -19,10 +19,9 @@ static int share(const ao_process_t* p) {
 }
 
 static int add(char* out, int n, const char* s, int width, int to_right) {
-    int len = (int)ao_strlen(s);
-    if (len > width) len = width;
+    int bytes = utf8_bytes(s, (int)ao_strlen(s), width), len = utf8_count(s, bytes);
     for (int i = len; to_right && i < width; i++) out[n++] = ' ';
-    for (int i = 0; i < len; i++) out[n++] = s[i];
+    for (int i = 0; i < bytes; i++) out[n++] = s[i];
     for (int i = len; !to_right && i < width; i++) out[n++] = ' ';
     return n;
 }

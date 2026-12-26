@@ -1,6 +1,7 @@
 /* fm.aob: a file manager. Up/Down or the wheel: move. Enter or click: open. Backspace: the folder above.
  * D: delete (asks first). Q: quit. */
 #include "ao.h"
+#include "cp1251.h"
 
 #define MAX_FILES 512
 #define TEXT_MAX 65536
@@ -16,7 +17,8 @@ static char text[TEXT_MAX + 1];
 
 static void row_text(int row, const char* s, uint8_t color) {
     for (int x = 0; x < cols; x++) {
-        char c = *s ? *s++ : ' ';
+        uint32_t c = ' ';
+        if (*s) s += utf8_next(s, UTF8_MAX, &c);
         ao_put_cell(row, x, c == '\t' || c == '\r' ? ' ' : c, color);
     }
 }
@@ -44,8 +46,10 @@ static void draw(const char* status) {
         if (i >= count) { row_text(y + 1, i == 0 ? " (empty)" : "", NORMAL); continue; }
         int n = 1;
         line[0] = ' ';
-        for (const char* p = files[i].name; *p; p++) line[n++] = *p;
-        while (n < 40) line[n++] = ' ';
+        int size = utf8_bytes(files[i].name, (int)ao_strlen(files[i].name), 39);
+        ao_memcpy(line + 1, files[i].name, (size_t)size);
+        n += size;
+        for (int k = utf8_count(line, n); k < 40; k++) line[n++] = ' ';
         line[n++] = ' ';
         if (files[i].is_dir) ao_strcpy(line + n, "<DIR>");
         else ao_itoa((int)files[i].size, line + n);
@@ -56,10 +60,12 @@ static void draw(const char* status) {
 
 /* The file, a screen at a time. */
 static void view(const char* name) {
-    int fd = ao_open(name), size = 0, n;
+    int fd = ao_open(name), size = 0, n, old;
     if (fd < 0) return;
     while (size < TEXT_MAX && (n = ao_read(fd, text + size, TEXT_MAX - size)) > 0) size += n;
     ao_close(fd);
+    if (size == TEXT_MAX) size -= utf8_unfinished(text, size);
+    if ((n = text_from_file(text, size, TEXT_MAX, &old)) >= 0) size = n;
     text[size] = '\0';
 
     int first = 0;                          /* where the top line starts */
@@ -67,9 +73,9 @@ static void view(const char* name) {
         row_text(0, name, BAR);
         int p = first;
         for (int y = 1; y < rows - 1; y++) {
-            char line[256];
+            char line[1024];
             int len = 0;
-            while (p < size && text[p] != '\n') { if (len < 255) line[len++] = text[p]; p++; }
+            while (p < size && text[p] != '\n') { if (len < 1023) line[len++] = text[p]; p++; }
             if (p < size) p++;
             line[len] = '\0';
             row_text(y, line, NORMAL);
@@ -77,7 +83,7 @@ static void view(const char* name) {
         row_text(rows - 1, " Up/Down: scroll   Q: back", BAR);
 
         int key = ao_getchar();
-        if (cp1251_latin(key) == 'q' || key == '\b') return;
+        if (key_latin(key) == 'q' || key == '\b') return;
         if (key == AO_KEY_DOWN || key == ' ') {
             int q = first;
             while (q < size && text[q] != '\n') q++;
@@ -138,15 +144,15 @@ void _start(void) {
             ao_sleep_ticks(2);
         }
 
-        if (cp1251_latin(key) == 'q') break;
+        if (key_latin(key) == 'q') break;
         if (key == AO_KEY_UP && at > 0) at--;
         if (key == AO_KEY_DOWN && at < count - 1) at++;
         if (key == '\n') { const char* why = open_chosen(); if (why) status = why; }
         if (key == '\b' && ao_chdir("..") == 0) { at = top = 0; load(); }
-        if ((cp1251_latin(key) == 'd') && count) {
+        if ((key_latin(key) == 'd') && count) {
             draw(" Delete the chosen one? Y: yes, any other key: no");
             int answer = ao_getchar();
-            if (cp1251_latin(answer) == 'y') {
+            if (key_latin(answer) == 'y') {
                 if (ao_unlink(files[at].name) != 0) status = " Could not delete it";
                 load();
             }

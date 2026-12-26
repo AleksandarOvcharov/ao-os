@@ -1,7 +1,7 @@
 /* Host test: reading the weather (apps/window/weather/weather.h). */
 #include <stdio.h>
 #include <string.h>
-#include "cp1251.h"
+#include "utf8.h"
 #include "window/weather/weather.h"
 
 static int checks, failed;
@@ -15,11 +15,11 @@ static const char answer[] = "{\"latitude\":51.4,\"current_units\":{\"temperatur
     "\"temperature_2m_max\":[13.1,-14,9.9],\"temperature_2m_min\":[9.8,-15.5,null],\"precipitation_probability_max\":[2,null,78]}}";
 
 int main(void) {
-    char name[64], where[64], text[sizeof answer];
+    char name[128], where[64], text[sizeof answer];
     weather_t w;
-    int size = utf8_to_cp1251(place, (int)strlen(place), 0);    /* as main.c does with an answer */
-    if (size > 0) place[size] = '\0';
-    CHECK(weather_place(place, name, where) && strcmp(name, "\xC2\xE0\xF0\xED\xE0, \xC1\xFA\"") == 0);
+    CHECK(weather_place(place, name, where) && strcmp(name, "Варна, Бъ\"") == 0);
+    CHECK(json_text("\"\\ud83d\\ude00\\ud83dx\\u0000\\\\\"", name, 128) && strcmp(name, "\xF0\x9F\x98\x80?x?\\") == 0);
+    CHECK(json_text("\"абвг\"", name, 6) && strcmp(name, "аб") == 0);          /* no half of a letter */
     CHECK(strcmp(where, "latitude=43.21912&longitude=-27.91024") == 0);
     CHECK(!weather_place("{\"generationtime_ms\":0.1}", name, where) && !weather_place("", name, where));
     CHECK(weather_read(answer, &w) && w.now == -4 && w.wet == 82 && w.code == 73 && w.wind == 138);

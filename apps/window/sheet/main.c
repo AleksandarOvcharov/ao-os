@@ -4,6 +4,7 @@
 #include "aoui.h"
 #include "shared/calc.h"
 #include "sheet.h"
+#include "cp1251.h"
 
 #define TOP    62                       /* the buttons, and the cell's text */
 #define FOOT   22
@@ -31,7 +32,7 @@ static void name_of(int row, int col, char* out) {
 }
 
 static void draw(void) {
-    char text[80];
+    char text[CELL_MAX + 8];
     int room = (ui_w - 56) / 8, cols = cols_seen(), rows = rows_seen();
     ao_fill_rect(0, 0, ui_w, TOP, UI_FACE);
     for (int i = 0; i < 4; i++) ui_draw_button(&buttons[i]);
@@ -39,16 +40,16 @@ static void draw(void) {
     text[0] = dirty ? '*' : ' ';
     text[1] = ' ';
     ao_strcpy(text + 2, "(no name)");
-    if (name[0]) for (int i = 0; i < 70; i++) if (!(text[2 + i] = name[i])) break;
-    text[72] = '\0';
+    int size = utf8_cut(name, 100);
+    if (size) ao_memcpy(text + 2, name, (size_t)size);
+    if (size) text[2 + size] = '\0';
     ui_text(x, 10, text, (ui_w - x) / 8, UI_TEXT, UI_FACE);
     name_of(at_row, at_col, text);
     ui_text(8, 38, text, 4, UI_TEXT, UI_FACE);
     ui_box(42, 34, ui_w - 48, 24, 1);
     ao_strcpy(text, editing ? typed : cells[at_row][at_col]);
     if (editing) ao_strcpy(text + ao_strlen(text), "_");
-    int size = (int)ao_strlen(text);
-    ui_text(46, 38, text + (size > room ? size - room : 0), room, UI_TEXT, UI_PAPER);
+    ui_text(46, 38, ui_tail(text, room), room, UI_TEXT, UI_PAPER);
 
     ao_fill_rect(0, TOP, ui_w, ui_h - TOP, UI_FACE);
     for (int c = left; c < COLS && c < left + cols; c++) {
@@ -65,7 +66,7 @@ static void draw(void) {
             ao_fill_rect(x, y, COL_W, ROW_H, on ? UI_SELECT : UI_COLOR(0xD4DAE6, 0x2E3548));
             ao_fill_rect(x + 2 * on, y + 2 * on, COL_W - 1 - 3 * on, ROW_H - 1 - 3 * on, UI_PAPER);
             sheet_shown(r, c, width, text);
-            size = (int)ao_strlen(text);
+            size = ui_places(text);
             ao_draw_text(kinds[r][c] == NUMBER && !wrong[r][c] ? x + COL_W - 5 - 8 * size : x + 4, y + 2, text, wrong[r][c] ? UI_BAD : UI_TEXT, UI_PAPER);
         }
     }
@@ -111,16 +112,14 @@ static void load(const char* file) {
     clear();
     while (n < SHEET_FILE_MAX && (got = ao_read(fd, file_text + n, (uint32_t)(SHEET_FILE_MAX - n))) > 0) n += got;
     ao_close(fd);
-    int full = n == SHEET_FILE_MAX, lost = 0, size = utf8_to_cp1251(file_text, n, 0);
-    if (size < 0) lost = (size = utf8_to_cp1251(file_text, n, 1)) >= 0;     /* below 0: it is in that page already */
-    if (size >= 0) n = size;
-    if (full || sheet_load(file_text, file_text + n) != 0) {
+    int old, full = n == SHEET_FILE_MAX;
+    if (!full) n = text_from_file(file_text, n, SHEET_FILE_MAX, &old);
+    if (full || n < 0 || sheet_load(file_text, file_text + n) != 0) {
         clear();
         ui_message("This is no table, or it is too big: there is room\nfor 26 columns, 99 rows and 63 letters in a cell.", "OK");
         return;
     }
-    if (lost) ui_message("Some characters are not known here and became '?'.\nSave under another name to keep the file as it is.", "OK");
-    else ao_strcpy(name, file);
+    ao_strcpy(name, file);
     sheet_work();
 }
 
@@ -200,7 +199,7 @@ static void key(int k) {
         else if (k == UI_CTRL('x')) { copy(); put_text(""); }
         else if (k == UI_CTRL('v')) paste();
         else if (k == UI_CTRL('d')) { if (at_row) put_moved(cells[at_row - 1][at_col], 1, 0); }
-        else if (cp1251_is_text(k)) { char first[2] = { (char)k, 0 }; start_typing(first); }
+        else if (utf8_is_text((uint32_t)k)) { char first[UTF8_MAX + 1]; first[utf8_put((uint32_t)k, first)] = '\0'; start_typing(first); }
         return;
     }
     if (k != '\t') row_start = -1;

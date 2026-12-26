@@ -113,7 +113,7 @@ void _start(void) {
             }
         }
         if (ui_hit(&e, 16, 180, 240, 24) || (e.type == UI_KEY && e.key == ' ')) { boot = !boot; save(); }
-        if (ui_hit(&e, 16, 208, 240, 24) || (e.type == UI_KEY && cp1251_latin(e.key) == 'd')) { dark = !dark; save(); }
+        if (ui_hit(&e, 16, 208, 240, 24) || (e.type == UI_KEY && key_latin(e.key) == 'd')) { dark = !dark; save(); }
     }
     ao_exit(0);
 }

@@ -191,7 +191,7 @@ void _start(void) {
     for (int beeped = 0;;) {
         ui_event_t e;
         ui_wait(&e);
-        if (e.type == UI_CLOSE || (e.type == UI_KEY && cp1251_latin(e.key) == 'q')) break;
+        if (e.type == UI_CLOSE || (e.type == UI_KEY && key_latin(e.key) == 'q')) break;
         if (running[TIMER] && counted(TIMER) >= goal) {
             running[TIMER] = 0;
             before[TIMER] = goal;
@@ -202,7 +202,7 @@ void _start(void) {
         }
         if (over && beeped < 10 && e.type == UI_TICK) { ao_beep(beeped++ % 2 ? 660 : 880, 15); }
         if (e.type == UI_TICK) { face(); continue; }
-        if (e.type == UI_KEY) key(cp1251_latin(e.key));
+        if (e.type == UI_KEY) key(key_latin(e.key));
         for (int i = 0; i < MODES; i++) if (ui_clicked(&e, &tabs[i])) { mode = i; over = 0; }
         for (int i = 0; i < button_count; i++) if (ui_clicked(&e, &buttons[i])) { press(i); break; }
         draw();

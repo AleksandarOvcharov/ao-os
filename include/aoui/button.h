@@ -9,11 +9,11 @@
 
 typedef struct { int x, y, w; const char* label; } ui_button_t;
 
-static inline int ui_label_w(const char* label) { return (int)ao_strlen(label) * 8 + 24; }
+static inline int ui_label_w(const char* label) { return ui_places(label) * 8 + 24; }
 
 static inline void ui_draw_button(const ui_button_t* b) {
     ui_box(b->x, b->y, b->w, UI_BUTTON_H, 0);
-    ao_draw_text(b->x + (b->w - (int)ao_strlen(b->label) * 8) / 2, b->y + 4, b->label, UI_TEXT, UI_FACE);
+    ao_draw_text(b->x + (b->w - ui_places(b->label) * 8) / 2, b->y + 4, b->label, UI_TEXT, UI_FACE);
 }
 
 /* The left button went down inside this area. */

@@ -77,6 +77,7 @@ static void shown(void) {
     sheet_shown(1, 0, 12, out); CHECK(strcmp(out, "123456789012") == 0);
     sheet_shown(1, 0, 13, out); CHECK(strcmp(out, "123456789012") == 0);
     sheet_shown(2, 0, 6, out); CHECK(strcmp(out, "a very") == 0);
+    set("A5", "абвгд"); sheet_work(); sheet_shown(4, 0, 3, out); CHECK(strcmp(out, "абв") == 0);
     sheet_shown(3, 0, 10, out); CHECK(strcmp(out, "12345678.2") == 0);
 }
 
@@ -89,20 +90,20 @@ static void shifts(void) {
 }
 
 /* As main.c loads a file, which is in UTF-8. */
-static int load(char* file, int n) { n = utf8_to_cp1251(file, n, 0); return n < 0 ? -1 : sheet_load(file, file + n); }
+static int load(char* file, int n) { int old; n = text_from_file(file, n, n, &old); return n < 0 ? -1 : sheet_load(file, file + n); }
 
 static void files(void) {
     static char file[SHEET_FILE_MAX], again[SHEET_FILE_MAX];
     char in[] = "\xEF\xBB\xBFname;price\r\n\"a;b\"\"c\";1,5\r\n;;\xD0\xB4\xD0\xB0\r\n";
     CHECK(load(in, (int)strlen(in)) == 0);
-    CHECK(!strcmp(cells[0][1], "price") && !strcmp(cells[1][0], "a;b\"c") && !strcmp(cells[1][1], "1,5") && !strcmp(cells[2][2], "\xE4\xE0") && !cells[2][0][0]);
+    CHECK(!strcmp(cells[0][1], "price") && !strcmp(cells[1][0], "a;b\"c") && !strcmp(cells[1][1], "1,5") && !strcmp(cells[2][2], "да") && !cells[2][0][0]);
     int n = sheet_save(file);
     const char* want = "name,price\n\"a;b\"\"c\",\"1,5\"\n,,\xD0\xB4\xD0\xB0\n";
     CHECK(n == (int)strlen(want) && memcmp(file, want, (size_t)n) == 0);
     for (int i = 0; i < ROWS * COLS; i++) memset(cells[i / COLS][i % COLS], '\"', CELL_MAX - 1);
     n = sheet_save(file);                                   /* as much as can be */
     CHECK(n < (int)sizeof file && memcpy(again, file, (size_t)n) && load(again, n) == 0 && sheet_save(again) == n && memcmp(file, again, (size_t)n) == 0);
-    for (int i = 0; i < ROWS * COLS; i++) memset(cells[i / COLS][i % COLS], 0x97, CELL_MAX - 1);
+    for (int i = 0; i < ROWS * COLS; i++) memset(cells[i / COLS][i % COLS], 0, CELL_MAX), memcpy(cells[i / COLS][i % COLS], "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя", 126);
     n = sheet_save(file);
     CHECK(n < (int)sizeof file && memcpy(again, file, (size_t)n) && load(again, n) == 0 && sheet_save(again) == n && memcmp(file, again, (size_t)n) == 0);
     memset(again, '\n', ROWS); again[ROWS] = 'x';
