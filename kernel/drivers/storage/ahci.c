@@ -163,12 +163,12 @@ static int run(disk_t* d, uint8_t command, uint64_t lba, uint32_t count, int wri
 static void answered(void) {
     for (int c = 0; c < ncontrollers; c++) {
         uint32_t ports = rd(controllers[c], R_RANG);
-        wr(controllers[c], R_RANG, ports);
         for (int i = 0; i < ndisks; i++) {
             if (disks[i].base != controllers[c] || !(ports >> disks[i].number & 1)) continue;
             uint64_t flags = spin_lock(&giving);
             int now = rd(disks[i].port, P_EVENTS) & (DONE | BROKEN);
             if (now) wr(disks[i].port, P_WANTED, 0);
+            wr(controllers[c], R_RANG, 1u << disks[i].number);      /* after the port: else it rings on, and the next answer is no news */
             spin_unlock(&giving, flags);
             if (now) disk_rang(&disks[i].rang);
         }
