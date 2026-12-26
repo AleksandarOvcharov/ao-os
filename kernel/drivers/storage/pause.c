@@ -18,12 +18,14 @@ static uint64_t since, ran;                     /* when a sleep was over, and ho
 /* With the lock, which it gives back. */
 static void sleep(const void* what, uint64_t flags) {
     ran += arch_cycles() - since;
-    int turn = ran > TURN;
-    if (turn) ran = 0;
-    else process_sleep_urgent(what, 1, &lock);  /* not longer: an interrupt may get lost */
-    since = arch_cycles();
+    if (ran > TURN) {
+        ran = 0;
+        spin_unlock(&lock, flags);
+        process_yield();
+        flags = spin_lock(&lock);
+    } else process_sleep_urgent(what, 1, &lock);        /* not longer: an interrupt may get lost */
+    since = arch_cycles();                      /* what the others ran is not ours: else we would yield again, and again */
     spin_unlock(&lock, flags);
-    if (turn) process_yield();
 }
 
 int disk_pause(stopwatch_t* t, int ms, volatile int* rang) {
