@@ -49,9 +49,11 @@ void apply_ack(const dhcp_reply_t* ack, uint32_t server) {
     if (moved) arp_send_announce();
 }
 
+static const char* news;                /* for the user; the screen cannot be had in here */
+
 /* The address is no longer ours: stop using it and look for a new one. */
 static void drop_lease(const char* why) {
-    klog_warn(why);
+    news = why;
     net_cfg.ip = 0;
     net_cfg.configured = 0;
     net_cfg.dhcp = 0;
@@ -151,10 +153,12 @@ static void lease_receive(void) {
 }
 
 /* Timer interrupt, TIMER_HZ times a second. Must never block. */
-void dhcp_tick(void) {
-    if (manual || ls.state == L_NONE) return;
+const char* dhcp_tick(void) {
+    news = 0;
+    if (manual || ls.state == L_NONE) return 0;
     if (ls.sock >= 0) lease_receive();
-    if (++ls.ticks < TIMER_HZ) return;
+    if (++ls.ticks < TIMER_HZ) return news;
     ls.ticks = 0;
     lease_second();
+    return news;
 }

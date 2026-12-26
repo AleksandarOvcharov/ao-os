@@ -20,7 +20,7 @@ static void build_sbox(void) {
         for (int i = 1; i < 5; i++) x ^= (uint8_t)((q << i) | (q >> (8 - i)));
         sbox[p] = x ^ 0x63;
     } while (p != 1);
-    sbox[0] = 0x63;
+    __atomic_store_n(&sbox[0], 0x63, __ATOMIC_RELEASE);     /* the last: from here on others use it. Two at once write the same */
 }
 
 typedef struct {
@@ -125,7 +125,7 @@ static void gcm_tag(const aes_t* a, const uint8_t nonce[12], const uint8_t* aad,
 void aes_gcm_seal(const uint8_t* key, size_t key_len, const uint8_t nonce[12], const uint8_t* aad,
                   size_t aad_len, uint8_t* data, size_t len, uint8_t tag[16]) {
     aes_t a;
-    if (!sbox[0]) build_sbox();
+    if (!__atomic_load_n(&sbox[0], __ATOMIC_ACQUIRE)) build_sbox();
     expand(key, key_len, &a);
     ctr(&a, nonce, data, len);
     gcm_tag(&a, nonce, aad, aad_len, data, len, tag);
@@ -135,7 +135,7 @@ int aes_gcm_open(const uint8_t* key, size_t key_len, const uint8_t nonce[12], co
                  size_t aad_len, uint8_t* data, size_t len, const uint8_t tag[16]) {
     aes_t a;
     uint8_t want[16];
-    if (!sbox[0]) build_sbox();
+    if (!__atomic_load_n(&sbox[0], __ATOMIC_ACQUIRE)) build_sbox();
     expand(key, key_len, &a);
     gcm_tag(&a, nonce, aad, aad_len, data, len, want);
     if (!crypto_equal(want, tag, 16)) return -1;

@@ -7,10 +7,10 @@ static const net_config_t guess = { .ip = 0x0A00020F, .mask = 0xFFFFFF00, .gatew
 
 /* shortcut: nobody is asked whether the address is free; ask with ARP first (RFC 5227) if two computers get the same. */
 static void use_fixed(void) {
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     dhcp_stop();
     net_cfg = (net_config_t){ .ip = net_settings.ip, .mask = net_settings.mask, .gateway = net_settings.gateway, .configured = 1 };
-    net_irq_restore(fl);
+    net_unlock(fl);
     arp_send_announce();
 }
 
@@ -31,7 +31,9 @@ const char* settings_apply(const net_settings_t* old) {
         else if (old) why = "no DHCP server answered, so the address stays until dhcp gets another";
         else {
             klog_warn("No DHCP answer - using 10.0.2.15/24 defaults");
+            uint64_t fl = net_lock();
             net_cfg = guess;
+            net_unlock(fl);
         }
     }
     return why;

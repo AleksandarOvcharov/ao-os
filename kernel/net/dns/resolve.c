@@ -78,7 +78,9 @@ static void ask(int sock, uint16_t sport, net_addr_t to, const char* name, quest
 }
 
 void net_dns_forget(void) {
+    uint64_t fl = net_lock();
     for (int i = 0; i < DNS_CACHE; i++) cache[i].valid = 0;
+    net_unlock(fl);
 }
 
 int net_dns_resolve(const char* name, net_host_t* out) { return net_dns_resolve_for(name, out, 0); }
@@ -92,14 +94,16 @@ int net_dns_resolve_for(const char* name, net_host_t* out, uint64_t owner) {
 
     if (strlen(name) >= DNS_NAME_MAX) return 0;
     uint32_t now = timer_get_ticks();
-    for (int i = 0; i < DNS_CACHE; i++) {
-        if (cache[i].valid && net_time_before(now, cache[i].expires) && name_eq(cache[i].name, name)) {
-            *out = cache[i].host;
-            return 1;
-        }
+    uint64_t fl = net_lock();
+    int known = 0;
+    for (int i = 0; i < DNS_CACHE && !known; i++) {
+        known = cache[i].valid && net_time_before(now, cache[i].expires) && name_eq(cache[i].name, name);
+        if (known) *out = cache[i].host;
     }
     net_addr_t to;
-    if (!server(&to)) return 0;
+    int there = server(&to);
+    net_unlock(fl);
+    if (known || !there) return known;
 
     uint16_t sport = (uint16_t)(DNS_PORT_BASE + (net_rand32() % 12000));
     int sock = udp_bind(sport);
@@ -118,10 +122,12 @@ int net_dns_resolve_for(const char* name, net_host_t* out, uint64_t owner) {
     if (q[!first].found) out->a[out->n++] = q[!first].ip;
     if (!out->n) return 0;
 
+    fl = net_lock();
     dns_cache_t* c = &cache[cache_next++ % DNS_CACHE];
     strcpy(c->name, name);
     c->host = *out;
     c->expires = timer_get_ticks() + (ttl < 10 ? 10 : ttl) * TIMER_HZ;
     c->valid = 1;
+    net_unlock(fl);
     return 1;
 }

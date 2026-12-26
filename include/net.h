@@ -3,6 +3,16 @@
 
 #include <stdint.h>
 
+/* The lock of the whole network (kernel/net/core/lock.c): connections, sockets, caches, the card. One may take it again.
+ * Interrupts are off with it, so it is not for waiting; and not for what takes long, such as encryption. */
+#ifdef NET_HOST_TEST
+static inline uint64_t net_lock(void) { return 0; }
+static inline void net_unlock(uint64_t flags) { (void)flags; }
+#else
+uint64_t net_lock(void);
+void net_unlock(uint64_t flags);
+#endif
+
 typedef enum {
     NET_DRIVER_NONE = 0,
     NET_DRIVER_NE2000,

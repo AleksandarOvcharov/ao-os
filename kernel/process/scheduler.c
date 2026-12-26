@@ -118,8 +118,8 @@ uint64_t schedule_tick(uint64_t current_rsp) {
     common_lock();
     timer_tick();
     usb_tick();
-    net_tick();
     common_unlock();
+    net_tick();
     process_wake_sleepers();
     return tick(current_rsp);
 }

@@ -216,8 +216,9 @@ typedef struct {
 } tls_conn_t;
 
 /* ── client.c ─────────────────────────────────────────────────────────── */
-/* The connection whose handshake is running. */
-extern tls_conn_t* tls_hs;
+typedef struct tls_shake tls_shake_t;
+tls_shake_t* tls_shake(void);       /* this thread's handshake; 0: it is in none */
+#define tls_hs (tls_shake()->conn)  /* and its connection */
 int tls_conn_fail(tls_conn_t* c, const char* why);
 
 /* ── record.c ─────────────────────────────────────────────────────────── */
@@ -300,5 +301,20 @@ uint64_t tls_now(void);                 /* YYYYMMDDhhmmss */
 int tls_handshake(const char* host, uint16_t port);
 int tls_handshake13(const char* host, const tls_keys_t* k, const server_hello_t* sh);
 int tls_handshake12(const char* host, const tls_keys_t* k, const server_hello_t* sh);
+
+/* What one handshake needs, too much for the stack. */
+struct tls_shake {
+    tls_conn_t* conn;
+    tls_keys_t keys;
+    uint8_t hello[TLS_HELLO_MAX];
+    /* message.c */
+    uint8_t buf[TLS_HS_BUFFER];         /* messages being reassembled */
+    uint32_t have, taken;
+    sha256_t transcript;
+    sha512_t transcript384;             /* for TLS 1.2 suites with SHA-384 */
+    /* certificate.c */
+    uint8_t cert_msg[TLS_HS_BUFFER];    /* certificates are parsed in place */
+    cert_t certs[TLS_MAX_CERTS];
+};
 
 #endif

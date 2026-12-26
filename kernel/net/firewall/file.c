@@ -8,9 +8,9 @@ static char text[4096];
 static fw_rules_t next;         /* the new rules, until they are complete */
 
 static void use_next(void) {
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     fw_rules = next;
-    net_irq_restore(fl);
+    net_unlock(fl);
 }
 
 static const char* take(const char* line) {
@@ -75,10 +75,12 @@ const char* firewall_remove(int place) {
 }
 
 int firewall_rule(int n, char line[FIREWALL_LINE], uint32_t* used) {
-    if (n < 0 || n > fw_rules.n) return 0;
-    if (n) fw_print(&fw_rules.rule[n - 1], line);
-    *used = n ? fw_rules.rule[n - 1].used : fw_rules.none_used;
-    return 1;
+    uint64_t fl = net_lock();
+    int there = n >= 0 && n <= fw_rules.n;
+    if (there && n) fw_print(&fw_rules.rule[n - 1], line);
+    if (there) *used = n ? fw_rules.rule[n - 1].used : fw_rules.none_used;
+    net_unlock(fl);
+    return there;
 }
 
 int firewall_broken(void) { return fw_rules.broken; }

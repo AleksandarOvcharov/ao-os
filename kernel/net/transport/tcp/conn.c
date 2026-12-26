@@ -16,7 +16,7 @@ tcp_conn_t* tcp_get(int h) {
 
 int tcp_alloc(uint64_t owner) {
     int h = -1;
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     for (int i = 0; i < TCP_MAX_CONNS; i++) {
         if (tcp_conns[i].in_use) continue;
         if (!buffers[i]) buffers[i] = (uint8_t*)(uintptr_t)pmm_alloc_pages(BUFFER_PAGES);
@@ -30,7 +30,7 @@ int tcp_alloc(uint64_t owner) {
         h = i;
         break;
     }
-    net_irq_restore(fl);
+    net_unlock(fl);
     return h;
 }
 
@@ -44,8 +44,9 @@ static int start(net_addr_t ip, uint16_t port, uint64_t owner, int tries) {
     if (!net_source(ip, &local)) return NET_TCP_ERR_ROUTE;
     if (!fw_out(FW_TCP, ip, port)) return NET_TCP_ERR_DENIED;
 
+    uint64_t fl = net_lock();
     int h = tcp_alloc(owner);
-    if (h < 0) return NET_TCP_ERR_NO_SLOT;
+    if (h < 0) { net_unlock(fl); return NET_TCP_ERR_NO_SLOT; }
 
     tcp_conn_t* c = &tcp_conns[h];
     c->remote = ip;
@@ -66,10 +67,9 @@ static int start(net_addr_t ip, uint16_t port, uint64_t owner, int tries) {
     c->state = TCP_SYN_SENT;
     c->max_tries = tries;
     c->next = timer_get_ticks();
-    uint64_t fl = net_irq_save();
     c->connecting = 1;
     tcp_work(c);
-    net_irq_restore(fl);
+    net_unlock(fl);
     return h;
 }
 
@@ -84,15 +84,16 @@ static int open_one(net_addr_t ip, uint16_t port, uint64_t owner, int tries) {
     tcp_conn_t* c = &tcp_conns[h];
     while (c->state == TCP_SYN_SENT) {
         net_poll();
-        uint64_t fl = net_irq_save();
+        uint64_t fl = net_lock();
         tcp_work(c);
-        net_irq_restore(fl);
+        net_unlock(fl);
         asm volatile("pause");
     }
-    if (!c->reset) return h;                     /* it may have been closed again by now */
-    int error = c->error;
-    tcp_free(c);
-    return error ? error : NET_TCP_ERR_REFUSED;
+    uint64_t fl = net_lock();
+    int error = !c->reset ? 0 : c->error ? c->error : NET_TCP_ERR_REFUSED;      /* it may have been closed again by now */
+    if (error) tcp_free(c);
+    net_unlock(fl);
+    return error ? error : h;
 }
 
 int net_tcp_open(net_host_t* to, uint16_t port) { return net_tcp_open_for(to, port, 0); }
@@ -113,11 +114,11 @@ int net_tcp_open_for(net_host_t* to, uint16_t port, uint64_t owner) {
 void net_tcp_release(int h) {
     tcp_conn_t* c = tcp_get(h);
     if (!c) return;
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     c->owner = 0;
     c->closing = 1;
     tcp_work(c);
-    net_irq_restore(fl);
+    net_unlock(fl);
 }
 
 /* Used when nobody can wait: a killed process, a listener going away. */

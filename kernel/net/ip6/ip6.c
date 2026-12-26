@@ -9,13 +9,13 @@ int ip6_send(net_addr_t src, net_addr_t dst, uint8_t proto, const void* payload,
     if (ip6_multicast(dst)) {
         memcpy(mac + 2, dst.b + 12, 4);
     } else {
-        net_addr_t hop = ip6_next_hop(dst);
+        net_addr_t hop = net_next_hop(dst);
         if (net_addr_none(hop)) return -2;
         int r = neigh_resolve(hop, mac);
         if (r != 0) return r;
     }
 
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     memcpy(tx_buf, mac, 6);
     memcpy(tx_buf + 6, net_status.mac, 6);
     *(uint16_t*)(tx_buf + 12) = net_bswap16(ETH_TYPE_IPV6);
@@ -30,7 +30,7 @@ int ip6_send(net_addr_t src, net_addr_t dst, uint8_t proto, const void* payload,
     memcpy(ip + 24, dst.b, 16);
     memcpy(ip + 40, payload, len);
     int r = net_send_packet(tx_buf, (uint16_t)(14 + 40 + len));
-    net_irq_restore(fl);
+    net_unlock(fl);
     return r;
 }
 

@@ -32,10 +32,10 @@ static udp_sock_t socks[UDP_MAX_SOCKS];
 static last_udp_t last_udp;
 
 int udp_bind(uint16_t port) {
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     int id = -1;
     for (int i = 0; i < UDP_MAX_SOCKS; i++)
-        if (socks[i].used && socks[i].port == port) { net_irq_restore(fl); return -1; }
+        if (socks[i].used && socks[i].port == port) { net_unlock(fl); return -1; }
     for (int i = 0; i < UDP_MAX_SOCKS && id < 0; i++)
         if (!socks[i].used) id = i;
     if (id >= 0) {
@@ -43,16 +43,16 @@ int udp_bind(uint16_t port) {
         socks[id].used = 1;
         socks[id].port = port;
     }
-    net_irq_restore(fl);
+    net_unlock(fl);
     return id;
 }
 
 void udp_unbind(int sock) {
     if (sock < 0 || sock >= UDP_MAX_SOCKS) return;
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     socks[sock].used = 0;
     socks[sock].count = 0;
-    net_irq_restore(fl);
+    net_unlock(fl);
 }
 
 void udp_set_owner(int sock, uint64_t owner) {
@@ -116,7 +116,8 @@ int udp_recv(int sock, void* buf, uint16_t max, net_addr_t* src, uint16_t* src_p
     do {
         if (!socks[sock].count) net_poll();
         if (socks[sock].count) {
-            uint64_t fl = net_irq_save();
+            uint64_t fl = net_lock();
+            if (!socks[sock].count) { net_unlock(fl); continue; }     /* another thread was faster */
             const datagram_t* d = &socks[sock].queue[socks[sock].head];
             uint16_t n = d->len < max ? d->len : max;
             memcpy(buf, d->data, n);
@@ -124,7 +125,7 @@ int udp_recv(int sock, void* buf, uint16_t max, net_addr_t* src, uint16_t* src_p
             if (src_port) *src_port = d->src_port;
             socks[sock].head = (socks[sock].head + 1) % UDP_QUEUE;
             socks[sock].count--;
-            net_irq_restore(fl);
+            net_unlock(fl);
             return n ? n : 1;   /* never report an empty datagram as "timeout" */
         }
         asm volatile("pause");
@@ -172,6 +173,7 @@ int net_send_udp(net_addr_t ip, uint16_t port, const char* data, uint16_t len) {
 int net_format_udp(char* buffer, uint32_t* size, uint32_t max_size) {
     if (!buffer || !size || max_size == 0) return -1;
     uint32_t pos = 0;
+    uint64_t fl = net_lock();
     if (!last_udp.valid) {
         net_append_str(buffer, &pos, max_size, "no udp packets\n");
     } else {
@@ -183,6 +185,7 @@ int net_format_udp(char* buffer, uint32_t* size, uint32_t max_size) {
         net_append_str(buffer, &pos, max_size, last_udp.data);
         net_append_str(buffer, &pos, max_size, "\n");
     }
+    net_unlock(fl);
     buffer[pos < max_size ? pos : max_size - 1] = '\0';
     *size = pos;
     return 0;

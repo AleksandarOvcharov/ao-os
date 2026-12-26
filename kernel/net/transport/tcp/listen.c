@@ -16,7 +16,7 @@ int net_tcp_listen(uint16_t port, uint64_t owner) {
     if (net_status.driver == NET_DRIVER_NONE) return NET_TCP_ERR_NO_NIC;
     if (port == 0) return NET_TCP_ERR_IN_USE;
 
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     int slot = -1, taken = 0;
     for (int i = 0; i < TCP_MAX_LISTENERS; i++) {
         if (!tcp_listeners[i].in_use) { if (slot < 0) slot = i; }
@@ -27,7 +27,7 @@ int net_tcp_listen(uint16_t port, uint64_t owner) {
         tcp_listeners[slot].port = port;
         tcp_listeners[slot].owner = owner;
     }
-    net_irq_restore(fl);
+    net_unlock(fl);
     if (taken) return NET_TCP_ERR_IN_USE;
     return slot >= 0 ? slot : NET_TCP_ERR_NO_SLOT;
 }
@@ -99,11 +99,11 @@ int net_tcp_accept(int l, uint32_t timeout_ticks) {
     for (;;) {
         net_poll();
         if (!listener_get(l)) return -1;
+        uint64_t fl = net_lock();
         reap(l);
-        uint64_t fl = net_irq_save();
         int best = oldest(l);
         if (best >= 0) tcp_conns[best].listener = -1;
-        net_irq_restore(fl);
+        net_unlock(fl);
         if (best >= 0) return best;
         if (timeout_ticks && !net_time_before(timer_get_ticks(), end)) return NET_TCP_ERR_TIMEOUT;
         asm volatile("pause");
@@ -112,9 +112,9 @@ int net_tcp_accept(int l, uint32_t timeout_ticks) {
 
 void net_tcp_unlisten(int l) {
     if (!listener_get(l)) return;
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     tcp_listeners[l].in_use = 0;
-    net_irq_restore(fl);
     for (int i = 0; i < TCP_MAX_CONNS; i++)
         if (tcp_conns[i].in_use && tcp_conns[i].listener == l) tcp_abort(&tcp_conns[i]);
+    net_unlock(fl);
 }

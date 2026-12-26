@@ -13,6 +13,7 @@ int net_tcp_listener_owned(int l, uint64_t owner) {
 
 void net_tcp_release_owner(uint64_t owner, int graceful) {
     if (owner == 0) return;
+    uint64_t fl = net_lock();
     for (int l = 0; l < TCP_MAX_LISTENERS; l++)
         if (net_tcp_listener_owned(l, owner)) net_tcp_unlisten(l);
     for (int h = 0; h < TCP_MAX_CONNS; h++) {
@@ -20,4 +21,5 @@ void net_tcp_release_owner(uint64_t owner, int graceful) {
         if (graceful) net_tcp_release(h);
         else tcp_abort(&tcp_conns[h]);
     }
+    net_unlock(fl);
 }

@@ -1,9 +1,6 @@
 /* The two curves, and points as bytes. */
 #include "ecc.h"
 
-mont_t ecc_field;    /* field */
-mont_t ecc_order;    /* group order */
-
 static const curve_t P256 = {
     "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
     "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
@@ -27,53 +24,53 @@ static void unhex(const char* s, uint8_t* out, size_t len) {
 }
 
 /* A curve ecc_constant as a number; mont selects Montgomery form. */
-void ecc_constant(uint32_t* out, const char* hex, size_t len, int mont) {
+void ecc_constant(const mont_t* f, uint32_t* out, const char* hex, size_t len, int mont) {
     uint8_t tmp[48] = {0};
     unhex(hex, tmp, len);
-    bn_from_bytes(out, ecc_field.n, tmp, len);
-    if (mont) mont_in(&ecc_field, out, out);
+    bn_from_bytes(out, f->n, tmp, len);
+    if (mont) mont_in(f, out, out);
 }
 
-void ecc_select(const curve_t* c, size_t len) {
+void ecc_select(mont_t* m, const char* hex, size_t len) {
     uint8_t tmp[48] = {0};
-    unhex(c->p, tmp, len); mont_init(&ecc_field, tmp, len);
-    unhex(c->n, tmp, len); mont_init(&ecc_order, tmp, len);
+    unhex(hex, tmp, len);
+    mont_init(m, tmp, len);
 }
 
 /* 0x04 || X || Y into q; -1 unless it is a point of the curve
  * (y^2 = x^3 - 3x + b). */
-int ecc_load(const curve_t* c, size_t len, const uint8_t* point, point_t* q) {
+int ecc_load(const mont_t* f, const curve_t* c, size_t len, const uint8_t* point, point_t* q) {
     uint32_t b[L], lhs[L], rhs[L], one[L] = {1};
-    int n = ecc_field.n;
+    int n = f->n;
     memset(q, 0, sizeof(*q));
     if (point[0] != 0x04) return -1;
     bn_from_bytes(q->x, n, point + 1, len);
     bn_from_bytes(q->y, n, point + 1 + len, len);
-    if (bn_cmp(q->x, ecc_field.m, n) >= 0 || bn_cmp(q->y, ecc_field.m, n) >= 0) return -1;
-    mont_in(&ecc_field, q->x, q->x);
-    mont_in(&ecc_field, q->y, q->y);
-    mont_in(&ecc_field, q->z, one);
-    ecc_constant(b, c->b, len, 1);
-    mont_mul(&ecc_field, lhs, q->y, q->y);
-    mont_mul(&ecc_field, rhs, q->x, q->x);
-    mont_mul(&ecc_field, rhs, rhs, q->x);
-    for (int i = 0; i < 3; i++) mod_sub(&ecc_field, rhs, rhs, q->x);
-    mod_add(&ecc_field, rhs, rhs, b);
+    if (bn_cmp(q->x, f->m, n) >= 0 || bn_cmp(q->y, f->m, n) >= 0) return -1;
+    mont_in(f, q->x, q->x);
+    mont_in(f, q->y, q->y);
+    mont_in(f, q->z, one);
+    ecc_constant(f, b, c->b, len, 1);
+    mont_mul(f, lhs, q->y, q->y);
+    mont_mul(f, rhs, q->x, q->x);
+    mont_mul(f, rhs, rhs, q->x);
+    for (int i = 0; i < 3; i++) mod_sub(f, rhs, rhs, q->x);
+    mod_add(f, rhs, rhs, b);
     return bn_cmp(lhs, rhs, n) == 0 ? 0 : -1;
 }
 
 /* The affine coordinates of p (not infinity), big endian; y may be null. */
-void ecc_affine(const point_t* p, uint8_t* x, uint8_t* y, size_t len) {
+void ecc_affine(const mont_t* f, const point_t* p, uint8_t* x, uint8_t* y, size_t len) {
     uint32_t zinv[L], z2[L], t[L];
-    mont_inverse(&ecc_field, zinv, p->z);
-    mont_mul(&ecc_field, z2, zinv, zinv);
-    mont_mul(&ecc_field, t, p->x, z2);
-    mont_out(&ecc_field, t, t);
+    mont_inverse(f, zinv, p->z);
+    mont_mul(f, z2, zinv, zinv);
+    mont_mul(f, t, p->x, z2);
+    mont_out(f, t, t);
     bn_to_bytes(t, x, len);
     if (!y) return;
-    mont_mul(&ecc_field, z2, z2, zinv);
-    mont_mul(&ecc_field, t, p->y, z2);
-    mont_out(&ecc_field, t, t);
+    mont_mul(f, z2, z2, zinv);
+    mont_mul(f, t, p->y, z2);
+    mont_out(f, t, t);
     bn_to_bytes(t, y, len);
 }
 

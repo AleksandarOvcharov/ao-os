@@ -98,6 +98,7 @@ typedef struct process {
     int socket;                 /* the one it is sending to or waiting for, + 1; 0: none */
     uint64_t piece;             /* user_piece() (kernel/syscall/user.c): it goes with the slot */
     uint32_t piece_pages;
+    struct tls_shake* shaking;  /* the TLS handshake it is in the middle of, or 0 */
 
     /* The program */
     int threads;                /* that have not ended */

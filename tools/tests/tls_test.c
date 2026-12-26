@@ -71,7 +71,12 @@ int net_tcp_read(int h, void* buf, uint32_t max, uint32_t timeout_ticks) {
     return n > 0 ? n : -1;
 }
 
-void process_yield(void) {}
+uint64_t net_lock(void) { return 0; }
+void net_unlock(uint64_t flags) { (void)flags; }
+#define handle_t kernel_handle_t         /* Windows has one too */
+#include "thread.h"
+process_t* thread_current(void) { static process_t t; return &t; }
+void pmm_free_pages(uint64_t at, uint64_t count) { (void)count; free((void*)(uintptr_t)at); }
 uint64_t pmm_alloc_pages(uint64_t count) { return (uint64_t)(uintptr_t)malloc(count * 4096); }
 void net_tcp_release(int h) { closesocket(h); }
 int net_tcp_ready(int h) { (void)h; return 0; }
@@ -255,6 +260,9 @@ static int damaged_tickets(void);
 
 /* Anything may be refused, but nothing may crash or hang, and no certificate may be believed that was changed. */
 static int damaged(char** argv) {
+    static tls_conn_t conn;
+    static tls_shake_t shake = { .conn = &conn };
+    thread_current()->shaking = &shake;
     static uint8_t der[2][2048], list[5000], pub[2048], msg[4096], sig[1024];
     size_t n[2], len = 8, pn = slurp(argv[2], pub, sizeof(pub)), mn = slurp(argv[3], msg, sizeof(msg)), sn = slurp(argv[4], sig, sizeof(sig));
     cert_t good, c;

@@ -37,9 +37,9 @@ static int allowed(int out, int what, net_addr_t other, uint16_t port) {
 }
 
 static int ask(int out, int what, net_addr_t other, uint16_t port) {
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     int r = allowed(out, what, other, port);
-    net_irq_restore(fl);
+    net_unlock(fl);
     return r;
 }
 
@@ -48,7 +48,7 @@ int fw_out(int what, net_addr_t to, uint16_t port) { return ask(1, what, to, por
 
 int fw_out_udp(uint16_t port, net_addr_t to, uint16_t their_port) {
     if (port == FW_DHCP_PORT) return 1;
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     int r = allowed(1, FW_UDP, to, their_port), at = 0;
     uint32_t now = timer_get_ticks();
     for (int i = 0; r && i < TALKS; i++) {
@@ -63,7 +63,7 @@ int fw_out_udp(uint16_t port, net_addr_t to, uint16_t their_port) {
         talks[at].when = now;
         talks[at].used = 1;
     }
-    net_irq_restore(fl);
+    net_unlock(fl);
     return r;
 }
 

@@ -7,7 +7,7 @@
 /* em = sig^e mod n, as long as the modulus; returns the modulus size in bits. */
 static int rsa_public(const uint8_t* n, size_t n_len, const uint8_t* e, size_t e_len,
                       const uint8_t* sig, size_t sig_len, uint8_t* em, size_t* em_len) {
-    static mont_t m;
+    mont_t m;
     uint32_t s[BN_MAX];
     while (n_len && *n == 0) { n++; n_len--; }
     if (n_len < 256 || mont_init(&m, n, n_len) != 0) return -1;   /* 2048 bits at least */

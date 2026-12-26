@@ -43,7 +43,9 @@ static int acquire(void) {
         dhcp_reply_t ack;
         if (wait_reply(sock, xid, DHCP_ACK, &ack, 100) != 1) continue;
 
+        uint64_t fl = net_lock();
         apply_ack(&ack, offer.server);
+        net_unlock(fl);
         ok = 1;
     }
     udp_unbind(sock);
@@ -54,10 +56,10 @@ static int acquire(void) {
 
 int net_dhcp_start(void) {
     if (net_status.driver == NET_DRIVER_NONE) return -1;
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     manual = 1;
     close_sock();      /* it holds the client port */
-    net_irq_restore(fl);
+    net_unlock(fl);
     int ok = acquire();
     manual = 0;
     return ok;

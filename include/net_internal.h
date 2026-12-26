@@ -73,20 +73,6 @@ void net_append_u32(char* b, uint32_t* p, uint32_t max, uint32_t v);
 void net_append_ip(char* b, uint32_t* p, uint32_t max, uint32_t ip);
 void net_append_mac(char* b, uint32_t* p, uint32_t max, const uint8_t* mac);
 
-#ifdef NET_HOST_TEST   /* unit tests run in user space: no cli/sti */
-static inline uint64_t net_irq_save(void) { return 0; }
-static inline void net_irq_restore(uint64_t flags) { (void)flags; }
-#else
-static inline uint64_t net_irq_save(void) {
-    uint64_t flags;
-    asm volatile("pushfq; cli; popq %0" : "=r"(flags) : : "memory");
-    return flags;
-}
-static inline void net_irq_restore(uint64_t flags) {
-    if (flags & 0x200) asm volatile("sti" : : : "memory");
-}
-#endif
-
 /* Signed tick comparison that survives the 32-bit counter wrapping. */
 static inline int net_time_before(uint32_t now, uint32_t deadline) {
     return (int32_t)(now - deadline) < 0;
@@ -104,7 +90,7 @@ void net_append_peer(char* b, uint32_t* p, uint32_t max, net_addr_t a, uint16_t 
  * which forwards to the card's driver (see nic.h). */
 
 /* ── net.c ────────────────────────────────────────────────────────────── */
-int net_in_poll(void);   /* true while the RX dispatch loop is running */
+int net_in_poll(void);   /* true with the lock (net_lock()), as in the RX dispatch loop: nothing can be waited for */
 
 /* ── arp.c ────────────────────────────────────────────────────────────── */
 void arp_input(const uint8_t* frame, uint16_t len);
@@ -190,7 +176,7 @@ int  udp_send_from(uint16_t sport, net_addr_t dst, uint16_t dport, const void* d
 int  udp_send_broadcast(uint16_t sport, uint16_t dport, const void* data, uint16_t len);
 
 /* ── dhcp/ ────────────────────────────────────────────────────────────── */
-void dhcp_tick(void);
+const char* dhcp_tick(void);     /* what to tell the user, or 0 */
 void dhcp_stop(void);                            /* no more renewing; the address is no longer DHCP's business */
 
 /* ── dns/ ─────────────────────────────────────────────────────────────── */

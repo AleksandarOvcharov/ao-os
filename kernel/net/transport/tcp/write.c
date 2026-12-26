@@ -84,28 +84,33 @@ int tcp_send_step(tcp_conn_t* c, tcp_sender_t* s) {
 int net_tcp_write(int h, const void* data, uint32_t len) {
     tcp_conn_t* c = tcp_get(h);
     if (!c || !data || len == 0) return -1;
-    while (c->queued) {                                        /* that goes first */
-        net_poll();
-        uint64_t fl = net_irq_save();
-        tcp_work(c);
-        net_irq_restore(fl);
-        asm volatile("pause");
-    }
-    if (c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT) return -1;
-
     tcp_sender_t s;
     int going;
+    uint64_t fl = net_lock();
+    while (c->queued || c->writing) {                          /* that goes first */
+        tcp_work(c);
+        net_unlock(fl);
+        net_poll();
+        asm volatile("pause");
+        fl = net_lock();
+    }
+    if (c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT) { net_unlock(fl); return -1; }
+    c->writing = 1;
     tcp_send_begin(c, &s, data, len);
     c->dup_acks = 0;
     do {
+        net_unlock(fl);
         net_poll();
-        going = tcp_send_step(c, &s);
         asm volatile("pause");
+        fl = net_lock();
+        going = c->reset || tcp_reachable(c) ? tcp_send_step(c, &s) : 1;
     } while (going > 0);
 
     c->snd_nxt = c->snd_max;
+    c->writing = 0;
     /* What did not arrive is gone with `data`, so nothing can follow it. */
     if (going < 0) tcp_fail(c, NET_TCP_ERR_TIMEOUT);
+    net_unlock(fl);
     uint32_t done = umin(s.acked - s.base, len);
     return going < 0 && done == 0 ? -1 : (int)done;
 }

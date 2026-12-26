@@ -22,9 +22,9 @@ void ip6_start(void) {
 }
 
 void ip6_stop(void) {
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     memset(&net_cfg6, 0, sizeof net_cfg6);
-    net_irq_restore(fl);
+    net_unlock(fl);
 }
 
 int ip6_slot(net_addr_t ip) {

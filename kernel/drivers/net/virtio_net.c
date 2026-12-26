@@ -105,22 +105,22 @@ static void offer(queue_t* q, uint16_t index, uint16_t head) {
 
 static int vio_send(const uint8_t* frame, uint16_t len) {
     uint16_t out = len < 60 ? 60 : len;
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     /* One transmit buffer: wait until the device is done with the last frame. */
     for (uint32_t i = 0; i < 1000000 && txq.used->idx != txq.avail->idx; i++) asm volatile("pause");
-    if (txq.used->idx != txq.avail->idx) { net_irq_restore(fl); return -1; }
+    if (txq.used->idx != txq.avail->idx) { net_unlock(fl); return -1; }
     memcpy(dma.tx_data, frame, len);
     if (out > len) memset(dma.tx_data + len, 0, out - len);
     set_chain(&txq, 0, &dma.tx_hdr, dma.tx_data, out, 0);
     offer(&txq, 1, 0);
     net_status.packets_tx++;
-    net_irq_restore(fl);
+    net_unlock(fl);
     return 0;
 }
 
 static int vio_receive(uint8_t* frame, uint16_t* len) {
-    uint64_t fl = net_irq_save();
-    if (rxq.seen == rxq.used->idx) { *len = 0; net_irq_restore(fl); return 0; }
+    uint64_t fl = net_lock();
+    if (rxq.seen == rxq.used->idx) { *len = 0; net_unlock(fl); return 0; }
     barrier();
     volatile used_elem_t* e = &rxq.used->ring[rxq.seen % rxq.size];
     uint32_t head = e->id, total = e->len;
@@ -137,7 +137,7 @@ static int vio_receive(uint8_t* frame, uint16_t* len) {
         offer(&rxq, 0, (uint16_t)head);     /* give the buffer back */
     }
     if (result != 1) net_status.rx_errors++;
-    net_irq_restore(fl);
+    net_unlock(fl);
     return result;
 }
 

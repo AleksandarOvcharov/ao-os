@@ -78,6 +78,7 @@ typedef struct {
 
     /* work.c */
     int connecting, queued, closing;
+    int writing;                 /* a thread is in net_tcp_write(): one at a time */
     int error;                   /* NET_TCP_ERR_*: why it did not open */
     int tries, max_tries;        /* requests to connect, sent and to be sent */
     uint32_t next;               /* tick of the next one, or of the next FIN */
@@ -107,6 +108,7 @@ void tcp_abort(tcp_conn_t* c);               /* RST, without waiting */
 void tcp_fail(tcp_conn_t* c, int error);     /* over; its program still has to release it */
 void tcp_send_begin(const tcp_conn_t* c, tcp_sender_t* s, const uint8_t* bytes, uint32_t len);
 int  tcp_send_step(tcp_conn_t* c, tcp_sender_t* s);     /* 1 = goes on, 0 = all of it has arrived, -1 = failed */
+int tcp_reachable(tcp_conn_t* c);       /* is the address of the next hop known? Sending would wait for it */
 void tcp_work(tcp_conn_t* c);                /* never waits; with interrupts off */
 static inline uint16_t tcp_mss(net_addr_t remote) { return net_is_v4(remote) ? TCP_MSS : TCP_MSS6; }
 uint16_t tcp_parse_mss(const uint8_t* tcp, uint8_t off, uint16_t most);

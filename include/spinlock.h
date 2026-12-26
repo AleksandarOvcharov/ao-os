@@ -13,6 +13,7 @@ enum {
     LOCK_PROCESSES,         /* the process table: who is there, whose child, its threads and signals (kernel/process/table.c) */
     LOCK_HANDLES,           /* the handles of a program */
     LOCK_PIPE,
+    LOCK_NET,               /* the whole network: net_lock() */
     LOCK_SPACE,             /* a program's memory: its areas and page tables. A copy to or from it may need it, so no lock below is
                                held then */
     LOCK_WORDS,             /* words that threads wait for: kernel/thread/word.c */

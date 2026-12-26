@@ -3,8 +3,8 @@
 #include "timer.h"
 
 int tls_handshake(const char* host, uint16_t port) {
-    static tls_keys_t keys;
-    static uint8_t hello[TLS_HELLO_MAX];
+    const tls_keys_t* keys = &tls_shake()->keys;
+    uint8_t* hello = tls_shake()->hello;
     tls_session_t* s = &tls_hs->session;
     server_hello_t sh;
     uint8_t type, *msg;
@@ -12,19 +12,19 @@ int tls_handshake(const char* host, uint16_t port) {
 
     if (strlen(host) == 0 || strlen(host) > TLS_HOST_MAX) return tls_fail("bad host name");
     tls_message_reset();
-    if (tls_make_keys(&keys)) return -1;
+    if (tls_make_keys(&tls_shake()->keys)) return -1;
 
     s->owner = tls_hs->owner;
     s->port = port;
     strcpy(s->host, host);
     tls_session_take(s);
-    uint32_t hello_len = tls_client_hello(hello, host, &keys, s);
+    uint32_t hello_len = tls_client_hello(hello, host, keys, s);
     tls_transcript_add(hello, hello_len);
     if (tls_record_write(tls_hs, REC_HANDSHAKE, hello, hello_len)) return -1;
 
     if (tls_next_message(&type, &msg, &len)) return -1;
     if (type != HS_SERVER_HELLO) return tls_fail("expected ServerHello");
-    if (tls_server_hello(msg, len, &keys, &sh)) return -1;
+    if (tls_server_hello(msg, len, keys, &sh)) return -1;
     tls_transcript_add(msg, len);
     tls_hs->version = sh.version;
     tls_hs->suite = sh.suite;
@@ -41,11 +41,10 @@ int tls_handshake(const char* host, uint16_t port) {
     int r;
     if (sh.version == 0x0304) {
         if (tls_messages_pending()) return tls_fail("data after ServerHello");
-        r = tls_handshake13(host, &keys, &sh);
+        r = tls_handshake13(host, keys, &sh);
     } else {
-        r = tls_handshake12(host, &keys, &sh);
+        r = tls_handshake12(host, keys, &sh);
     }
-    memset(&keys, 0, sizeof(keys));
     if (r) return r;
 
     if (!sh.resumed) {

@@ -25,12 +25,7 @@ static int read_net(const char* path, char* buffer, uint32_t* size, uint32_t max
 static int proc_read(const char* path, char* buffer, uint32_t* size, uint32_t max_size) {
     if (!path) return -1;
     if (max_size == 0) return -1;
-    if (in_net) {
-        common_lock();
-        int r = read_net(path, buffer, size, max_size);
-        common_unlock();
-        return r;
-    }
+    if (in_net) return read_net(path, buffer, size, max_size);
     uint32_t pos = 0;
     if (strcmp(path, "cpus") == 0) {
         append_str(buffer, &pos, max_size, "CPU BUSY NOW\n");

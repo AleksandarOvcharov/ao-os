@@ -2,10 +2,7 @@
 #include "tls_internal.h"
 #include "rtc.h"
 
-static uint8_t cert_msg[TLS_HS_BUFFER];  /* certificates are parsed in place */
-static cert_t certs[TLS_MAX_CERTS];
-
-uint64_t tls_certificate_end(void) { return certs[0].not_after; }
+uint64_t tls_certificate_end(void) { return tls_shake()->certs[0].not_after; }
 
 uint64_t tls_now(void) {
     rtc_time_t t;
@@ -16,6 +13,8 @@ uint64_t tls_now(void) {
 
 /* Parses the Certificate message into certs[]; returns how many. */
 static int read_certificates(const uint8_t* msg, uint32_t len, int tls13) {
+    uint8_t* cert_msg = tls_shake()->cert_msg;
+    cert_t* certs = tls_shake()->certs;
     memcpy(cert_msg, msg, len);
     reader_t r = { cert_msg + 4, cert_msg + len, 0 };
     if (tls13) tls_take(&r, tls_number(&r, 1));      /* request context */
@@ -36,6 +35,7 @@ static int read_certificates(const uint8_t* msg, uint32_t len, int tls13) {
 
 int tls_server_certificate(const uint8_t* msg, uint32_t len, int tls13, const char* host,
                            const pubkey_t** key) {
+    const cert_t* certs = tls_shake()->certs;
     int count = read_certificates(msg, len, tls13);
     if (count < 0) return -1;
     if (tls_verify_chain(certs, count, host, tls_now())) return -1;

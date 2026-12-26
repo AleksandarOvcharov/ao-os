@@ -17,7 +17,7 @@ uint32_t ip_next_hop(uint32_t dst) {
 static int emit(const uint8_t* dst_mac, uint32_t src, uint32_t dst, uint8_t proto,
                 const void* payload, uint16_t len) {
     if (len > 1480) return -1;
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     memcpy(tx_buf, dst_mac, 6);
     memcpy(tx_buf + 6, net_status.mac, 6);
     *(uint16_t*)(tx_buf + 12) = net_bswap16(ETH_TYPE_IPV4);
@@ -35,7 +35,7 @@ static int emit(const uint8_t* dst_mac, uint32_t src, uint32_t dst, uint8_t prot
     *(uint16_t*)(ip + 10) = net_csum(ip, 20);
     memcpy(ip + 20, payload, len);
     int r = net_send_packet(tx_buf, (uint16_t)(14 + 20 + len));
-    net_irq_restore(fl);
+    net_unlock(fl);
     return r;
 }
 

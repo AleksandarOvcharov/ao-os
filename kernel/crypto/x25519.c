@@ -19,15 +19,11 @@ static void reverse(uint8_t* out, const uint8_t* in) {
 }
 
 void x25519(uint8_t out[32], const uint8_t scalar[32], const uint8_t point[32]) {
-    static mont_t f;                     /* the field of 2^255 - 19 */
-    static int ready;
+    mont_t f;                            /* the field of 2^255 - 19 */
     uint8_t be[32], k[32];
-    if (!ready) {
-        memset(be, 0xff, 32);
-        be[0] = 0x7f; be[31] = 0xed;
-        mont_init(&f, be, 32);
-        ready = 1;
-    }
+    memset(be, 0xff, 32);
+    be[0] = 0x7f; be[31] = 0xed;
+    mont_init(&f, be, 32);
     memcpy(k, scalar, 32);
     k[0] &= 248; k[31] &= 127; k[31] |= 64;
 

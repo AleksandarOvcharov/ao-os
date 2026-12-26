@@ -7,17 +7,14 @@
 #include "smp.h"
 #include "thread.h"
 
-/* What is still behind the common lock (smp.h): the screen, the keys, the mouse, the sound, the windows and the clipboard;
- * and the network. The others take the locks of what they use, also when a handle is the terminal. */
+/* What is still behind the common lock (smp.h): the screen, the keys, the mouse, the sound, the windows and the clipboard.
+ * The others take the locks of what they use, also when a handle is the terminal. */
 static int needs_common(uint64_t num) {
     switch (num) {
         case SYS_CLEAR: case SYS_SETCOLOR: case SYS_TERM_SIZE: case SYS_PUT_CELL: case SYS_GETKEY: case SYS_END_PROCESS:
         case SYS_BEEP: case SYS_SOUND: case SYS_VOLUME: case SYS_DARK: case SYS_MOUSE: case SYS_MOUSE_EVENT:
         case SYS_GFX_INFO: case SYS_GFX_FILL: case SYS_GFX_TEXT: case SYS_GFX_BLIT:
         case SYS_WINDOW: case SYS_WINDOW_SIZE: case SYS_WINDOW_TITLE: case SYS_CLIP_SET: case SYS_CLIP_GET:
-        case SYS_RESOLVE: case SYS_LOOKUP: case SYS_CONNECT: case SYS_CONNECTHOST: case SYS_CONNECTSTART: case SYS_TLSCONNECT:
-        case SYS_TLSERROR: case SYS_LISTEN: case SYS_ACCEPT: case SYS_SEND: case SYS_RECV: case SYS_SOCKCLOSE: case SYS_UDPOPEN:
-        case SYS_SENDTO: case SYS_RECVFROM: case SYS_SENDTOADDR: case SYS_RECVFROMADDR: case SYS_SOCKOPTION: case SYS_POLL:
             return 1;
         default:
             return 0;

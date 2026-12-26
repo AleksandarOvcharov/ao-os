@@ -4,7 +4,7 @@
  * Every owner has its own. If they were shared, a program could tell from a quick handshake where another one
  * has been, and the server that both run on the same computer. They end with the program. */
 #include "tls_internal.h"
-#include "entropy.h"
+#include "net.h"
 #include "timer.h"
 
 #define PER_OWNER 16            /* so that one program cannot push out all the others' */
@@ -30,7 +30,7 @@ static int same_host(const tls_session_t* a, const tls_session_t* b) {
 
 void tls_session_take(tls_session_t* s) {
     uint64_t now = tls_now();
-    uint64_t fl = arch_irq_save();
+    uint64_t fl = net_lock();
     uint32_t ticks = timer_get_ticks();
     tls_session_t* best = 0;
     drop_old(ticks, now);
@@ -39,12 +39,12 @@ void tls_session_take(tls_session_t* s) {
         if (o->version && same_host(o, s) && (!best || ticks - o->received < ticks - best->received)) best = o;
     }
     if (best) { *s = *best; drop(best); }
-    arch_irq_restore(fl);
+    net_unlock(fl);
 }
 
 void tls_session_keep(const tls_session_t* s, const uint8_t secret[48]) {
     uint64_t now = tls_now();
-    uint64_t fl = arch_irq_save();
+    uint64_t fl = net_lock();
     uint32_t ticks = timer_get_ticks();
     tls_session_t *spare = 0, *any = 0, *own = 0, *host = 0;    /* the oldest of each */
     int owns = 0, hosts = 0;
@@ -64,14 +64,14 @@ void tls_session_keep(const tls_session_t* s, const uint8_t secret[48]) {
     tls_session_t* place = hosts >= PER_HOST ? host : owns >= PER_OWNER ? own : spare ? spare : any;
     *place = *s;
     memcpy(place->secret, secret, sizeof(place->secret));
-    arch_irq_restore(fl);
+    net_unlock(fl);
 }
 
 void tls_session_release_owner(uint64_t owner) {
-    uint64_t fl = arch_irq_save();
+    uint64_t fl = net_lock();
     for (int i = 0; i < TLS_SESSIONS; i++)
         if (tls_sessions[i].owner == owner) drop(&tls_sessions[i]);
-    arch_irq_restore(fl);
+    net_unlock(fl);
 }
 
 /* What both kinds say of a ticket. 0, or -1 if it cannot be kept. */

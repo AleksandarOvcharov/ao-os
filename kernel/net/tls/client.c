@@ -1,13 +1,12 @@
-/* The public TLS interface: the connection table and the turn-taking of
- * handshakes, which share their buffers. */
+/* The public TLS interface: the connection table, and the memory of each
+ * handshake. */
 #include "tls_internal.h"
 #include "net.h"
 #include "pmm.h"
-#include "entropy.h"
-#include "process.h"
+#include "thread.h"
 #include "timer.h"
 
-#define HS_WAIT_TICKS 3000      /* 30 s for another handshake to finish */
+#define SHAKE_PAGES   ((sizeof(tls_shake_t) + PAGE_SIZE - 1) / PAGE_SIZE)
 #define NOTES         8
 
 static tls_conn_t conns[TLS_MAX_CONNS];
@@ -15,16 +14,14 @@ static tls_conn_t conns[TLS_MAX_CONNS];
  * their memory, 36 KB each; give it back in forget() when nothing can still be reading there. */
 #define BUFFER_PAGES ((TLS_RX_SIZE + TLS_TX_SIZE + PAGE_SIZE - 1) / PAGE_SIZE)
 static uint8_t* buffers[TLS_MAX_CONNS];
-tls_conn_t* tls_hs;             /* the connection shaking hands */
-static int hs_busy;
-static uint64_t hs_owner;
-
 /* The last failure of each recent owner, for tls_error_for(). */
 static struct { uint64_t owner; const char* why; } notes[NOTES];
 
 static void note(uint64_t owner, const char* why) {
+    uint64_t fl = net_lock();
     notes[owner % NOTES].owner = owner;
     notes[owner % NOTES].why = why;
+    net_unlock(fl);
 }
 
 int tls_conn_fail(tls_conn_t* c, const char* why) {
@@ -33,11 +30,15 @@ int tls_conn_fail(tls_conn_t* c, const char* why) {
     return -1;
 }
 
-int tls_fail(const char* why) { return tls_hs ? tls_conn_fail(tls_hs, why) : -1; }
+tls_shake_t* tls_shake(void) { return thread_current()->shaking; }
+
+int tls_fail(const char* why) { return tls_shake() ? tls_conn_fail(tls_hs, why) : -1; }
 
 const char* tls_error_for(uint64_t owner) {
-    if (notes[owner % NOTES].owner == owner && notes[owner % NOTES].why) return notes[owner % NOTES].why;
-    return "no error";
+    uint64_t fl = net_lock();
+    const char* why = notes[owner % NOTES].owner == owner ? notes[owner % NOTES].why : 0;
+    net_unlock(fl);
+    return why ? why : "no error";
 }
 
 const char* tls_error(void) { return tls_error_for(0); }
@@ -48,13 +49,15 @@ int tls_owned(int h, uint64_t owner) {
 
 static void forget(tls_conn_t* c) {
     memset(buffers[c - conns], 0, TLS_RX_SIZE + TLS_TX_SIZE);       /* what was read is nobody's business */
+    uint64_t fl = net_lock();                        /* or somebody has the place before it is empty */
     memset(c, 0, sizeof(*c));
+    net_unlock(fl);
 }
 
 /* A place in the table; -1 = all are taken, -2 = no memory. */
 static int claim_slot(uint64_t owner) {
     int h = -1;
-    uint64_t fl = arch_irq_save();
+    uint64_t fl = net_lock();
     for (int i = 0; i < TLS_MAX_CONNS && h < 0; i++) {
         if (conns[i].used) continue;
         if (!buffers[i]) buffers[i] = (uint8_t*)(uintptr_t)pmm_alloc_pages(BUFFER_PAGES);
@@ -65,27 +68,20 @@ static int claim_slot(uint64_t owner) {
         conns[i].owner = owner;
         h = i;
     }
-    arch_irq_restore(fl);
+    net_unlock(fl);
     return h;
 }
 
-/* 0 once the handshake buffers are this caller's. */
-static int take_turn(uint64_t owner) {
-    uint32_t start = timer_get_ticks();
-    for (;;) {
-        uint64_t fl = arch_irq_save();
-        int mine = !hs_busy;
-        if (mine) { hs_busy = 1; hs_owner = owner; }
-        arch_irq_restore(fl);
-        if (mine) return 0;
-        if (timer_get_ticks() - start >= HS_WAIT_TICKS) return -1;
-        process_yield();                             /* whoever has the turn needs the processor */
-    }
-}
-
-static void end_turn(void) {
-    tls_hs = 0;
-    hs_busy = 0;
+static int shake_hands(tls_conn_t* c, const char* host, uint16_t port) {
+    tls_shake_t* h = (tls_shake_t*)(uintptr_t)pmm_alloc_pages(SHAKE_PAGES);
+    if (!h) return tls_conn_fail(c, "not enough memory");
+    h->conn = c;
+    thread_current()->shaking = h;
+    int r = tls_handshake(host, port);
+    thread_current()->shaking = 0;
+    memset(h, 0, sizeof *h);                         /* the keys */
+    pmm_free_pages((uint64_t)(uintptr_t)h, SHAKE_PAGES);
+    return r;
 }
 
 int tls_open(const char* host, net_host_t* to, uint16_t port) { return tls_open_for(host, to, port, 0); }
@@ -95,16 +91,10 @@ int tls_open_for(const char* host, net_host_t* to, uint16_t port, uint64_t owner
     int h = claim_slot(owner);
     if (h < 0) { note(owner, h == -2 ? "not enough memory" : "too many TLS connections"); return -1; }
     tls_conn_t* c = &conns[h];
-    /* Before the turn: a server that is not there would hold up everybody's handshakes for 15 s. */
     c->tcp = net_tcp_open_for(to, port, TLS_TCP_OWNER(owner));
     int ok = 0;
     if (c->tcp < 0) tls_conn_fail(c, "could not connect");
-    else if (take_turn(owner)) tls_conn_fail(c, "TLS stayed busy with another handshake");
-    else {
-        tls_hs = c;
-        ok = tls_handshake(host, port) == 0;
-        end_turn();
-    }
+    else ok = shake_hands(c, host, port) == 0;
     if (!ok) {
         if (c->tcp >= 0) net_tcp_release(c->tcp);
         forget(c);
@@ -193,5 +183,4 @@ void tls_release_owner(uint64_t owner, int graceful) {
         else forget(&conns[i]);
     }
     tls_session_release_owner(owner);
-    if (hs_busy && hs_owner == owner) end_turn();    /* killed during a handshake */
 }

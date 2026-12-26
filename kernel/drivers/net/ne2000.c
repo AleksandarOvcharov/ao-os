@@ -125,7 +125,7 @@ static int ne2k_send(const uint8_t* data, uint16_t len) {
     uint16_t io = (uint16_t)net_status.io_base;
     uint16_t out_len = len < 60 ? 60 : len;
 
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
     memcpy(tx_frame, data, len);
     if (out_len > len) memset(tx_frame + len, 0, out_len - len);
 
@@ -144,7 +144,7 @@ static int ne2k_send(const uint8_t* data, uint16_t len) {
     outb(io + NE_TBCR0 + 1, (uint8_t)(out_len >> 8));
     outb(io + NE_CR, 0x26);
     net_status.packets_tx++;
-    net_irq_restore(fl);
+    net_unlock(fl);
     return 0;
 }
 
@@ -152,7 +152,7 @@ static int ne2k_receive(uint8_t* data, uint16_t* len) {
     uint16_t io = (uint16_t)net_status.io_base;
     int result;
 
-    uint64_t fl = net_irq_save();
+    uint64_t fl = net_lock();
 
     outb(io + NE_CR, 0x62);
     uint8_t curr = inb(io + NE_CURR);
@@ -160,7 +160,7 @@ static int ne2k_receive(uint8_t* data, uint16_t* len) {
 
     uint8_t packet_page = (uint8_t)(rx_boundary + 1);
     if (packet_page >= rx_stop) packet_page = NE_RX_START;
-    if (packet_page == curr) { *len = 0; net_irq_restore(fl); return 0; }
+    if (packet_page == curr) { *len = 0; net_unlock(fl); return 0; }
 
     uint8_t hdr[4];
     uint16_t addr = (uint16_t)packet_page << 8;
@@ -178,7 +178,7 @@ static int ne2k_receive(uint8_t* data, uint16_t* len) {
         rx_boundary = curr == NE_RX_START ? (rx_stop - 1) : (uint8_t)(curr - 1);
         outb(io + NE_BNRY, rx_boundary);
         *len = 0;
-        net_irq_restore(fl);
+        net_unlock(fl);
         return -1;
     }
 
@@ -211,7 +211,7 @@ static int ne2k_receive(uint8_t* data, uint16_t* len) {
     *len = payload_len;
     net_status.packets_rx++;
     result = 1;
-    net_irq_restore(fl);
+    net_unlock(fl);
     return result;
 }
 

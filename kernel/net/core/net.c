@@ -4,7 +4,6 @@
 #include "string.h"
 #include "klog.h"
 #include "nic.h"
-#include "smp.h"
 
 net_status_t net_status;
 net_config_t net_cfg;
@@ -23,7 +22,6 @@ const char* net_driver_name(net_driver_t driver) {
 const net_status_t* net_get_status(void) { return &net_status; }
 const net_config_t* net_get_config(void) { return &net_cfg; }
 const net_config6_t* net_get_config6(void) { return &net_cfg6; }
-int net_in_poll(void) { return poll_active; }
 
 static int attach(const pci_device_t* dev);
 static pci_driver_t driver = { "net", 0x020000, 0xFFFF00, attach };
@@ -56,21 +54,20 @@ void net_init(void) {
 
 void net_irq_handler(uint64_t irq) {
     if (irq != net_status.irq) return;
-    common_lock();
+    uint64_t fl = net_lock();
     nic_irq();
-    common_unlock();
+    net_unlock(fl);
 }
 
 /* Drains the NIC and dispatches frames. Not reentrant: the IRQ handler and
- * every blocking wait loop call this, so a nested call just returns. It runs
- * with interrupts off, so a process can't be preempted or killed in here and
- * leave the flag set. */
+ * every blocking wait loop call this, so a nested call just returns; and one
+ * on another processor too, whose frames are taken already. */
 int net_poll(void) {
     static uint8_t frame[1600];
-    if (net_status.driver == NET_DRIVER_NONE) return 0;
+    if (net_status.driver == NET_DRIVER_NONE || poll_active) return 0;
 
-    uint64_t fl = net_irq_save();
-    if (poll_active) { net_irq_restore(fl); return 0; }
+    uint64_t fl = net_lock();
+    if (poll_active) { net_unlock(fl); return 0; }
     poll_active = 1;
 
     int handled = 0;
@@ -86,15 +83,18 @@ int net_poll(void) {
         handled++;
     }
     poll_active = 0;
-    net_irq_restore(fl);
+    net_unlock(fl);
     return handled;
 }
 
 /* Timer interrupt, TIMER_HZ times a second. Must never block. */
 void net_tick(void) {
-    dhcp_tick();
+    uint64_t fl = net_lock();
+    const char* news = dhcp_tick();
     ip6_tick();
     tcp_tick();
+    net_unlock(fl);
+    if (news) klog_warn(news);
 }
 
 int net_format_device_stats(char* buffer, uint32_t* size, uint32_t max_size) {
