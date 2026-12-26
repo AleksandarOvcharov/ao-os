@@ -4,7 +4,7 @@
 Needs: x86_64-elf-gcc and x86_64-elf-nm (or AO_CC="gcc <flags>" and AO_NM=nm), qemu-system-x86_64, build/mkfs-ao, build/aobcompile and build/libao.a (make host-tools) and ao-os.iso (make iso).
 Usage: python tools/tests/qemu_files.py
 """
-import os, re, socket, struct, subprocess, sys, time
+import os, re, shutil, socket, struct, subprocess, sys, time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "build", "qemu-files")
@@ -173,6 +173,13 @@ def utf8(img):
     print(("ok   " if shown else "FAIL ") + "cat a long UTF-8 file")
     print(("ok   " if kept else "FAIL ") + "edit keeps it UTF-8")
     return shown and kept
+
+def e2fsprogs():
+    """Whether the tools for ext4 are here. Windows has none; Debian keeps them where only root looks."""
+    if "/usr/sbin" not in os.environ["PATH"].split(os.pathsep): os.environ["PATH"] += os.pathsep + "/usr/sbin"
+    if shutil.which("e2fsck"): return True
+    print("     e2fsck is missing (package e2fsprogs)", flush=True)
+    return False
 
 def main():
     SYMS.update(kernel_symbols())

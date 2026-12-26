@@ -158,6 +158,9 @@ def hub(here):
 
 def linux(here):
     """A disk with Linux on it: the firmware's partition first, then ext4."""
+    if not qemu_files.e2fsprogs():
+        Desktop.check(Desktop, "a disk with Linux on it", None)
+        return Desktop.failed
     a, volume, files = (os.path.join(here, n) for n in ("a.img", "ext4.img", "files"))
     make_stick(a, {"HELLO   TXT": b"in the firmware's partition\n"}); efi = open(a, "rb").read()
     shutil.rmtree(files, ignore_errors=True)
@@ -167,7 +170,6 @@ def linux(here):
     shutil.copy(os.path.join(ROOT, "build", "apps", "snake.aob"), files)
     os.symlink("home/ana", os.path.join(files, "me"))
     open(volume, "wb").truncate(16 << 20)
-    os.environ["PATH"] += ":/usr/sbin:/sbin"
     subprocess.check_call(["mke2fs", "-q", "-F", "-t", "ext4", "-d", files, volume])
     write_gpt(a, 40960, [(EFI, 2048, 4096, efi), ("0fc63daf-8483-4772-8e79-3d69d8477de4", 6144, 32768, open(volume, "rb").read())])
     firmware = open(a, "rb").read(6144 * 512)

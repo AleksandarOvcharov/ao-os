@@ -69,8 +69,10 @@ class Desktop(Qemu):
     def right_click(self, x, y):
         self.point(x, y); self.button(2); self.button(0); time.sleep(0.3)
     def check(self, what, good):
-        print(("ok   " if good else "FAIL ") + what, flush=True)
-        self.failed += not good
+        """good None: it cannot be checked here. On GitHub that is a failure, or nobody would notice."""
+        skip = good is None and "GITHUB_ACTIONS" not in os.environ
+        print(("ok   " if good else "skip " if skip else "FAIL ") + what, flush=True)
+        self.failed += not good and not skip
     def title(self, i):
         """The i-th button on the bar."""
         found = re.findall(r"0x([0-9a-f]{2})\b", self.cmd("xp /32xb 0x%x" % (SYMS["wins"] + i * 76 + 4)).split("\n", 1)[1])

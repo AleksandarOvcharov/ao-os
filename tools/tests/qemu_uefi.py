@@ -198,7 +198,8 @@ def bad_drives(here):
     return q.failed
 
 def ext4_sound(disk, partition, sectors):
-    """What is behind the 16 MB of the small FAT volume."""
+    """What is behind the 16 MB of the small FAT volume. None: nobody here can tell."""
+    if not qemu_files.e2fsprogs(): return None
     volume = disk + ".ext4"
     with open(disk, "rb") as f, open(volume, "wb") as v:
         f.seek((partition + 32768) * 512)
@@ -207,8 +208,7 @@ def ext4_sound(disk, partition, sectors):
             if any(data): v.write(data)
             else: v.seek(1 << 20, 1)
         v.truncate((sectors - 32768) * 512)
-    env = dict(os.environ, PATH=os.environ["PATH"] + ":/usr/sbin:/sbin")
-    r = subprocess.run(["e2fsck", "-fn", volume], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    r = subprocess.run(["e2fsck", "-fn", volume], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if r.returncode: print(r.stdout.decode(errors="ignore"))
     return r.returncode == 0
 
@@ -328,7 +328,7 @@ def users(here):
         q.say("cat /home/ana/secret.txt", "only-mine"); q.say("cat private.txt", "of-root"); q.say("cat /home/ana/note.txt", "of-ana")
         q.say("user del boris", "cannot log in"); q.type("logout\n"); time.sleep(1); log_in("boris", "boris-pass"); q.check("boris is out", q.wait_for("Wrong name", 20))
     finally: q.close()
-    q.check("both volumes are whole", ext4_sound(disk, 0, os.path.getsize(disk) // 512) and subprocess.run([FSCK, "-n", "-o", "0", disk], stdout=subprocess.DEVNULL).returncode == 0)
+    q.check("both volumes are whole", whole(disk, 0) and ext4_sound(disk, 0, os.path.getsize(disk) // 512))
     return q.failed
 
 PARTS = [stick, no_pit, emmc, nvme, beside, bad_drives, ext4, ext4_disk, users]
