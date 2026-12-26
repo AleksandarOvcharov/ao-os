@@ -86,7 +86,8 @@ static void shifts(void) {
     CHECK(sheet_shift("=A1+$B2*C$3-$D$4+SUM(A1:B9)", out, 2, 1) && strcmp(out, "=B3+$B4*D$3-$D$4+SUM(B3:C11)") == 0);
     CHECK(sheet_shift("=A1", out, -1, 0) && strcmp(out, "=?") == 0);
     CHECK(sheet_shift("A1 is text", out, 1, 1) && strcmp(out, "A1 is text") == 0);
-    CHECK(!sheet_shift("=A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9", out, 1, 0));
+    CHECK(!sheet_shift("=A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9"
+                       "+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9+A9", out, 1, 0));
 }
 
 /* As main.c loads a file, which is in UTF-8. */

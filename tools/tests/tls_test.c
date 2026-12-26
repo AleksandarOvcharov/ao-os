@@ -9,6 +9,7 @@
  * The kernel's TCP, timer and clock are replaced by sockets and libc. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #ifdef _WIN32
 #include <winsock2.h>
