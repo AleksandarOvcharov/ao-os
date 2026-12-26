@@ -28,50 +28,6 @@ static inline int cp1251_from_unicode(uint32_t u) {
     return -1;
 }
 
-/* A character that can be typed and seen. The codes from 0x80 to 0x9F are keys (AO_KEY_UP...). */
-static inline int cp1251_is_text(int c) { return (c >= ' ' && c < 0x7F) || (c >= 0xA0 && c <= 0xFF); }
-
-static inline char cp1251_upper(char ch) {
-    unsigned char c = (unsigned char)ch;
-    return (char)((c >= 'a' && c <= 'z') || c >= 0xE0 ? c - 32 : c);
-}
-
-/* The Bulgarian phonetic keyboard: the Latin letter on the key of each small letter from 0xE0 on, and
- * with Shift. \1: not on the keyboard. */
-#define CP1251_KEYS       "abwgdevzijklmnoprstufhc`[]y\1x\1\\q"
-#define CP1251_KEYS_SHIFT "ABWGDEVZIJKLMNOPRSTUFHC~{}Y\1X\1|Q"
-
-/* The small Latin letter on the key that gave this one, for programs in which letters are commands. */
-static inline int cp1251_latin(int key) {
-    if (key >= 0xC0 && key <= 0xFF) return CP1251_KEYS[key & 31];
-    return key >= 'A' && key <= 'Z' ? key + 32 : key;
-}
-
-/* Turns UTF-8 into this page, in place. Returns the new length, or -1 with s as it was: it is not UTF-8
- * or, unless lossy (they become '?'), has characters that the page does not have. */
-static inline int utf8_to_cp1251(char* s, int n, int lossy) {
-    for (int write = 0; write < 2; write++) {               /* first only looking */
-        int len = 0;
-        for (int i = 0; i < n; ) {
-            unsigned char c = (unsigned char)s[i++];
-            int more = c < 0x80 ? 0 : c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : -1;
-            if (more < 0 || i + more > n) return -1;
-            uint32_t u = more ? c & (0x3Fu >> more) : c;
-            for (int k = 0; k < more; k++, i++) {
-                if (((unsigned char)s[i] & 0xC0) != 0x80) return -1;
-                u = u << 6 | ((unsigned char)s[i] & 0x3F);
-            }
-            if (u == 0xFEFF && i == 3) continue;            /* the mark some editors put in front */
-            int to = cp1251_from_unicode(u);
-            if (to < 0 && !lossy) return -1;
-            if (write) s[len] = (char)(to < 0 ? '?' : to);
-            len++;
-        }
-        if (write) return len;
-    }
-    return -1;
-}
-
 /* n bytes of this page as UTF-8. Its length, at most three times as much; out 0: only that. */
 static inline int cp1251_to_utf8(const char* s, int n, char* out) {
     int len = 0;
