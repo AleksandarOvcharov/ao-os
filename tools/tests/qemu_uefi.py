@@ -72,6 +72,7 @@ def no_pit(here):
     try:
         use(q)
         q.check("with the processor's own timer", q.said("own timer is the clock"))
+        q.type("shutdown\n"); time.sleep(3); q.check("shutdown switches it off", q.p.poll() == 0)
     finally: q.close()
     return q.failed
 

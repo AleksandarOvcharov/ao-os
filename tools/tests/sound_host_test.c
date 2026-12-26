@@ -137,6 +137,7 @@ static void mix_checks(void) {
     most = 0; for (uint32_t i = 0; i < nheard; i++) if (heard[i] > most) most = heard[i];
     CHECK(most == 7500);
     sound_set_volume(400); CHECK(sound_volume() == 100); sound_set_volume(-5); CHECK(sound_volume() == 0);
+    sound_mute(); CHECK(sound_volume() == 50); sound_set_volume(30); sound_mute(); CHECK(sound_volume() == 0); sound_mute(); CHECK(sound_volume() == 30);
 }
 
 int main(void) {

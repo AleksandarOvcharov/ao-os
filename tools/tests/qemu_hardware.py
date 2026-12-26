@@ -7,7 +7,7 @@ Usage: python tools/tests/qemu_hardware.py [part]        all parts at once witho
 import array, math, os, shutil, struct, subprocess, sys, time
 
 import qemu_aode, qemu_files
-from aode.screen import Desktop
+from aode.screen import BAR, Desktop
 
 ROOT = qemu_files.ROOT
 OUT = os.path.join(ROOT, "build", "qemu-hardware")
@@ -97,7 +97,29 @@ def sound_newer(here):
     """The controller of newer chipsets, behind an IOMMU."""
     return sound(here, "ich9-intel-hda", "if=none,id=u", ["-machine", "q35", "-device", "intel-iommu", "-device", "qemu-xhci", "-device", "usb-storage,drive=u"], "/usb")
 
-PARTS = [power, devices, sound, sound_newer]
+def volume(here):
+    """The keys for it, also of a USB keyboard, and the sign on the desktop's bar."""
+    out, img = os.path.join(here, "out.wav"), os.path.join(here, "user.img")
+    qemu_files.make_disk(img, {"SONG    WAV": wav(48000, 1, 500, 1)})
+    q = start(here, ["-drive", "file=%s,format=raw,if=ide,index=1" % img, "-audiodev", "wav,id=s,path=" + out, "-device", "ich9-intel-hda", "-device", "hda-micro,audiodev=s", "-device", "qemu-xhci"])
+    try:
+        q.wait_boot()
+        q.key("volumeup"); q.say("volume", "Volume: 75%"); q.key("volumedown"); q.key("volumedown"); q.say("volume", "Volume: 65%")
+        q.key("audiomute"); q.say("volume", "Volume: 0%"); q.key("audiomute"); q.say("volume", "Volume: 65%")
+        q.cmd("device_add usb-kbd,id=k"); time.sleep(2)             # it gets the keys now
+        q.key("volumeup"); q.say("volume", "Volume: 70%"); q.key("audiomute"); q.say("volume", "Volume: 0%"); q.key("volumeup")
+        q.type("aode\n"); time.sleep(2)
+        q.click(908, BAR + 20); q.click(1014, BAR - 20); q.shot("sign"); q.check("a click on the line sets it", q.at(1000, BAR - 21) == (0x6C, 0xA8, 0xFF))
+        q.say("volume", "Volume: 100%")
+        q.key("meta_l"); time.sleep(1); q.type("song"); time.sleep(1); q.key("ret"); time.sleep(4)
+        q.shot("played")
+    finally: q.close()
+    heard = pieces(out)
+    print("     " + ", ".join("%.2f s of %d Hz up to %d" % h for h in heard))
+    q.check("the menu finds a sound file and plays it", len(heard) == 1 and abs(heard[0][0] - 1) < 0.02 and abs(heard[0][1] - 500) < 5 and heard[0][2] > 11500)
+    return q.failed
+
+PARTS = [power, devices, sound, sound_newer, volume]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)

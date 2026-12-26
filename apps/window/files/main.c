@@ -116,6 +116,7 @@ static void open_chosen(void) {
     if (files[list.at].is_dir) { go(name); return; }
     if (ends(name, ".bmp")) { start("/bin/paint.aob "); return; }
     if (ends(name, ".csv")) { start("/bin/sheet.aob "); return; }
+    if (ends(name, ".wav")) { start("/bin/play.aob "); return; }
     if (!ends(name, ".aob")) { start("/bin/notepad.aob "); return; }
 
     aob_header_t h;

@@ -12,7 +12,7 @@ and the programs made for it. The plan of the whole desktop is in `AODE.md`.
 - **Search**: a click on the field or typing while the menu is open. It finds programs, in either keyboard language, and
   files and folders on the disk by name; what is neither goes to the browser, as an address or as words to look for.
 - **The right button** on the desktop opens a small menu.
-- **The right end of the bar**: the letters of the keyboard (a click changes them), battery, network, sound, and the clock.
+- **The right end of the bar**: the letters of the keyboard (a click changes them), battery, network, sound (a click opens a line that sets the volume), and the clock.
   A click on a sign says it in words, one on the clock opens a calendar.
 - If a program does not start, the same place says why.
 - **Window buttons** on the bar: a click brings the window to the front, or minimizes it if it is there already.

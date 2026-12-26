@@ -115,7 +115,7 @@ void menu_draw(canvas_t* c) {
             strcpy(name, texts[-items[i] - 1]);
         } else if (items[i] >= A_FILE) {
             const char* by = opener(items[i] - A_FILE);
-            icon_draw(c, MENU_X + 12, y + 1, by ? by : "program", 24);
+            if (!by || !icon_draw(c, MENU_X + 12, y + 1, by, 24)) icon_draw(c, MENU_X + 12, y + 1, by ? "terminal" : "program", 24);
             strcpy(name, last_name(files[items[i] - A_FILE].path));
             name[(MENU_W - 52) / 9] = '\0';
         } else {

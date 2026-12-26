@@ -93,5 +93,5 @@ static int ends(const char* path, const char* end) {
 const char* opener(int i) {
     const char* path = files[i].path;
     if (files[i].folder) return "files";
-    return ends(path, ".aob") ? 0 : ends(path, ".bmp") ? "paint" : ends(path, ".csv") ? "sheet" : "notepad";
+    return ends(path, ".aob") ? 0 : ends(path, ".bmp") ? "paint" : ends(path, ".csv") ? "sheet" : ends(path, ".wav") ? "play" : "notepad";
 }

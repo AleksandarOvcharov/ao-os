@@ -28,7 +28,8 @@ int  menu_mouse(const mouse_event_t* e);        /* gets every event; 1 if it was
 void tray_init(int screen_w, int bar_y);
 int  tray_x(void);                      /* it takes the bar from here to its right end */
 void tray_draw(canvas_t* c);
-void tray_tick(void);                   /* many times a second: the keyboard's language */
+int  tray_volume(int x, int y);         /* a button went down there: 1 if it set the volume */
+void tray_tick(void);                   /* many times a second: the keyboard's language and the volume */
 void tray_second(void);                 /* once a second: damages what changed */
 void two_digits(char* out, int n);
 

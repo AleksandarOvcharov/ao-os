@@ -9,6 +9,7 @@
 #include "keyboard.h"
 #include "net.h"
 #include "rtc.h"
+#include "sound.h"
 #include "system.h"
 
 #define W 640
@@ -64,6 +65,10 @@ static int battery;
 static net_status_t net_status;
 static net_config_t net_config;
 int battery_present(void) { return battery; }
+static int has_sound, volume = 70;
+int sound_ready(void) { return has_sound; }
+int sound_volume(void) { return volume; }
+void sound_set_volume(int v) { volume = v < 0 ? 0 : v > 100 ? 100 : v; }
 const net_status_t* net_get_status(void) { return &net_status; }
 const net_config_t* net_get_config(void) { return &net_config; }
 
@@ -386,6 +391,18 @@ static void test_tray(void) {
     }
     click(x + 80, bar);
     CHECK(!click(300, 200) && !tip_seen());             /* and by a click elsewhere */
+
+    CHECK(!mouse(2, W - 20, H - TASKBAR_HEIGHT - 20) && volume == 70);  /* no sound: nothing to click on */
+    has_sound = 1;
+    taskbar_tick();
+    CHECK(click(x + 106, bar) && tip_seen());
+    CHECK(click(W - 10, H - TASKBAR_HEIGHT - 20) && volume == 100 && tip_seen());
+    CHECK(click(W - 240, H - TASKBAR_HEIGHT - 20) && volume == 0);
+    CHECK(click(W - 4 - 120, H - TASKBAR_HEIGHT - 20) && volume == 50);
+    CHECK(!click(W - 4 - 250, H - TASKBAR_HEIGHT - 20) && volume == 50 && !tip_seen());
+    damaged = 0; volume = 55;                           /* a key */
+    taskbar_tick();
+    CHECK(damaged == 1);
 
     net_status.driver = NET_DRIVER_NE2000;              /* a guessed address is no connection */
     net_config.configured = net_config.guessed = 1;

@@ -78,3 +78,9 @@ void sound_tick(void) {
 
 int sound_volume(void) { return volume; }
 void sound_set_volume(int now) { volume = now < 0 ? 0 : now > 100 ? 100 : now; }
+
+void sound_mute(void) {
+    static int before;
+    if (volume) { before = volume; volume = 0; }
+    else volume = before ? before : 50;
+}

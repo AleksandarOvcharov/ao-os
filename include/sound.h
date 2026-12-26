@@ -14,5 +14,6 @@ int  sound_heard(uint64_t at);          /* 1: everything up to there is over */
 void sound_tick(void);                  /* from the clock's interrupt */
 int  sound_volume(void);                /* 0 to 100 */
 void sound_set_volume(int volume);      /* what is less or more becomes 0 or 100 */
+void sound_mute(void);                  /* silent, or as loud as before */
 
 #endif

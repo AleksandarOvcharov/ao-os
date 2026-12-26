@@ -5,6 +5,7 @@
 #include "keyboard.h"
 #include "net.h"
 #include "rtc.h"
+#include "sound.h"
 #include "string.h"
 
 #define SIGN_W  30
@@ -15,7 +16,7 @@
 enum { LANGUAGE, BATTERY, NETWORK, SOUND, SIGNS, NEWS };
 
 static int screen_w, bar_y, has_battery, online;
-static int bulgarian;                   /* what the bar shows */
+static int bulgarian, loud;             /* what the bar shows; loud: 0 to 100, -1: no sound */
 static int tip;                         /* the sign that is told about, NEWS, or -1 */
 static char tip_text[2][40];
 static char clock_text[6], date_text[11];
@@ -29,6 +30,7 @@ void tray_init(int width, int y) {
     calendar_init(width, y);
     bulgarian = keyboard_bulgarian();
     has_battery = battery_present();
+    loud = sound_ready() ? sound_volume() : -1;
     online = 0;
     clock_text[0] = date_text[0] = '\0';
 }
@@ -66,7 +68,10 @@ static void write_tip(void) {
     if (tip == LANGUAGE) tell(bulgarian ? "Keyboard: Bulgarian (phonetic)" : "Keyboard: English (US)", "Alt+Shift or a click changes it.");
     else if (tip == BATTERY && has_battery) tell("This computer has a battery.", "Its charge cannot be read yet.");
     else if (tip == BATTERY) tell("No battery found", "Runs on mains power.");
-    else if (tip == SOUND) tell("No sound", "There is no sound driver yet.");
+    else if (tip == SOUND && loud >= 0) {
+        tell("Volume:   0%", "                        ");       /* room for the line that a click changes */
+        for (int n = loud, at = 10; n; n /= 10) tip_text[0][at--] = (char)('0' + n % 10);
+    } else if (tip == SOUND) tell("No sound", "No HD Audio in this computer.");
     else if (online) {
         tell("Network: connected by cable", "");
         address(tip_text[1], net_get_config()->ip);
@@ -84,7 +89,20 @@ void tray_tell(const char* first, const char* second) {
 
 void taskbar_say(const char* text) { tray_tell(text, ""); }
 
+int tray_volume(int x, int y) {
+    int left = screen_w - 4 - tip_w();
+    if (tip != SOUND || loud < 0 || x < left || x >= screen_w - 4 || y < bar_y - 4 - TIP_H || y >= bar_y - 4) return 0;
+    sound_set_volume((x - left - 12) * 100 / (tip_w() - 24));
+    return 1;
+}
+
 void tray_tick(void) {
+    int now = sound_ready() ? sound_volume() : -1;
+    if (now != loud) {
+        loud = now;
+        if (tip == SOUND) { damage_tip(); write_tip(); damage_tip(); }
+        aode_damage(sign_x(SOUND), bar_y, SIGN_W, TASKBAR_HEIGHT);
+    }
     if (bulgarian == keyboard_bulgarian()) return;
     bulgarian = !bulgarian;
     if (tip == LANGUAGE) { damage_tip(); write_tip(); damage_tip(); }
@@ -109,7 +127,8 @@ void tray_draw(canvas_t* c) {
     canvas_letters(c, sign_x(LANGUAGE) + 4, y + 1, bulgarian ? "\xC1\xC3\xD0" : "ENG", C_BAR_TEXT);
     icon_draw(c, sign_x(BATTERY) + 5, y, has_battery ? "battery" : "mains", 20);
     icon_draw(c, sign_x(NETWORK) + 5, y, online ? "net_on" : "net_off", 20);
-    icon_draw(c, sign_x(SOUND) + 5, y, "sound_off", 20);
+    if (loud <= 0) icon_draw(c, sign_x(SOUND) + 5, y, "sound_off", 20);
+    for (int i = 0; i < 4 && loud > 0; i++) canvas_fill(c, sign_x(SOUND) + 6 + i * 5, y + 13 - i * 4, 3, 5 + i * 4, loud > i * 25 ? C_BAR_TEXT : C_BAR_LIT);
     canvas_letters(c, screen_w - 8 - 9 * (int)strlen(clock_text), bar_y + 2, clock_text, C_BAR_TEXT);
     canvas_letters(c, screen_w - 8 - 9 * (int)strlen(date_text), bar_y + 19, date_text, C_BAR_TEXT);
     calendar_draw(c);
@@ -118,6 +137,9 @@ void tray_draw(canvas_t* c) {
     canvas_tint(c, x, bar_y - 4 - TIP_H, tip_w(), TIP_H, C_BAR, 244);
     canvas_letters(c, x + 12, bar_y - 4 - TIP_H + 8, tip_text[0], C_BAR_TEXT);
     canvas_letters(c, x + 12, bar_y - 4 - TIP_H + 27, tip_text[1], C_BAR_DIM);
+    if (tip != SOUND || loud < 0) return;
+    canvas_fill(c, x + 12, bar_y - 4 - TIP_H + 33, tip_w() - 24, 6, C_BAR_LIT);
+    canvas_fill(c, x + 12, bar_y - 4 - TIP_H + 33, (tip_w() - 24) * loud / 100, 6, C_BAR_LINE);
 }
 
 void tray_second(void) {

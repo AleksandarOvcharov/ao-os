@@ -5,6 +5,7 @@
 #include "scancode.h"
 #include "entropy.h"
 #include "ksignal.h"
+#include "sound.h"
 #include "terminal.h"
 
 /* Ring buffer for interrupt-driven keyboard input */
@@ -101,7 +102,17 @@ void ps2_poll(void) {
     mouse_irq_handler();
 }
 
+/* The keys for it on laptops and larger keyboards; they come after 0xE0. */
+static void volume_key(unsigned char scancode) {
+    static int extended;
+    if (extended && scancode == 0x20) sound_mute();
+    if (extended && scancode == 0x2E) sound_set_volume(sound_volume() - 5);
+    if (extended && scancode == 0x30) sound_set_volume(sound_volume() + 5);
+    extended = scancode == 0xE0;
+}
+
 void keyboard_scancode(unsigned char scancode) {
+    volume_key(scancode);
     entropy_event(ENTROPY_KEYBOARD);
     int bulgarian = keyboard_bulgarian();
     unsigned char ch = translate_scancode(scancode);

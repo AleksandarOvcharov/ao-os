@@ -90,7 +90,7 @@ int taskbar_mouse(const mouse_event_t* e) {
         return 1;
     }
     int on_bar = e->y >= bar_y;
-    if (e->type == PRESSED && calendar_press(e->x, e->y)) { pressed_here = 1; return 1; }
+    if (e->type == PRESSED && (calendar_press(e->x, e->y) || tray_volume(e->x, e->y))) { pressed_here = 1; return 1; }
     if (e->type == PRESSED && !on_bar) tray_press(-1);
     if (!menu_mouse(e) && !on_bar) return 0;
     if (e->type == PRESSED) {

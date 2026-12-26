@@ -25,7 +25,10 @@ static const uint8_t modifiers[8] = { 0x1D, 0x2A, 0x38, E0 | 0x5B, E0 | 0x1D, 0x
 static uint8_t repeating;       /* the scancode of the key held last, or 0 */
 static uint32_t repeat_at;
 
-static uint8_t scancode_of(uint8_t usage) { return usage >= 4 && usage - 4u < sizeof scancodes ? scancodes[usage - 4] : 0; }
+static uint8_t scancode_of(uint8_t usage) {
+    static const uint8_t volume[] = { E0 | 0x20, E0 | 0x30, E0 | 0x2E };        /* off, more, less */
+    return usage >= 0x7F && usage <= 0x81 ? volume[usage - 0x7F] : usage >= 4 && usage - 4u < sizeof scancodes ? scancodes[usage - 4] : 0;
+}
 
 static void key(uint8_t code, int down) {
     if (!code) return;

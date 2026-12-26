@@ -394,6 +394,7 @@ version's. The folders and the programs that come with AO OS cannot be deleted, 
 | Ctrl+C | ends the running program; in the desktop it copies while text is selected |
 | Ctrl+V | pastes, in the desktop |
 | Alt+Shift | English or Bulgarian letters |
+| The keys for the volume | louder, less loud, silent |
 
 The Bulgarian keyboard is the traditional phonetic one: `q` is я, `w` в, `y` ъ, `v` ж, `x` ь, `` ` `` ч, `[` ш, `]` щ and
 `\` ю. Commands are typed with English letters.
