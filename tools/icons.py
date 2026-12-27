@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the desktop's icons and writes them to kernel/aode/desktop/icons_data.c. Run it by hand after changing a drawing;
+"""Draws the desktop's icons and writes them to apps/desktop/aode/desktop/icons_data.c. Run it by hand after changing a drawing;
 the build does not need it. Needs Pillow and numpy.
 Usage: python tools/icons.py [preview.png]
 """
@@ -458,7 +458,7 @@ def main():
         table.append('    { "%s", %d, %s_colors, %s_pixels },' % (name, size, tag, tag))
     out += ["const icon_t icons[] = {"] + table + ["};", "const int icon_count = sizeof icons / sizeof icons[0];", ""]
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-    open(os.path.join(root, "kernel", "aode", "desktop", "icons_data.c"), "w", newline="\n").write("\n".join(out))
+    open(os.path.join(root, "apps", "desktop", "aode", "desktop", "icons_data.c"), "w", newline="\n").write("\n".join(out))
     if len(sys.argv) > 1: board.convert("RGB").save(sys.argv[1])
 
 if __name__ == "__main__":

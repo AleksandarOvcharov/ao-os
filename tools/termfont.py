@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Makes the fonts from DejaVu Sans Mono: kernel/aode/draw/termfont.c and bigfont.c, the letters of the desktop.
+"""Makes the fonts from DejaVu Sans Mono: the letters of the desktop, apps/desktop/aode/draw/termfont.c and bigfont.c, and
+those in programs' windows, kernel/window/textfont.c.
 Run it by hand to change them; the build does not need it. Needs Pillow.
 Usage: python tools/termfont.py DejaVuSansMono.ttf DejaVuSans.ttf
 """
@@ -51,9 +52,13 @@ def grey(name, size, w, h):
 def write(path, text):
     open(os.path.join(ROOT, *path.split("/")), "w", encoding="utf-8", newline="\n").write(text)
 
-write("kernel/aode/draw/termfont.c", "/* The letters of the desktop, made by tools/termfont.py from DejaVu Sans Mono.\n" + NOTICE +
-      " * One letter per row, in the order of cp1251.h; two pixels in a byte, 0 (nothing) to 15. */\n"
-      '#include "termfont.h"\n\n' + grey("termfont", 15, 9, 18) + "\n" + grey("textfont", 13, 8, 16))
+def small(path, header, letters):
+    write(path, "/* The letters of the desktop, made by tools/termfont.py from DejaVu Sans Mono.\n" + NOTICE +
+          " * One letter per row, in the order of cp1251.h; two pixels in a byte, 0 (nothing) to 15. */\n"
+          '#include "%s"\n\n' % header + letters)
+
+small("apps/desktop/aode/draw/termfont.c", "termfont.h", grey("termfont", 15, 9, 18))
+small("kernel/window/textfont.c", "canvas.h", grey("textfont", 13, 8, 16))
 
 def large(name, file, size, w, h, letters):
     font = ImageFont.truetype(file, size, layout_engine=ImageFont.Layout.BASIC)
@@ -66,7 +71,7 @@ def large(name, file, size, w, h, letters):
         out.append("    {" + ",".join(str(p[i] << 4 | p[i + 1]) for i in range(0, w * h, 2)) + "},")
     return "const uint8_t %s[%d][%d * %d / 2] = {\n" % (name, len(letters), w, h) + "\n".join(out) + "\n};\n"
 
-write("kernel/aode/draw/bigfont.c", "/* The letters of the clock that has the screen for itself, made by tools/termfont.py from DejaVu Sans and Sans Mono.\n" + NOTICE +
+write("apps/desktop/aode/draw/bigfont.c", "/* The letters of the clock that has the screen for itself, made by tools/termfont.py from DejaVu Sans and Sans Mono.\n" + NOTICE +
       " * As in termfont.c: two pixels in a byte, 0 (nothing) to 15. */\n"
       '#include "termfont.h"\n\n' + large("clockfont", sys.argv[2], 108, 70, 88, "0123456789:") + "\n" +
       large("datefont", sys.argv[1], 27, 16, 32, "".join(map(chr, range(32, 127)))))

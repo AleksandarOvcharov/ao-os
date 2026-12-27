@@ -67,6 +67,9 @@ int sys_window_title(uint64_t title);
 int sys_window_size(void);
 int sys_mouse_event(uint64_t out);
 
+/* ../window/calls.c */
+int sys_desktop(int what, uint64_t a, uint64_t b);
+
 /* memory.c */
 int64_t sys_sbrk(int64_t delta);
 int64_t sys_mmap(uint64_t name_addr, uint64_t size);

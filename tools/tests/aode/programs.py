@@ -164,6 +164,6 @@ def busy(q):
     q.check("programs start and draw while another one is busy", q.windows() == 3)
     x, y = window(3)
     q.check("tasks shows that one of two processors is busy", q.at(x + 96 + 60, y + 18) == BLUE)
-    q.key("pgup"); q.key("down"); q.key("down"); q.key("delete"); time.sleep(0.7); q.shot("end"); q.key("ret"); time.sleep(3); q.shot("ended")
+    q.key("pgup"); [q.key("down") for _ in range(3)]; q.key("delete"); time.sleep(0.7); q.shot("end"); q.key("ret"); time.sleep(3); q.shot("ended")
     q.check("and ends the program", q.at(x + 96 + 60, y + 18) == WHITE)
     q.key("ctrl-q"); time.sleep(0.7); q.click(700, 480); q.say("echo free", "\nfree")

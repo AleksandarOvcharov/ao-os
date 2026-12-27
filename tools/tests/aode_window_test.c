@@ -1,11 +1,7 @@
-/* Host test: the list of windows, their sizes and what waits for them (kernel/aode/wm/). */
+/* Host test: the desktop's list of windows (apps/desktop/aode/wm/): order, places, and what it learns from the kernel. */
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include "wm/wm.h"
-#include "ksignal.h"
-#include "pmm.h"
-#include "process.h"
 
 #define W 640
 #define H 480
@@ -13,44 +9,60 @@
 static int checks, failed;
 #define CHECK(x) do { checks++; if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); failed++; } } while (0)
 
-/* The rest of the kernel. A surface is its own block, so that a checker sees a write past its end. */
-static int pages, no_memory, irqs_off, last_signal;
-static process_t program;
+/* The kernel: its windows, and what it was asked last */
+static desk_window_t have[MAX_WINDOWS];
+static int count, next_id = 1, no_memory, forced, closed, answer, told, front, front_x;
+static char said[64];
+desk_state_t state;
 
-uint64_t pmm_alloc_pages(uint64_t n) {
-    if (no_memory) return 0;
-    pages += (int)n;
-    return (uint64_t)(uintptr_t)malloc(n * PAGE_SIZE);
+int sys_windows(desk_window_t* out, int max) {
+    (void)max;
+    memcpy(out, have, (size_t)count * sizeof have[0]);
+    for (int i = 0; i < count; i++) have[i].x0 = have[i].x1 = 0;
+    return count;
 }
-void pmm_free_pages(uint64_t p, uint64_t n) { pages -= (int)n; free((void*)(uintptr_t)p); }
-uint64_t arch_irq_save(void) { return (uint64_t)irqs_off++; }
-void arch_irq_restore(uint64_t flags) { irqs_off = (int)flags; }
-process_t* process_get(uint64_t pid) { program.pid = pid; return &program; }
-int signal_send(uint64_t pid, int sig) { (void)pid; last_signal = sig; return 0; }
-uint64_t process_table_lock(void) { return 0; }
-void process_table_unlock(uint64_t flags) { (void)flags; }
-aode_config_t aode_config;
-void aode_damage(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; }
+int sys_resize(int id, int w, int h) { (void)id; (void)w; (void)h; return no_memory ? -1 : 0; }
+int sys_close(int id, int force) { closed = id; forced = force; return answer; }
+void sys_place(int id, int x, int y, int is_front) { (void)y; told++; if (is_front) { front = id; front_x = x; } }
+void inside_draw(canvas_t* c, const window_t* win) { (void)c; (void)win; }
+int terminal_w(int cols) { return cols * 9 + 16; }
+int terminal_h(int rows) { return rows * 18 + 16; }
+void taskbar_say(const char* text) { strcpy(said, text); }
 
-void termwin_ask_close(window_t* win) { (void)win; }
+static int dx, dy, dw, dh;
+void aode_damage(int x, int y, int w, int h) { dx = x; dy = y; dw = w; dh = h; }
+void terminal_damage(const window_t* win, int x0, int y0, int x1, int y1) { (void)win; dx = x0; dy = y0; dw = x1; dh = y1; }
 
 /* The programs of the windows from back to front, as "213". */
 static const char* order(void) {
     static char out[MAX_WINDOWS + 1];
     window_t* stack[MAX_WINDOWS];
     int n = window_stack(stack);
-    for (int i = 0; i < n; i++) out[i] = (char)('0' + stack[i]->pid);
+    for (int i = 0; i < n; i++) out[i] = (char)('0' + stack[i]->program);
     out[n] = '\0';
     return out;
 }
 
-static window_t* program_opens(int pid) { return window_open("window", 200, 100, (uint64_t)pid, 1); }
+static window_t* opens(int w, int h, int program, int resizable) {
+    have[count++] = (desk_window_t){ .id = next_id++, .program = program, .w = w, .h = h, .resizable = resizable, .title = "window" };
+    window_sync();
+    return window_by_id(next_id - 1);
+}
+
+static window_t* program_opens(int pid) { return opens(200, 100, pid, 1); }
+
+static void window_remove(const window_t* win) {
+    int i = 0;
+    while (have[i].id != win->id) i++;
+    for (count--; i < count; i++) have[i] = have[i + 1];
+    window_sync();
+}
 
 static void close_all(void) {
-    window_t* stack[MAX_WINDOWS];
-    int n = window_stack(stack);
-    for (int i = 0; i < n; i++) window_remove(stack[i]);
-    CHECK(pages == 0 && irqs_off == 0);
+    count = 0;
+    window_sync();
+    CHECK(!order()[0]);
+    next_id = 1;
 }
 
 static void test_order(void) {
@@ -96,8 +108,8 @@ static void test_order(void) {
 
 static void test_maximize(void) {
     window_reset(W, H);
-    window_t* win = window_open("", 200, 100, 1, 1);
-    window_t* fixed = window_open("", 200, 100, 2, 0);
+    window_t* win = opens(200, 100, 1, 1);
+    window_t* fixed = opens(200, 100, 2, 0);
     int x = win->x, y = win->y;
     CHECK(frame_hit(win, x + BORDER + 200 - 11, y + 12) == HIT_CLOSE && frame_hit(win, x + BORDER + 200 - 29, y + 12) == HIT_MAXIMIZE
         && frame_hit(win, x + BORDER + 200 - 47, y + 12) == HIT_MINIMIZE && frame_hit(win, x + BORDER + 200 - 65, y + 12) == HIT_TITLE);
@@ -121,59 +133,6 @@ static void test_maximize(void) {
     close_all();
 }
 
-static void test_limits(void) {
-    window_reset(W, H);
-    for (int i = 0; i < MAX_WINDOWS; i++) CHECK(program_opens(i));
-    int full = pages;
-    CHECK(!program_opens(MAX_WINDOWS) && pages == full);
-    window_remove(window_of(3));
-    CHECK(program_opens(MAX_WINDOWS));
-    close_all();
-
-    window_t* only = program_opens(5);
-    full = pages;
-    CHECK(!program_opens(5) && pages == full);      /* one for each program */
-    only->dead = 1;
-    CHECK(program_opens(5));                        /* the number belongs to a new program now */
-    close_all();
-
-    no_memory = 1;
-    CHECK(!program_opens(1));
-    no_memory = 0;
-    window_shut();
-    CHECK(!program_opens(1) && pages == 0);
-}
-
-static void size_is(int w, int h, int want_w, int want_h) {
-    window_t* win = window_open("a title that is much longer than sixty-three characters, which is what is kept of it", w, h, 1, 1);
-    CHECK(win && win->w == want_w && win->h == want_h && strlen(win->title) == WINDOW_TITLE - 1);
-    if (!win) return;
-    CHECK(win->x >= 0 && win->y >= 0);
-    memset(win->pixels, 7, (size_t)want_w * (size_t)want_h * 4);
-    window_remove(win);
-}
-
-static void test_sizes(void) {
-    window_reset(W, H);
-    CHECK(!window_open("", 0, 50, 1, 1) && !window_open("", 50, 0, 1, 1) && !window_open("", -5, 50, 1, 1));
-    size_is(1, 1, 96, 32);
-    size_is(96, 32, 96, 32);
-    size_is(W, H, W, H);
-    size_is(W + 1, H + 1, W, H);
-    size_is(0x7FFFFFFF, 0x7FFFFFFF, W, H);
-
-    window_t* win = window_open("", 100, 50, 1, 1);
-    for (int i = 0; i < 100 * 50; i++) win->pixels[i] = (uint32_t)i;
-    CHECK(window_resize(win, 200, 80) == 0 && win->pixels[49 * 200 + 99] == 49 * 100 + 99 && win->pixels[100] == C_FACE);
-    CHECK(window_resize(win, 97, 40) == 0 && win->pixels[39 * 97 + 96] == 39 * 100 + 96);
-    CHECK(window_resize(win, 0, 0) == 0 && win->w == 96 && win->h == 32);
-    CHECK(window_resize(win, 5000, 5000) == 0 && win->w == W && win->h == H);
-    no_memory = 1;
-    CHECK(window_resize(win, 100, 100) == -1 && win->w == W && win->h == H);
-    no_memory = 0;
-    close_all();
-}
-
 /* Something of the title can be dragged, whatever was done to the window. */
 static void reachable(const window_t* win) {
     int found = 0;
@@ -183,7 +142,7 @@ static void reachable(const window_t* win) {
 
 static void test_moves(void) {
     window_reset(W, H);
-    window_t* win = window_open("", 300, 100, 1, 1);
+    window_t* win = opens(300, 100, 1, 1);
     window_move(win, 50, 60);
     CHECK(win->x == 50 && win->y == 60);
     static const int far[] = { -5000, 0, 5000 };
@@ -198,69 +157,86 @@ static void test_moves(void) {
     close_all();
 }
 
-static void event(window_t* win, int type, int x) {
-    mouse_event_t e = { .type = type, .x = x };
-    window_push_event(win, &e);
+/* Each is on the screen; one that the kernel does not have any more is gone; a desktop that starts again finds all. */
+static void test_sync(void) {
+    window_reset(W, H);
+    for (int i = 0; i < MAX_WINDOWS; i++) {
+        window_t* win = program_opens(i);
+        CHECK(win && win->x >= 0 && win->y >= 0 && window_focused() == win);
+    }
+    wm_minimize(5);
+    window_reset(W, H);
+    window_sync();
+    CHECK(strlen(order()) == MAX_WINDOWS && order()[0] == '0' && window_focused()->id == MAX_WINDOWS);
+    close_all();
+
+    window_t* win = program_opens(1);
+    have[0].x0 = 10; have[0].y0 = 20; have[0].x1 = 15; have[0].y1 = 30;
+    window_sync();
+    CHECK(dx == win->x + BORDER + 10 && dy == win->y + BORDER + TITLE_H + 20 && dw == 5 && dh == 10);
+    strcpy(have[0].title, "another");
+    window_sync();
+    CHECK(strcmp(win->title, "another") == 0 && dw == 200 + 2 * BORDER);
+    dw = 0;
+    window_sync();
+    CHECK(dw == 0);                                 /* nothing new */
+
+    have[count++] = (desk_window_t){ .id = next_id++, .terminal = DESK_IS_TERMINAL, .w = 80, .h = 25, .title = "Terminal" };
+    window_sync();
+    window_t* terminal = window_of(0);
+    CHECK(terminal && terminal->cols == 80 && terminal->w == W && terminal->h == 25 * 18 + 16);        /* wider than this screen */
+    have[1].x0 = 3; have[1].x1 = 4; have[1].y0 = 5; have[1].y1 = 6;
+    window_sync();
+    CHECK(dx == 3 && dy == 5 && dw == 4 && dh == 6);
+    close_all();
 }
 
-static void test_queues(void) {
-    mouse_event_t e;
+/* The kernel hears of a place once. */
+static void test_tell(void) {
     window_reset(W, H);
-    window_t* win = program_opens(1);
-    CHECK(!window_pop_event(win, &e) && !window_pop_key(win));
-
-    for (int i = 0; i < 100; i++) event(win, 1, i);         /* moves become one, the last */
-    CHECK(window_pop_event(win, &e) && e.x == 99 && !window_pop_event(win, &e));
-    event(win, 1, 1); event(win, 2, 2); event(win, 1, 3); event(win, 1, 4); event(win, 3, 5);
-    CHECK(window_pop_event(win, &e) && e.x == 1 && window_pop_event(win, &e) && e.x == 2);
-    CHECK(window_pop_event(win, &e) && e.x == 4 && window_pop_event(win, &e) && e.x == 5 && !window_pop_event(win, &e));
-
-    int n = 0, right = 1;
-    for (int i = 0; i < 100; i++) event(win, 2, i);         /* full: the first ones stay */
-    while (window_pop_event(win, &e)) right &= e.x == n++;
-    CHECK(right && n == WQUEUE - 1);
-    n = 0;
-    for (int i = 1; i <= 100; i++) window_push_key(win, 0x410 + i);
-    for (int key; (key = window_pop_key(win)); ) right &= key == 0x410 + ++n;
-    CHECK(right && n == WQUEUE - 1);
+    window_t *a = program_opens(1), *b = program_opens(2);
+    told = 0;
+    window_tell();
+    CHECK(told == 2 && front == b->id && front_x == b->x + BORDER);
+    window_tell();
+    CHECK(told == 2);
+    window_move(a, 50, 60);
+    window_tell();
+    CHECK(told == 3 && front == b->id);
+    wm_activate(a->id);
+    window_tell();
+    CHECK(told == 5 && front == a->id && front_x == 50 + BORDER);
     close_all();
 }
 
 static void test_closing(void) {
-    mouse_event_t e;
     window_reset(W, H);
     window_t* win = program_opens(1);
     window_ask_close(win);
-    CHECK(last_signal == SIGTERM);
+    CHECK(closed == win->id && !forced);
     window_ask_close(win);
-    CHECK(last_signal == SIGKILL);
-    window_push_key(win, 'n');
-    window_pop_key(win);
+    CHECK(forced);
+    have[0].took++;                                 /* it took a key: it still works for its user */
+    window_sync();
     window_ask_close(win);
-    CHECK(last_signal == SIGTERM);
-    event(win, 1, 1);                               /* a move is no sign of life, a button is */
-    window_pop_event(win, &e);
+    CHECK(!forced && !said[0]);
+    answer = 1;
     window_ask_close(win);
-    CHECK(last_signal == SIGKILL);
-    event(win, 2, 1);
-    window_pop_event(win, &e);
-    window_ask_close(win);
-    CHECK(last_signal == SIGTERM);
+    CHECK(said[0]);
 
-    last_signal = 0;
+    closed = 0;
     window_t* terminal = program_opens(0);
     window_ask_close(terminal);
-    CHECK(last_signal == 0 && terminal->minimized);
+    CHECK(!closed && terminal->minimized);
     close_all();
 }
 
 int main(void) {
     test_order();
-    test_limits();
     test_maximize();
-    test_sizes();
     test_moves();
-    test_queues();
+    test_sync();
+    test_tell();
     test_closing();
     if (failed) return 1;
     printf("PASS aode windows (%d checks)\n", checks);

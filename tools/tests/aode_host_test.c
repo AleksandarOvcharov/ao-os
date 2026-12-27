@@ -1,16 +1,10 @@
-/* Host test: /etc/aode.cfg, the desktop's icons and the taskbar. What they draw
+/* Host test: the desktop's icons and the taskbar. What they draw
  * goes to build/aode-host-test.ppm; what they call is recorded here. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "desktop/bar.h"
-#include "fs.h"
-#include "battery.h"
 #include "keyboard.h"
-#include "net.h"
-#include "rtc.h"
-#include "sound.h"
-#include "system.h"
 #include "utf8.h"
 
 #define W 640
@@ -19,60 +13,34 @@
 static int checks, failed;
 #define CHECK(x) do { checks++; if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); failed++; } } while (0)
 
-/* The rest of the kernel */
-static char cfg[1024];
-static int cfg_len = -1;
+/* The system, as the desktop's files see it */
 static uint32_t ticks = 1000;
 static wm_info_t wins[MAX_WINDOWS];
 static int nwins, activated, minimized, quits, damaged;
-static char launched[128];
+static char launched[160];
 
-static int disk_busy;
-int fs_try_lock(void) { return !disk_busy; }
-void fs_lock(void) { CHECK(!disk_busy); }
-void fs_unlock(void) {}
-int fs_read_at(const char* name, uint32_t at, char* out, uint32_t len) {
-    if (strcmp(name, "/etc/aode.cfg") != 0 || cfg_len < 0) return -1;
-    if (len > (uint32_t)cfg_len - at) len = (uint32_t)cfg_len - at;
-    memcpy(out, cfg + at, len);
-    return (int)len;
-}
-int fs_create(const char* name, const char* data, uint32_t size) {
-    if (strcmp(name, "/etc/aode.cfg") != 0) return -1;
-    memcpy(cfg, data, size);
-    cfg_len = (int)size;
-    return 0;
-}
-uint32_t timer_get_ticks(void) { return ticks; }
-void rtc_read(rtc_time_t* t) { memset(t, 0, sizeof *t); t->hour = 9; t->minute = 41; t->day = 24; t->month = 12; t->year = 2026; }
-static fs_file_info_t disk[80] = { { "snake.aob", 1, 1, 0 }, { "fm.aob", 1, 1, 0 }, { "wc.aob", 1, 1, 0 }, { "dir.aob", 0, 1, 1 },
-    { ".aob", 1, 1, 0 }, { "a-name-that-is-much-too-long.aob", 1, 1, 0 }, { "paint.aob", 1, 1, 0 } };
-static int disk_files = 7;
-static fs_file_info_t root[] = { { "bin", 0, 1, 1 }, { "note.txt", 1, 1, 0 }, { "a dir", 0, 1, 1 } };
-static fs_file_info_t folder[] = { { "Picture.BMP", 1, 1, 0 }, { "deep.txt", 1, 1, 0 }, { "hidden.aob", 1, 1, 0 },
-    { "Моите снимки и други неща с дълго име.txt", 1, 1, 0 } };
-static const char* place;
-int fs_go(const char* dir) { place = strcmp(dir, "/bin") == 0 ? "bin" : strcmp(dir, "/a dir") == 0 ? "dir" : "root"; return 0; }
-int fs_list(fs_file_info_t** files, int* count) {
-    *files = *place == 'b' ? disk : *place == 'd' ? folder : root;
-    *count = *place == 'b' ? disk_files : *place == 'd' ? 4 : 3;
-    return 0;
-}
-
-static int bg;
-int keyboard_bulgarian(void) { return bg; }
-void keyboard_set_bulgarian(int on) { bg = on; }
-
-static int battery;
-static net_status_t net_status;
-static net_config_t net_config;
-int battery_present(void) { return battery; }
+#define C_DESKTOP 0x2458E8
+desk_state_t state = { .color = C_DESKTOP };
+static uint32_t new_color = C_DESKTOP;          /* what is in the settings file now */
+int sys_state(int all) { if (all) state.color = new_color; return 0; }
+void sys_language(int on) { state.bulgarian = on; }
 static int has_sound, volume = 70;
-int sound_ready(void) { return has_sound; }
-int sound_volume(void) { return volume; }
-void sound_set_volume(int v) { volume = v < 0 ? 0 : v > 100 ? 100 : v; }
-const net_status_t* net_get_status(void) { return &net_status; }
-const net_config_t* net_get_config(void) { return &net_config; }
+int sys_volume(int v) { if (has_sound && v >= 0) volume = v; return has_sound ? volume : -1; }
+uint32_t sys_ticks(void) { return ticks; }
+void sys_clock(rtc_time_t* t) { memset(t, 0, sizeof *t); t->hour = 9; t->minute = 41; t->day = 24; t->month = 12; t->year = 2026; }
+
+static entry_t disk[80] = { { "snake.aob", 1, 0 }, { "fm.aob", 1, 0 }, { "wc.aob", 1, 0 }, { "dir.aob", 0, 1 },
+    { ".aob", 1, 0 }, { "a-name-that-is-much-too-long.aob", 1, 0 }, { "paint.aob", 1, 0 }, { "aode.aob", 1, 0 } };
+static int disk_files = 8;
+static entry_t root[] = { { "bin", 0, 1 }, { "note.txt", 1, 0 }, { "a dir", 0, 1 } };
+static entry_t folder[] = { { "Picture.BMP", 1, 0 }, { "deep.txt", 1, 0 }, { "hidden.aob", 1, 0 },
+    { "Моите снимки и други неща с дълго име.txt", 1, 0 } };
+int sys_folder(const char* name, uint32_t from, const entry_t** list) {
+    const entry_t* all = strcmp(name, "/bin") == 0 ? disk : strcmp(name, "/a dir") == 0 ? folder : root;
+    int count = all == disk ? disk_files : all == folder ? 4 : 3, n = count - (int)from;
+    *list = all + from;
+    return n < 0 ? 0 : n > 5 ? 5 : n;           /* a few at a time */
+}
 
 int wm_list(wm_info_t* out, int max) { (void)max; memcpy(out, wins, sizeof wins[0] * (size_t)nwins); return nwins; }
 void wm_activate(int id) { activated = id; }
@@ -80,13 +48,11 @@ void wm_minimize(int id) { minimized = id; }
 void aode_launch(const char* cmd) { strcpy(launched, cmd); }
 void aode_damage(int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; damaged++; }
 void aode_quit(void) { quits++; }
-static void (*then)(void);
-void aode_quit_then(void (*f)(void)) { then = f; }
-void system_reboot(void) {}
-void system_shutdown(void) { quits = 0; }
+static int then;
+void aode_quit_then(int how) { then = how; }
 static int shown, opened;
-void termwin_show(void) { shown++; }
-void termwin_new(void) { opened++; }
+void terminal_show(void) { shown++; }
+void terminal_new(void) { opened++; }
 
 static uint32_t screen[W * H];
 static uint32_t tip_under;
@@ -113,41 +79,12 @@ static int mouse(int type, int x, int y) {
 }
 static int click(int x, int y) { int r = mouse(2, x, y); mouse(3, x, y); return r; }
 
-static void config_is(const char* text, int boot, uint32_t color) {
-    strcpy(cfg, text);
-    cfg_len = (int)strlen(text);
-    aode_config_load();
-    if (aode_config.boot != boot || aode_config.color != color) printf("with <%s>:\n", text);
-    CHECK(aode_config.boot == boot && aode_config.color == color);
-}
-
-static void test_config(void) {
-    aode_config_load();
-    CHECK(aode_config.boot == 0 && aode_config.color == C_DESKTOP);     /* no file */
-    config_is("boot=1\ncolor=12aBfF\n", 1, 0x12ABFF);
-    config_is("", 1, 0x12ABFF);                                         /* being written: keep */
-    config_is("color=102030\r\nboot=1", 1, 0x102030);
-    config_is("boot=2\nboot\n=\n\ncolor=12345\ncolor=1234567\ncolor=12345G\ncolor=\nnonsense", 0, C_DESKTOP);
-    config_is("junk\nboot=1\ncolor=\n", 1, C_DESKTOP);
-    memset(cfg, 'x', sizeof cfg);
-    cfg_len = sizeof cfg;
-    aode_config_load();
-    CHECK(aode_config.boot == 0 && aode_config.color == C_DESKTOP);     /* longer than the buffer */
-    aode_config.boot = 1;
-    aode_config.color = 0x00A0F9;
-    CHECK(aode_config_save() == 0 && cfg_len == 27 && memcmp(cfg, "boot=1\ncolor=00A0F9\ndark=0\n", 27) == 0);
-    config_is("dark=1\nboot=0\n", 0, C_DESKTOP);
-    CHECK(aode_config.dark == 1 && aode_config_save() == 0 && memcmp(cfg + 20, "dark=1\n", 7) == 0);
-    config_is("dark=2\n", 0, C_DESKTOP);
-    CHECK(aode_config.dark == 0);
-}
-
 /* It changes softly, the white letters are there and nothing else is white, and
  * every piece is the same as in the whole. */
 static void test_wallpaper(void) {
     static const uint32_t colors[] = { 0x000000, 0xFFFFFF, 0x808080, 0xFF0000, C_DESKTOP };
     for (unsigned k = 0; k < sizeof colors / sizeof colors[0]; k++) {
-        aode_config.color = colors[k];
+        state.color = colors[k];
         for (int y = 0; y < H; y += 16) {
             canvas_t c = { screen + y * W, 0, y, W, 16 };
             wallpaper_draw(&c);
@@ -179,7 +116,7 @@ static void test_wallpaper(void) {
     canvas_t c = { part, 401, 203, 40, 8 };
     wallpaper_draw(&c);
     for (int j = 0; j < 8; j++) CHECK(memcmp(part + j * 40, screen + (203 + j) * W + 401, 160) == 0);
-    aode_config.color = C_DESKTOP;
+    state.color = C_DESKTOP;
 }
 
 static void test_desktop(void) {
@@ -261,23 +198,24 @@ static void test_taskbar(void) {
     click(20, bar);
     CHECK(click(50, top + 5 * 26 + 5) && quits == 1);
     click(20, bar);
-    CHECK(click(50, top + 6 * 26 + 5) && then == system_reboot);
+    CHECK(click(50, top + 6 * 26 + 5) && then == DESK_RESTART);
     click(20, bar);
-    CHECK(click(50, top + 7 * 26 + 5) && then == system_shutdown);
+    CHECK(click(50, top + 7 * 26 + 5) && then == DESK_TURN_OFF);
 
-    strcpy(cfg, "color=FFFFFF\n");
-    cfg_len = 13;
+    new_color = 0xFFFFFF;
     damaged = 0;
     taskbar_tick();
-    CHECK(aode_config.color != 0xFFFFFF);               /* not before a second has passed */
-    disk_busy = 1;
+    CHECK(state.color != 0xFFFFFF);                     /* not before a second has passed */
+    state.busy = 1;                                     /* the menu waits for no busy disk */
+    click(20, bar);
+    CHECK(menu_is_open());
+    click(20, bar);
+    state.busy = 0;
+    damaged = 0;
+    state.color = C_DESKTOP;
     ticks += 100;
     taskbar_tick();
-    CHECK(aode_config.color != 0xFFFFFF);               /* and not by waiting for a busy disk */
-    disk_busy = 0;
-    ticks += 100;
-    taskbar_tick();
-    CHECK(aode_config.color == 0xFFFFFF && damaged == 1);
+    CHECK(state.color == 0xFFFFFF && damaged == 1);
 }
 
 static void type(const char* text) {
@@ -374,7 +312,7 @@ static void test_hover(void) {
     type("mygame\n");
     CHECK(strcmp(launched, "/bin/MyGame.AOB") == 0);
     for (disk_files = 0; disk_files < 80; disk_files++) {
-        disk[disk_files] = (fs_file_info_t){ "p00.aob", 1, 1, 0 };
+        disk[disk_files] = (entry_t){ "p00.aob", 1, 0 };
         disk[disk_files].name[1] = (char)('0' + disk_files / 10);
         disk[disk_files].name[2] = (char)('0' + disk_files % 10);
     }
@@ -390,13 +328,13 @@ static void test_tray(void) {
     draw();
     tip_under = screen[(H - TASKBAR_HEIGHT - 10) * W + W - 10];     /* another color since then */
     CHECK(!tip_seen());
-    CHECK(click(x + 10, bar) && tip_seen() && bg);
-    CHECK(click(x + 10, bar) && tip_seen() && !bg);     /* and back */
-    bg = 1;                                             /* Alt+Shift */
+    CHECK(click(x + 10, bar) && tip_seen() && state.bulgarian);
+    CHECK(click(x + 10, bar) && tip_seen() && !state.bulgarian);     /* and back */
+    state.bulgarian = 1;                                             /* Alt+Shift */
     damaged = 0;
     taskbar_tick();
     CHECK(damaged && tip_seen());
-    bg = 0;
+    state.bulgarian = 0;
     taskbar_tick();
     CHECK(!click(300, 200) && !tip_seen());
     for (int i = 1; i < 4; i++) {
@@ -418,26 +356,23 @@ static void test_tray(void) {
     taskbar_tick();
     CHECK(damaged == 1);
 
-    net_status.driver = NET_DRIVER_NE2000;              /* a guessed address is no connection */
-    net_config.configured = net_config.guessed = 1;
-    net_config.ip = 0x0A00020F;
+    state.card = 1;                                     /* a card, but no address */
     ticks += 100;
     damaged = 0;
     taskbar_tick();
     CHECK(damaged == 0);
-    net_config.guessed = 0;
+    state.online = 1;
     ticks += 100;
     taskbar_tick();
     CHECK(damaged == 1);
-    net_config.ip = 0xFFFFFFFF;                         /* the longest address fits */
+    state.ip = 0xFFFFFFFF;                             /* the longest address fits */
     CHECK(click(x + 36 + 30 + 10, bar) && tip_seen());
-    battery = 1;
+    state.battery = 1;
     taskbar_init(W, H);
     CHECK(click(x + 46, bar) && tip_seen());
 }
 
 int main(void) {
-    test_config();
     desktop_init(W, H);
     taskbar_init(W, H);
     test_wallpaper();

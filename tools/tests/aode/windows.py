@@ -29,7 +29,7 @@ def desktop(q):
     q.drag(200, BAR - 10, tx + 200, ty - 10)
     q.click(130, 420); q.type("mount ramfs /bin\n"); time.sleep(0.5)      # hides the programs
     q.click(*icon("paint"), 2); q.shot("not_found")
-    q.check("the bar says that a program is missing", q.word("tip_text") == int.from_bytes(b"Not ", "little"))
+    q.check("the bar says that a program is missing", q.told() == len("Not found: paint"))
     q.click(130, 420); q.type("umount /bin\n"); time.sleep(0.5)
 
     q.click(20, BAR + 12); q.point(60, BAR - 100); q.shot("menu")
@@ -199,7 +199,7 @@ def leaving(q):
     q.check("Restart in the menu waits for it too", q.wall(900, 600) and q.windows() == 2)
     q.key("ctrl-q"); q.key("n"); time.sleep(1.5)
     q.click(130, 420); q.type("edit a.txt\n"); time.sleep(1); q.click(20, BAR + 12); q.click(60, menu(2)); time.sleep(1.5); q.shot("editor")
-    q.check("and for the editor in the terminal", q.wall(900, 600) and q.word("tip_text") == int.from_bytes(b"The ", "little"))
+    q.check("and for the editor in the terminal", q.wall(900, 600) and q.told() == len("The terminal is busy"))
     q.click(130, 420); q.key("esc"); time.sleep(1); q.shot("editor_left")
     q.type("clear\nreboot\n"); time.sleep(2); q.shot("rebooted")
     q.check("then it reboots", not q.wall(900, 600))

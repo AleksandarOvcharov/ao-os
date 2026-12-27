@@ -34,7 +34,8 @@ C_SRCS = $(wildcard $(KERNEL_DIR)/*/*.c $(KERNEL_DIR)/*/*/*.c $(KERNEL_DIR)/*/*/
 KERNEL_OBJS = $(C_SRCS:%.c=$(BUILD_DIR)/%.o) $(BUILD_DIR)/apps_data.o
 
 # The programs every installation gets, built into .aob files and carried inside the kernel. Those in
-# apps/window/ open a window on the desktop, those in apps/terminal/ run in its terminal. A program is
+# apps/window/ open a window on the desktop, those in apps/terminal/ run in its terminal, and apps/desktop/ is the
+# desktop itself. A program is
 # NAME.c, or a folder NAME/ with a main.c; all .c files there and one folder below belong to it.
 # Small rather than fast: they are all in the kernel, which has to end below 2 MB (linker.ld).
 APP_CFLAGS = -std=gnu99 -Wall -Wextra -ffreestanding -Os -nostdlib -mno-red-zone -mno-sse -fpie -pie -fvisibility=hidden \
@@ -52,6 +53,10 @@ FLAGS_browser = -I$(KERNEL_DIR)/net/http -Iinclude
 # The weather gets its answers as the browser gets pages
 SRCS_weather = $(wildcard apps/window/browser/net/*.c) $(SRCS_browser)
 FLAGS_weather = $(FLAGS_browser) -Iapps/window/browser
+
+# The desktop draws with the same functions as programs' windows in the kernel
+SRCS_aode = $(addprefix $(KERNEL_DIR)/window/,canvas.c textfont.c)
+FLAGS_aode = -I$(KERNEL_DIR)/window -O2
 
 KERNEL_ELF  = $(BUILD_DIR)/ao-os.elf
 KERNEL_BIN  = $(BUILD_DIR)/ao-os.bin
@@ -177,9 +182,9 @@ $(LIBAO): $(LIBAO_OBJS)
 	$(AR) rcs $@ $^
 
 .SECONDEXPANSION:
-$(BUILD_DIR)/apps/%.aob: $$(call app_srcs,$$*) $$(wildcard apps/*/*.h apps/*/$$*/*.h apps/*/$$*/*/*.h) $(wildcard include/ao*.h include/ao*/*.h) $(KERNEL_DIR)/net/http/http_parse.h $(LIBAO) $(BUILD_DIR)/aobcompile
+$(BUILD_DIR)/apps/%.aob: $$(call app_srcs,$$*) $$(wildcard apps/*/*.h apps/*/$$*/*.h apps/*/$$*/*/*.h) $(wildcard include/ao*.h include/ao*/*.h) $(KERNEL_DIR)/net/http/http_parse.h $(KERNEL_DIR)/window/canvas.h $(LIBAO) $(BUILD_DIR)/aobcompile
 	@mkdir -p $(@D)
-	$(CC) $(FLAGS_$*) $(APP_CFLAGS) -o $(BUILD_DIR)/apps/$*.out $(call app_srcs,$*) $(LIBAO)
+	$(CC) $(APP_CFLAGS) $(FLAGS_$*) -o $(BUILD_DIR)/apps/$*.out $(call app_srcs,$*) $(LIBAO)
 	$(BUILD_DIR)/aobcompile $(if $(wildcard apps/window/$*.c apps/window/$*/main.c),-w) $(BUILD_DIR)/apps/$*.out $@ $* > /dev/null
 
 $(BUILD_DIR)/apps_data.c: $(APP_AOBS) $(BUILD_DIR)/mkapps

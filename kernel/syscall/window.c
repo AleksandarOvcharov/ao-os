@@ -1,12 +1,13 @@
 /* SYS_WINDOW, SYS_WINDOW_TITLE and SYS_WINDOW_SIZE: a program's window on the desktop */
 #include "syscall_internal.h"
 #include "aode.h"
+#include "ao/desktop.h"
 #include "utf8.h"
 
 /* Copies a title from the program, cut to what a window keeps. 0, or -1. */
 static int copy_title(uint64_t title, char out[WINDOW_TITLE]) {
     long len = user_str_len(title);
-    if (len < 0 || !aode_active()) return -1;
+    if (len < 0 || !aode_draws()) return -1;
     if (len > WINDOW_TITLE) len = WINDOW_TITLE;
     if (copy_from_user(out, title, (uint64_t)len) != 0) return -1;
     if (len == WINDOW_TITLE) len = utf8_cut(out, WINDOW_TITLE - 1);

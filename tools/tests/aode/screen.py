@@ -1,5 +1,5 @@
 """A running AO OS with its mouse, keyboard and screen, and where things are on the desktop."""
-import os, re, time
+import os, re, subprocess, time
 import qemu_files
 from qemu_files import Qemu, ROOT, SYMS
 
@@ -11,7 +11,7 @@ BAR = 768 - 40
 CELL, LINE, PAD = 9, 18, 8                  # a character in the terminal, and what is around the text
 
 class Desktop(Qemu):
-    failed = 0
+    failed, window_size = 0, 0
     def type(self, text):
         for ch in text: self.key(qemu_files.KEYS.get(ch, ch))
     def word(self, name):
@@ -75,10 +75,28 @@ class Desktop(Qemu):
         self.failed += not good and not skip
     def title(self, i):
         """The i-th button on the bar."""
-        found = re.findall(r"0x([0-9a-f]{2})\b", self.cmd("xp /64xb 0x%x" % (SYMS["wins"] + i * 108 + 4)).split("\n", 1)[1])
+        at = sorted(self.open_windows())[i][1]
+        found = re.findall(r"0x([0-9a-f]{2})\b", self.cmd("xp /64xb 0x%x" % (at + 8)).split("\n", 1)[1])
         return bytes(int(b, 16) for b in found).split(b"\0")[0].decode()
+    def open_windows(self):
+        """The number and the address of each window_t in use (kernel/window/window.h), which begins with used and id."""
+        nm = os.environ.get("AO_NM", "x86_64-elf-nm").split()
+        if not Desktop.window_size:
+            out = subprocess.check_output(nm + ["-S", os.path.join(ROOT, "build", "ao-os.elf")]).decode()
+            Desktop.window_size = int(re.search(r" ([0-9a-f]+) b windows\s", out).group(1), 16) // 16
+        found = []
+        for i in range(16):
+            at = SYMS["windows"] + i * Desktop.window_size
+            used, number = re.findall(r"0x([0-9a-f]{8})\b", self.cmd("xp /2xw 0x%x" % at).split("\n", 1)[1])
+            if int(used, 16): found.append((int(number, 16), at))
+        return found
     def windows(self):
-        return self.word("nwins")
+        return len(self.open_windows())
+    def told(self):
+        """How many letters the longer line has that the bar tells above its right end, 0 if there is none."""
+        self.shot("told"); x = 1019
+        while max(self.at(x, BAR - 8)) < 70: x -= 1
+        return (1019 - x - 24) // 9 if x < 1019 else 0
     def say(self, command, expect, seconds=15):
         """Types a command in the terminal and waits for its answer."""
         self.type("clear\n"); self.type(command + "\n")
@@ -123,4 +141,4 @@ def close_box(n, w): return window(n)[0] + w - 11, window(n)[1] - 11
 
 def size(app): return str(os.path.getsize(os.path.join(ROOT, "build", "apps", app + ".aob")))
 
-APPS = sorted(f.split(".")[0] + ".aob" for kind in ("terminal", "window") for f in os.listdir(os.path.join(ROOT, "apps", kind)) if not f.endswith(".h"))
+APPS = sorted(f.split(".")[0] + ".aob" for kind in ("terminal", "window", "desktop") for f in os.listdir(os.path.join(ROOT, "apps", kind)) if not f.endswith(".h"))

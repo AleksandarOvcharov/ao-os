@@ -15,6 +15,7 @@ static int needs_common(uint64_t num) {
         case SYS_BEEP: case SYS_SOUND: case SYS_VOLUME: case SYS_DARK: case SYS_MOUSE: case SYS_MOUSE_EVENT:
         case SYS_GFX_INFO: case SYS_GFX_FILL: case SYS_GFX_TEXT: case SYS_GFX_BLIT:
         case SYS_WINDOW: case SYS_WINDOW_SIZE: case SYS_WINDOW_TITLE: case SYS_CLIP_SET: case SYS_CLIP_GET:
+        case SYS_DESKTOP:
             return 1;
         default:
             return 0;
@@ -284,6 +285,9 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
 
         case SYS_CLIP_GET:
             return sys_clip_get(arg1, (uint32_t)arg2);
+
+        case SYS_DESKTOP:
+            return sys_desktop((int)arg1, arg2, arg3);
 
         case SYS_GETPID:
             return (int)process_get_current()->pid;

@@ -14,6 +14,6 @@ void cmd_aode(const char* args) {
     } else if (aode_active()) {
         terminal_writestring("The desktop is already running.\n");
     } else if (aode_start() != 0) {
-        terminal_writestring("The desktop needs a graphics mode and about 1 MB of free memory.\n");
+        terminal_writestring("The desktop needs a graphics mode, about 1 MB of free memory and /bin/aode.aob.\n");
     }
 }

@@ -88,6 +88,7 @@
 #define SYS_SOUND       83
 #define SYS_VOLUME      84
 #define SYS_READNAMES   85      /* like SYS_READDIR, with whole names */
+#define SYS_DESKTOP     86      /* only for the desktop: desktop.h */
 
 #define AO_FOREVER      0xFFFFFFFFu     /* instead of a number of ticks */
 
