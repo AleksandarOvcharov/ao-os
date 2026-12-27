@@ -197,12 +197,14 @@ def firewall():
         check("datagrams get their answers", q, "udpping.aob 10.0.2.2 %d" % echo.getsockname()[1], r"failures: 0 of udpping")
         check("a new address", q, "dhcp", r"10\.0\.2\.15")
         q.type("clear\n"); q.type("firewall add 1 allow in tcp port 80 from 10.0.2.0/24\n"); time.sleep(1)
-        # again: who was refused above may try once more now, and the server writes that between the rules
+        # The rules again and again, here and below: who was refused above may try once more now, and the server writes that between them
         check("a server for this network", q, "firewall", r"^ 1 +allow in tcp port 80 from 10\.0\.2\.0/24 +used \d+\s+2 +deny in +used [1-9]", every=3)
         good("it is reached again", b"Served by AO OS" in fetch(one))
-        check("a place that is forbidden", q, "firewall add deny out tcp port %d" % web.server_port, r"^ 3 +deny out tcp port")
+        q.type("clear\n"); q.type("firewall add deny out tcp port %d\n" % web.server_port); time.sleep(1)
+        check("a place that is forbidden", q, "firewall", r"^ 3 +deny out tcp port", every=3)
         check("is not reached", q, page, r"^wget failed: could not connect", 10)
-        check("and then is", q, "firewall del 3", r"2 +deny in +used \d+\s+everything else")
+        q.type("clear\n"); q.type("firewall del 3\n"); time.sleep(1)
+        check("and then is", q, "firewall", r"2 +deny in +used \d+\s+everything else", every=3)
         check("a page again", q, page, r"it came over the network\s+HTTP 200")
         q.type("reboot\n"); time.sleep(4); q.wait_boot(); q.type("cd /\n"); time.sleep(1)
         check("the rules are there after a restart", q, "firewall", r"^ 1 +allow in tcp port 80 from 10\.0\.2\.0/24 +used \d+\s+2 +deny in")
