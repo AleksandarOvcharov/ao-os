@@ -1,21 +1,10 @@
 ; AO OS Stage 2 Bootloader
-; Boot flag @ 0x7000: 0x00=normal boot, 0x01=reinstall
+; Finds out about the memory, reads the kernel, sets the graphics mode and starts it. The boot menu comes later:
+; the kernel shows it (kernel/window/bootmenu.c), with the mouse and USB keyboards.
 ;
 ; VGA direct-write layout (0xB800):
 ;   Each cell = [char][attr], row*80+col)*2
-;   row*80 = (row<<6)+(row<<4)  — no imul needed
-;
-; Colour palette:
-;   0x17 = white on blue        (background)
-;   0x07 = dark white on black  (dim)
-;   0x1F = bright white on blue (normal item)
-;   0x70 = black on light grey  (normal item alt)
-;   0x1E = yellow on blue       (selected row)
-;   0x3F = bright white on cyan (selected row alt)
-;   0x4F = white on red         (warning/error)
-;   0x4E = yellow on red        (warning title)
-;   0x2F = bright white on green (Yes selected)
-;   0x1A = bright green on blue (Yes normal)
+;   row*80 = (row<<6)+(row<<4)  - no imul needed
 
 %define VGA_SEG  0xB800
 
@@ -44,6 +33,10 @@
 
 [BITS 16]
 [ORG 0x7E00]
+
+    jmp  short stage2_main
+    db   "AOSC"                        ; the boot menu writes the next byte (kernel/window/bootmenu.c)
+res_sel: db 2                          ; index into vbe_targets: 1024x768
 
 stage2_main:
     cli
@@ -107,94 +100,24 @@ stage2_main:
     mov  cx, 0x2000        ; hide cursor (start > end)
     int  0x10
 
-    ; ── Draw UI, start menu loop ──────────────────────────────────────
-    call ui_draw_main
-    mov  byte [sel], 0
-    call ui_draw_items
-
-.key_loop:
+    ; ── A key from 1 to 5 picks the resolution for this start: for a screen that cannot show the one of the menu ──
+.key:
+    mov  ah, 0x01
+    int  0x16
+    jz   load_kernel
     xor  ah, ah
     int  0x16              ; AH=scancode
-
-    cmp  ah, 0x48          ; Up
-    je   .up
-    cmp  ah, 0x50          ; Down
-    je   .down
-    cmp  ah, 0x1C          ; Enter
-    je   .enter
-    cmp  ah, 0x02          ; keys 1-5 pick the resolution
-    jb   .key_loop
-    cmp  ah, 0x06
-    ja   .key_loop
     sub  ah, 0x02
+    cmp  ah, 4
+    ja   .key
     mov  [res_sel], ah
-    call ui_draw_screen
-    jmp  .key_loop
-.up:
-    cmp  byte [sel], 0
-    je   .key_loop
-    dec  byte [sel]
-    call ui_draw_items
-    jmp  .key_loop
-.down:
-    cmp  byte [sel], 1
-    je   .key_loop
-    inc  byte [sel]
-    call ui_draw_items
-    jmp  .key_loop
-.enter:
-    cmp  byte [sel], 0
-    je   .do_boot
-    call ui_draw_confirm
-    mov  byte [conf_sel], 1  ; default = No
-    call ui_draw_yesno
-.ck:
-    xor  ah, ah
-    int  0x16
-    cmp  ah, 0x4B          ; Left
-    je   .cl
-    cmp  ah, 0x4D          ; Right
-    je   .cr
-    cmp  ah, 0x1C          ; Enter
-    je   .ce
-    cmp  ah, 0x01          ; Esc
-    je   .cc
-    jmp  .ck
-.cl:
-    cmp  byte [conf_sel], 0
-    je   .ck
-    dec  byte [conf_sel]
-    call ui_draw_yesno
-    jmp  .ck
-.cr:
-    cmp  byte [conf_sel], 1
-    je   .ck
-    inc  byte [conf_sel]
-    call ui_draw_yesno
-    jmp  .ck
-.ce:
-    cmp  byte [conf_sel], 0
-    jne  .cc
-    mov  byte [boot_flag], 0x01
-    jmp  load_kernel
-.cc:
-    call ui_draw_main
-    mov  byte [sel], 1
-    call ui_draw_items
-    jmp  .key_loop
-.do_boot:
-    mov  byte [boot_flag], 0x00
-    jmp  load_kernel
+    jmp  .key
 
 ; ════════════════════════════════════════════════════════════════════
 ; Primitives
 ; ════════════════════════════════════════════════════════════════════
 
 %include "stage2/video.asm"
-%include "stage2/menu/main.asm"
-%include "stage2/menu/items.asm"
-%include "stage2/menu/confirm.asm"
-%include "stage2/menu/screen.asm"
 %include "stage2/load.asm"
 %include "stage2/vbe.asm"
 %include "stage2/modes.asm"

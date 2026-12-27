@@ -6,6 +6,7 @@
 
 /* AODE, the optional desktop, is a program (apps/desktop/aode/). This is the kernel's part, kernel/window/: starting it,
  * and the windows it shows. */
+int  boot_menu(void);       /* what to start: MENU_* (ao/bootmenu.h) */
 int  aode_start(void);      /* 0, or -1 without a graphics mode or the program */
 void aode_quit(void);               /* asks it to end */
 void aode_quit_then(void (*then)(void));    /* asks it, and does this at the end, unless a program stays open */

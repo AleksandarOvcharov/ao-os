@@ -36,6 +36,7 @@ void canvas_date(canvas_t* c, int x, int y, const char* s, uint32_t fg);        
 void aode_damage(int x, int y, int w, int h);   /* draw this area again soon */
 void aode_launch(const char* cmdline);          /* "/bin/paint.aob args"; the bar says why if it does not start */
 void aode_quit(void);                           /* back to the shell */
+void bootmenu(void);                            /* the program is the boot menu instead; does not come back */
 
 void aode_quit_then(int how);                   /* DESK_RESTART or DESK_TURN_OFF */
 int  quit_ready(void);                          /* 1: it was asked to end, and no program is left */

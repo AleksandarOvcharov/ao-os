@@ -10,13 +10,13 @@ load_kernel:
     mov  es, ax
     xor  di, di
     mov  cx, 80*25
-    mov  ax, 0x1720
+    mov  ax, 0x0720
     rep  stosw
     pop  di
     pop  es
-    mov  ah, 0x1F
+    mov  ah, 0x0F
     mov  bh, 12
-    mov  bl, 31
+    mov  bl, 30
     mov  si, msg_loading
     call vga_puts
 
@@ -69,8 +69,6 @@ load_kernel:
     jmp   .batch
 
 .done_read:
-    movzx eax, byte [boot_flag]
-    a32   mov [fs:0x7000], al
     xor   eax, eax                     ; BOOT_ACPI: the kernel looks for the tables itself
     a32   mov [fs:0x7020], eax
     a32   mov [fs:0x7024], eax
@@ -100,9 +98,6 @@ load_kernel:
 ; Data
 ; ════════════════════════════════════════════════════════════════════
 boot_drive:  db 0
-boot_flag:   db 0
-sel:         db 0
-conf_sel:    db 1
 lba_cur:     dd KERNEL_LBA
 dest:        dd 0x100000
 remaining:   dw KERNEL_SECS
@@ -123,23 +118,7 @@ dap_lba:     dq 0
 %error "KERNEL_LBA is not defined"
 %endif
 
-str_hdr:      db "AO OS  Bootloader", 0
-str_os:       db "AO  OS", 0
-str_tag:      db "v2.0.0  -  Nebula", 0
-str_prompt:   db "Please select a boot option:", 0
-str_opt0:     db "Boot AO OS normally", 0
-str_opt1:     db "Reinstall  /  Format disk", 0
-str_screen:   db "Screen resolution, keys 1-5:", 0
-str_footer:   db "[ Up/Down ] Navigate    [ Enter ] Select", 0
-str_warn_hdr: db "! WARNING !", 0
-str_warn1:    db "All data on the primary disk will be ERASED.", 0
-str_warn2:    db "The filesystem will be completely reformatted.", 0
-str_warn3:    db "This action CANNOT be undone.", 0
-str_question: db "Are you sure you want to reinstall?", 0
-str_yes:      db "  YES - Reinstall  ", 0
-str_no:       db "  NO  - Go Back  ", 0
-str_cfooter:  db "[ Left/Right ] Navigate    [ Enter ] Confirm    [ Esc ] Cancel", 0
-msg_loading:  db "Loading kernel...", 0
+msg_loading:  db "AO OS is starting...", 0
 msg_disk_err: db "DISK READ ERROR!", 0
 
 ; ════════════════════════════════════════════════════════════════════

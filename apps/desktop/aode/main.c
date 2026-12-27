@@ -8,6 +8,7 @@
 
 void _start(void) {
     ao_screen_t s;
+    if (ao_argc() > 1 && ao_strcmp(ao_argv(1), "menu") == 0) bootmenu();
     if (sys_state(1) != 0) {
         ao_print("The desktop starts with the command aode.\n");
         ao_exit(1);

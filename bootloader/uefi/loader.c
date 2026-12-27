@@ -172,7 +172,6 @@ EFIAPI status_t efi_main(void* image, system_table_t* st) {
     /* From here on there is no firmware, and no way to say that something is wrong. */
     asm volatile("cli");
     put_memory_map(size, each);
-    *(volatile uint8_t*)0x7000 = 0;
     *(volatile uint64_t*)(uintptr_t)BOOT_ACPI = acpi;
     volatile boot_video_t* v = (volatile boot_video_t*)(uintptr_t)BOOT_VIDEO;
     v->fb_addr = (uint32_t)fb;

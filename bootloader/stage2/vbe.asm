@@ -93,5 +93,3 @@ vbe_setup:
 
 vbe_ax:      dw 0
 vbe_targets: dw 1920, 1080, 1280, 1024, 1024, 768, 800, 600, 640, 480, 0
-res_sel:     db 2                      ; index into vbe_targets (1024x768); keys 1-5 in the menu
-res_names:   db "1920x1080", 0, "1280x1024", 0, " 1024x768", 0, " 800x600 ", 0, " 640x480 ", 0
