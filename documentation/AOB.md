@@ -58,6 +58,7 @@ AO_NEEDS(AO_READ | AO_NET);     /* or AO_NEEDS(0); */
 | `AO_WRITE` | 2 | making, changing and deleting files and folders |
 | `AO_START` | 4 | starting programs, and memory shared with others |
 | `AO_NET` | 8 | the network |
+| `AO_DISK` | 16 | installing AO OS on a disk (`include/ao/install.h`), which only root may |
 
 The screen, the keyboard, the mouse, the clipboard, the clock and memory are for everyone. A program that is
 started by another one has no right that the other does not have: `files.aob` asks for the network only

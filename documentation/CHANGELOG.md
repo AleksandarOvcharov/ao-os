@@ -2,6 +2,14 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - The installer has a window
+
+- `install` opens a graphical installer, by mouse and keyboard: the disk, the file system, a last check, how far it is, and what went wrong if it fails. It has the whole screen in the shell and a window on the desktop, where it can run now. "Reinstall" in the boot menu opens it too.
+- It shows which file systems fit a disk, and recommends one. Nothing is erased before a box is marked for it.
+- After an installation the computer restarts when told to, or after half a minute, so that there is time to take the stick out.
+- `install text` asks in the terminal as before; so does `install` where there is no graphics mode.
+- The installer is a program, `/bin/install.aob` (`apps/window/install.c`). The kernel does the work: `SYS_INSTALL` (87), in `include/ao/install.h`, for root and for a program with the new right `AO_DISK`.
+
 ## Unreleased - The desktop is a program
 
 - AODE runs in user mode, as `/bin/aode.aob` (`apps/desktop/aode/`). The kernel keeps only the windows' pixels, the keys that wait for programs, and the terminals (`kernel/window/`).

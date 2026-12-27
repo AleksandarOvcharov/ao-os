@@ -54,6 +54,7 @@ They also work without the desktop, on the whole screen. Ctrl+Q closes them.
 | `calculator.aob` | whole and decimal numbers, brackets | type a sum and Enter, Ctrl+C: copy the result |
 | `clock.aob [seconds]` | clock, stopwatch, and a timer that beeps | 1, 2, 3: which one, Space: start and stop, R: reset, + and -: the timer |
 | `files.aob [folder]` | opens folders, programs with a window, pictures in paint, `.csv` in sheet and other files in notepad; makes, renames, copies, moves and deletes files and whole folders | Enter: open, Backspace: up, N: new folder, E: rename, Ctrl+C, Ctrl+X, Ctrl+V: copy, cut, paste, D: delete, R: refresh |
+| `install.aob` | installs AO OS, see [INSTALL.md](INSTALL.md) | arrows, Space: mark a box, Enter: go on, Esc: back |
 | `mines.aob` | minesweeper in three sizes | 1, 2, 3: the size, right button: a flag |
 | `notepad.aob [file]` | edits a text file of up to 256 KB | Ctrl+N, Ctrl+O, Ctrl+S; Shift with the arrows, Home and End, or the mouse: select, Ctrl+A: all, Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Z: undo, Ctrl+F: find, Ctrl+G: the next one |
 | `paint.aob [file]` | draws, fills, opens and saves `.bmp` files | F: fill, C: clear, Ctrl+Z: undo, Ctrl+O, Ctrl+S |

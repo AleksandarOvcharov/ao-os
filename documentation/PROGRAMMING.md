@@ -85,6 +85,7 @@ AO_NEEDS(AO_READ | AO_NET);
 | `AO_WRITE` | creating, changing and deleting files and folders |
 | `AO_START` | starting programs, shared memory |
 | `AO_NET` | the network |
+| `AO_DISK` | installing AO OS on a disk |
 
 The screen, the keyboard, the clock and memory are always allowed. A program that another one starts never gets more rights
 than that one has. This limits what a mistake in a program can be used for. It does not protect from the program's author.

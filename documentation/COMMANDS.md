@@ -71,7 +71,7 @@ the [user guide](USER_GUIDE.md#programs).
 
 | Command | What it does |
 |---------|--------------|
-| `install` | installs AO OS, see [INSTALL.md](INSTALL.md) |
+| `install [text]` | opens the installer, see [INSTALL.md](INSTALL.md). `text`: asks in the terminal |
 | `checkfs` | says which filesystem is in use |
 | `diskinfo` | the state of the disk controller |
 | `mounts` | lists what is mounted where |

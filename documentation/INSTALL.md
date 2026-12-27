@@ -33,18 +33,23 @@ that disk has AO OS on it too, the system on the disk is used, and `install` wri
 
 ## The installer
 
-Start it with `install`, or with "Reinstall" in the boot menu. It asks:
+Start it with `install`, or with "Reinstall" in the boot menu. On the desktop it opens in a window; look for "install" with
+the search on the taskbar. It works with the mouse, and with the keyboard: the arrows choose, Space marks a box, Enter goes on,
+Esc goes back.
 
-1. **Where to**, if there is a choice:
-   - the disk AO OS started from;
-   - the computer's internal storage (eMMC, NVMe or SATA). **This erases everything on it, Windows included**;
-   - free space on the internal storage. AO OS gets a partition of its own and the others stay. This needs UEFI and at
+1. **Disk**: where AO OS goes.
+   - Where it runs now: the disk AO OS started from.
+   - The computer's internal storage (eMMC, NVMe or SATA). **This erases everything on it, Windows included.**
+   - Free space on the internal storage. AO OS gets a partition of its own and the others stay. This needs UEFI and at
      least 64 MB in one piece.
-2. **The filesystem**, see below.
-3. **Whether you are sure.** Nothing has been written up to here.
-4. **Whether the desktop starts at boot.** `aode boot on` or `off` changes it later.
+2. **File system**, see below. Those that do not fit the disk cannot be chosen.
+3. **Check**: whether the desktop starts at boot (`aode boot on` or `off` changes it later), and a box to mark that what is
+   there may be erased. Nothing has been written up to here.
+4. **Installing**. Do not switch the computer off. Other programs wait if they need a file.
+5. **Restart**. Take out the stick you started from. The computer restarts by itself after half a minute.
 
-Then it copies the system and restarts.
+`install text` asks the same in the terminal, in the shell without the desktop. `install` does so by itself where there is no
+graphics mode.
 
 To install beside another system, first make the free space in that system, and have a copy of your files. Which system
 starts is chosen in the firmware's boot menu.

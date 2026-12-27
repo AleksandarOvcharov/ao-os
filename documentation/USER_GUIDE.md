@@ -20,7 +20,7 @@ The boot menu has two entries. Move with the arrows and choose with Enter:
 | Entry | What it does |
 |-------|--------------|
 | Boot AO OS normally | starts the system |
-| Reinstall / Format disk | starts the installer, which **erases** AO OS's disk |
+| Reinstall / Format disk | opens the installer, which **erases** the disk you choose |
 
 The keys 1 to 5 choose the screen resolution, from 1920x1080 down to 640x480. The default is 1024x768. On a computer with
 UEFI there is no menu, and the screen's own resolution is used.
