@@ -4,13 +4,14 @@
 Needs what qemu_files.py needs. The parts run at the same time, each on its own copy of the image; the
 pictures they take go to build/qemu-aode/<part>/.
 Usage: python tools/tests/qemu_aode.py [desktop|settings|notepad|files|leaving|memory|clipboard|typing|terminals|closing|cyrillic|folders|browser|install|
-       tools|pictures|games|lists|sheet|weather|busy|edges|copies|keys|bar]
+       tools|pictures|games|lists|sheet|weather|busy|edges|copies|keys|bar|crash]
 """
 import concurrent.futures, os, shutil, subprocess, sys, time
 import qemu_files
 from qemu_files import ROOT, SYMS
 from aode.around import bar, copies, edges, keys
 from aode.browser import browser
+from aode.crash import crash
 from aode.install import install
 from aode.programs import LOOP, busy, games, lists, pictures, sheet, tools, weather
 from aode.screen import Desktop
@@ -21,7 +22,7 @@ OUT = os.path.join(ROOT, "build", "qemu-aode")
 PORT = 5711                                    # and the next ones, one for each part
 
 PARTS = [desktop, settings, notepad, files, leaving, memory, clipboard, typing, terminals, closing, cyrillic, folders, browser, install,
-         tools, pictures, games, lists, sheet, weather, busy, edges, copies, keys, bar]
+         tools, pictures, games, lists, sheet, weather, busy, edges, copies, keys, bar, crash]
 
 def run(part):
     here = os.path.join(OUT, part.__name__)
