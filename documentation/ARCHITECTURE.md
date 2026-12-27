@@ -24,11 +24,11 @@ AO OS is a monolithic, modular kernel. Everything that is not a program runs in 
 folder and a small public header in `include/`.
 
 ```
- programs (.aob, ring 3)      snake, browser, your own ...
+ programs (.aob, ring 3)      snake, browser, the optional desktop, your own ...
  ───────────── int 0x80 ─────────────────────────────────────
  kernel (ring 0)
    syscall/       checks the arguments and the program's rights
-   shell/ aode/   the command line and the optional desktop
+   shell/ window/ the command line, and the windows that the desktop shows
    process/ thread/ ipc/ handle/       programs, pipes, open files
    fs/            VFS → FAT, ext4, ramfs, /dev, /proc
    net/           sockets → TCP, UDP, TLS → IP → network card
@@ -38,8 +38,8 @@ folder and a small public header in `include/`.
  hardware
 ```
 
-The shell and the desktop are part of the kernel. A bug there can bring the system down, which is the price for keeping it
-simple.
+The shell is part of the kernel. A bug there can bring the system down, which is the price for keeping it simple. The
+desktop is a program: when it crashes, the kernel starts it again and the windows stay.
 
 ## The source tree
 
@@ -58,10 +58,10 @@ simple.
 | `kernel/crypto/` | hashes, ciphers, curves and random numbers |
 | `kernel/drivers/` | one folder for each kind of device |
 | `kernel/shell/`, `kernel/editor/`, `kernel/installer/`, `kernel/user/` | the command line, `edit`, `install`, logging in |
-| `kernel/aode/` | the desktop |
+| `kernel/window/` | the windows of programs and terminals, and what the desktop may ask for |
 | `include/` | public headers; `ao.h`, `ao/` and `aoui.h` are for programs |
 | `lib/` | the C library for programs |
-| `apps/`, `examples/` | programs that come with AO OS, and examples |
+| `apps/`, `examples/` | programs that come with AO OS, among them the desktop (`apps/desktop/aode/`), and examples |
 | `tools/` | tools for the building computer, and all tests in `tools/tests/` |
 
 ## How it starts

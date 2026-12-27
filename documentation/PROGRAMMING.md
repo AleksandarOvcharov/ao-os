@@ -63,6 +63,7 @@ It prints `Hello, Ana!`. A USB stick works too: copy the `.aob` to it and run it
 | `examples/` | programs you build and copy yourself |
 | `apps/terminal/` | programs for the terminal that come with AO OS |
 | `apps/window/` | the same, with a window on the desktop |
+| `apps/desktop/` | the desktop itself, see [AODE.md](AODE.md) |
 
 A `.c` file in `apps/` is built with the next `make` and appears in `/bin`. A larger program is a folder with a `main.c`, like
 `apps/window/browser/`. These programs are inside the kernel image, which must stay below 1 MB, so they should be small.

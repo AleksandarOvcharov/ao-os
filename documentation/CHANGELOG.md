@@ -2,6 +2,14 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - The desktop is a program
+
+- AODE runs in user mode, as `/bin/aode.aob` (`apps/desktop/aode/`). The kernel keeps only the windows' pixels, the keys that wait for programs, and the terminals (`kernel/window/`).
+- When the desktop crashes, it starts again by itself: programs keep their windows and what is not saved yet. If it crashes within 10 seconds of its start, the terminal comes back.
+- For the desktop alone: `SYS_DESKTOP` (86), in `include/ao/desktop.h`.
+- Text in the terminals of the desktop takes less work: only what is seen is drawn.
+- Tests: what happens to the windows when the desktop is killed, in `make test-qemu-aode`.
+
 ## Unreleased - Documentation
 
 - A short README, and detailed documents behind it: user guide, commands, installing, network, writing programs and architecture, with an index in `documentation/README.md`.

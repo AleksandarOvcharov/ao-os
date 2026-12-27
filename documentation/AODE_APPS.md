@@ -30,7 +30,7 @@ How to use the desktop and its programs, and how to write a program with a windo
   something runs in the terminal.
 
 To give a program an icon, add it to `tools/icons.py`, which writes `icons_data.c`, and its name to `desktop.c` (both in
-`kernel/aode/desktop/`).
+`apps/desktop/aode/desktop/`).
 
 ## Settings: `/etc/aode.cfg`
 
@@ -134,7 +134,7 @@ void _start(void) {
 
 ## Tests
 
-- `make test-aode`: the settings file, icons, taskbar and menu, and the list of windows, on the host. The picture is in
+- `make test-aode`: the settings file, icons, taskbar and menu, the list of windows and the kernel's part of them, on the host. The picture is in
   `build/aode-host-test.ppm`.
 - `make test-apps`: what the programs work out: sums, tables, pictures, days, games, the weather's answers.
 - `make test-qemu-aode`: uses the desktop and the programs with the mouse and the keyboard in
