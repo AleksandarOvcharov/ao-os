@@ -2,9 +2,17 @@
 
 All notable changes to AO OS will be documented in this file.
 
+## Unreleased - A graphical boot menu
+
+- The boot menu is on the desktop's wallpaper, for the mouse and the keyboard, USB keyboards included: command line, desktop, install, and the screen's resolution. UEFI has it too, without the resolution.
+- It starts by itself after five seconds, unless a key is pressed. It replaces "Press Esc for the shell".
+- The chosen resolution is kept for the next starts, in the boot loader's first sector on the disk. Keys 1 to 5 while the computer starts choose one for that start.
+- With users, the installer in the menu asks who it is first.
+- The menu is a part of the desktop's program (`core/bootmenu.c`), started by `kernel/window/bootmenu.c`. The text menu in stage 2 is gone.
+
 ## Unreleased - The installer has a window
 
-- `install` opens a graphical installer, by mouse and keyboard: the disk, the file system, a last check, how far it is, and what went wrong if it fails. It has the whole screen in the shell and a window on the desktop, where it can run now. "Reinstall" in the boot menu opens it too.
+- `install` opens a graphical installer, by mouse and keyboard: the disk, the file system, a last check, how far it is, and what went wrong if it fails. It has the whole screen in the shell and a window on the desktop, where it can run now. The boot menu opens it too.
 - It shows which file systems fit a disk, and recommends one. Nothing is erased before a box is marked for it.
 - After an installation the computer restarts when told to, or after half a minute, so that there is time to take the stick out.
 - `install text` asks in the terminal as before; so does `install` where there is no graphics mode.

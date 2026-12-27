@@ -15,15 +15,21 @@ How to use AO OS once it runs. To build it, see [BUILD.md](BUILD.md). To put it 
 
 ## First start
 
-The boot menu has two entries. Move with the arrows and choose with Enter:
+The boot menu works with the arrows and Enter, or with the mouse:
 
 | Entry | What it does |
 |-------|--------------|
-| Boot AO OS normally | starts the system |
-| Reinstall / Format disk | opens the installer, which **erases** the disk you choose |
+| Command line | starts the shell |
+| Desktop | starts AODE |
+| Install AO OS | opens the installer, which **erases** the disk you choose |
+| Screen | the resolution, from 1920x1080 down to 640x480. Left and right change it, Enter restarts with it. It is kept for the next starts |
 
-The keys 1 to 5 choose the screen resolution, from 1920x1080 down to 640x480. The default is 1024x768. On a computer with
-UEFI there is no menu, and the screen's own resolution is used.
+If you press nothing, it starts by itself after five seconds: the desktop if it is set to start at boot, otherwise the command
+line. A key or a click stops the clock. If there are users, they log in after the menu.
+
+On a computer with UEFI the screen's own resolution is used, and the menu has no "Screen". If a screen on a BIOS computer shows
+nothing, press a key from 1 (1920x1080) to 5 (640x480) a few times while the computer starts: it is for that start only.
+Without a graphics mode there is no menu, and the command line starts.
 
 Then the shell appears:
 

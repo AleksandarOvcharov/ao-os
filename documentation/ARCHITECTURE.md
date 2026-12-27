@@ -69,7 +69,7 @@ desktop is a program: when it crashes, the kernel starts it again and the window
 **With a BIOS**
 
 1. The BIOS loads `stage1` (512 bytes), which loads `stage2`.
-2. `stage2` shows the menu, asks the BIOS for the memory map and a graphics mode, loads the kernel to 1 MB and switches to
+2. `stage2` asks the BIOS for the memory map and a graphics mode, loads the kernel to 1 MB and switches to
    64-bit mode.
 
 **With UEFI**, the firmware starts `/EFI/BOOT/BOOTX64.EFI`, which loads the same kernel and leaves the same information in
@@ -77,7 +77,8 @@ the same places.
 
 **The kernel** (`kernel/core/kernel.c`) then sets up, in this order: the screen, the interrupt tables, memory, processes,
 disks, the IOMMU before any driver that uses DMA, USB, sound, random numbers, the network, the file systems, keyboard and
-mouse, and the other processors. At last it starts the shell, and the desktop if `/etc/aode.cfg` says so.
+mouse, and the other processors. At last it opens the boot menu (`kernel/window/bootmenu.c`) and starts what is chosen there:
+the shell, the desktop or the installer.
 
 ## The disk
 

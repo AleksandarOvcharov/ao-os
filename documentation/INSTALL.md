@@ -33,7 +33,7 @@ that disk has AO OS on it too, the system on the disk is used, and `install` wri
 
 ## The installer
 
-Start it with `install`, or with "Reinstall" in the boot menu. On the desktop it opens in a window; look for "install" with
+Start it with `install`, or with "Install AO OS" in the boot menu. On the desktop it opens in a window; look for "install" with
 the search on the taskbar. It works with the mouse, and with the keyboard: the arrows choose, Space marks a box, Enter goes on,
 Esc goes back.
 

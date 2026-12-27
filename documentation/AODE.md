@@ -29,7 +29,7 @@ The desktop, `apps/desktop/aode/`:
 | Folder | Job |
 |--------|-----|
 | (itself) | `main.c` start and main loop, `sys.c` what it asks of the kernel |
-| `core/` | `launch.c` starting programs, `quit.c` leaving |
+| `core/` | `launch.c` starting programs, `quit.c` leaving, `bootmenu.c` the boot menu, which this program also is |
 | `draw/` | `compose.c` changed areas and the picture on the screen, `shot.c` pictures of the screen, `letters.c`, `termfont.c` and `bigfont.c` letters (the fonts are made by `tools/termfont.py`) |
 | `wm/` | `window.c` places and sizes, `stack.c` order and focus, `frame.c` borders and buttons, `inside.c` what is in a window, `input.c` who gets a key or a click, `terminals.c` copying, pasting and commands in terminals |
 | `desktop/` | `desktop.c`, `wallpaper.c`, `popup.c` the desktop and its menu, `icons.c` and `icons_data.c` icons (made by `tools/icons.py`), `taskbar.c` the bar, `menu.c` and `found.c` the start menu and its search, `tray.c` and `calendar.c` the bar's right end, `rest.c` the clock alone |
@@ -40,6 +40,7 @@ The kernel's part, `kernel/window/`:
 
 | File | Job |
 |------|-----|
+| `bootmenu.c` | starts the boot menu, and keeps the chosen resolution |
 | `desktop.c` | starts the desktop, waits for its end, and starts it again after a crash |
 | `calls.c` | `SYS_DESKTOP`, what only the desktop may ask; described in `include/ao/desktop.h` |
 | `window.c`, `queue.c` | each window's pixels, what changed in them, and the keys and events that wait for its program |

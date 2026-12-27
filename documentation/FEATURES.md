@@ -60,7 +60,7 @@ keep important data on it.
 
 **Computer**
 
-- UEFI without Secure Boot, 64-bit only, and without a boot menu.
+- UEFI without Secure Boot, 64-bit only. The boot menu cannot change the resolution there.
 - The IOMMU of Intel only. Without one, devices reach all memory.
 - The screen, input, sound, windows and USB share one lock, so they do not get faster with more processors.
 - Laptops: see [INSTALL.md](INSTALL.md#what-works-on-real-hardware).
