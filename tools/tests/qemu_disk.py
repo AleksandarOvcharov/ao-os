@@ -28,7 +28,7 @@ def disk(here, kind):
     second = ["-drive", "if=none,id=s,format=raw,file=" + stick]              # with the program; plugged in later, or the BIOS would start from it
     q = Desktop(args + system); q.dir = here
     try:
-        q.wait_boot(); q.type("install\n")
+        q.wait_boot(); q.type("install text\n")
         for key in "2y4n" if internal else "y4n": time.sleep(1); q.type(key)
         q.check("it installs", q.wait_for("Installation complete", 100))
     finally: q.close()
@@ -79,7 +79,7 @@ def interrupts(here, kinds=("nvme", "sata"), more=[]):
                     ["-drive", "if=none,id=s,format=raw,file=" + stick]); q.dir = here
         try:
             q.wait_boot()
-            q.type("install\n")
+            q.type("install text\n")
             for key in "y4n": time.sleep(1); q.type(key)
             q.check("%s: it installs" % kind, q.wait_for("Installation complete", 100)); time.sleep(5); q.wait_boot()
             q.cmd("device_add usb-storage,bus=x.0,drive=s"); time.sleep(4)
@@ -132,11 +132,11 @@ def bad_sata(here):
     try:
         started()
         q.check("the CD drive is left alone", said("no disk is not used")); q.check("the silent one is switched off", said("does not answer and is switched off"))
-        q.type("clear\n"); q.type("install\n")
+        q.type("clear\n"); q.type("install text\n")
         q.check("only the one that answers is offered", q.wait_for("2. This computer's internal storage (SATA, 100 MB)", 5) and "3." not in q.screen())
         for key in "2y3n": q.type(key); time.sleep(1)
         q.check("and cannot be used", q.wait_for("ERROR", 30))
-        q.type("clear\n"); q.type("install\n")
+        q.type("clear\n"); q.type("install text\n")
         for key in "1y2n": time.sleep(1); q.type(key)
         q.check("the one AO OS is on can", q.wait_for("Installation complete", 100))
         q.cmd("block_set_io_throttle d1 0 0 0 0 0 0"); started()        # QEMU on Linux does not restart a computer while a disk is that slow

@@ -185,7 +185,7 @@ def files(q):
 def leaving(q):
     q.wait_boot()
     q.type("aode\n"); time.sleep(2)
-    q.say("install", "Leave the desktop first: aode exit", 6)
+    q.say("install text", "Leave the desktop first: aode exit", 6)
     q.click(*icon("notepad"), 2); time.sleep(1); q.type("x"); time.sleep(0.5)
     q.check("the desktop still reacts", q.windows() == 2)
 

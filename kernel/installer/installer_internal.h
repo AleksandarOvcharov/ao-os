@@ -3,7 +3,9 @@
 
 /* Private to kernel/installer/.
  *
- *   installer.c  the dialogue with the user
+ *   installer.c  the steps
+ *   ask.c        the questions in the terminal
+ *   calls.c      SYS_INSTALL, for the program with the window
  *   place.c      the disk, its boot area and its partition table
  *   format.c     writing an empty volume
  *   fat12.c, fat16.c, fat32.c   what differs between the three */
@@ -15,13 +17,13 @@
 
 #define SECTOR_SIZE 512
 
-typedef enum { IN_PLACE, WHOLE_DISK, FREE_SPACE } how_t;
-typedef struct { uint32_t disk, start, sectors; how_t how; } place_t;
+#define INSTALLER_OK 0                   /* or one of INSTALL_*_ERROR */
+enum { TOO_SMALL = 1, TOO_LARGE };       /* format_plan() */
 
-unsigned char installer_choose(char from, char to);      /* waits for one of these keys */
-int choose_place(place_t* target, int has_loader);
-int copy_boot_area(const place_t* target);
-int write_table(const place_t* target);
+int find_places(install_place_t* out, int has_loader);
+int copy_boot_area(const install_place_t* target);
+int write_table(const install_place_t* target);
+void installer_progress(uint32_t so_far, uint32_t of);  /* of this stage */
 void make_id(uint8_t id[16]);
 
 typedef struct {
@@ -47,7 +49,7 @@ void put32(uint8_t* p, uint32_t v);
 /* The tail of a FAT12/16 boot sector (offset 36 on). */
 void put_short_ebpb(uint8_t* boot_sector, uint32_t serial, const char* type_name);
 
-/* Where the volume will be, and whether it can be this one: says why not. Writes nothing. */
+/* Where the volume will be, and whether it can be this one: INSTALLER_OK, TOO_SMALL or TOO_LARGE. Writes nothing. */
 int format_plan(const fat_format_t* f, uint32_t start, uint32_t sectors);
 int format_volume(const fat_format_t* f);
 /* Sectors count from the start of the volume. */

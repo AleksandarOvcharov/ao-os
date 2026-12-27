@@ -46,6 +46,8 @@ void fs_get_disk_info(uint32_t* total_kb, uint32_t* used_kb, uint32_t* free_kb);
 int fs_mount(const char* type, const char* path);
 int fs_umount(const char* path);
 int fs_is_system(const char* name);             /* 1: AO OS needs it, and it cannot be written or deleted, or not by this user */
+int fs_system_percent(void);                    /* how far fs_init() is with writing them */
+void fs_system_restart(void);                   /* 0 again */
 int fs_system_ready(void);                      /* 1: the disk has all system files, of this version */
 int fs_mounts(char* buffer, uint32_t* size, uint32_t max_size);
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes a disk for QEMU with AO OS installed on it: files and settings stay there when QEMU is closed.
 
-It does what a user would do: starts a copy of ao-os.iso, types "install" and answers. The desktop starts at boot.
+It does what a user would do: starts a copy of ao-os.iso, types "install text" and answers. The desktop starts at boot.
 Needs what tools/tests/qemu_files.py needs, and a build ("make").
 Usage: python tools/make-disk.py ao-os-disk.img
        qemu-system-x86_64 -drive file=ao-os-disk.img,format=raw -m 64
@@ -25,7 +25,7 @@ def main():
         q = Desktop(empty)
         try:
             q.wait_boot()
-            q.type("install\n"); time.sleep(1.5)
+            q.type("install text\n"); time.sleep(1.5)
             q.type("yes\n"); time.sleep(1); q.type("2"); time.sleep(1); q.type("y")
             done = q.wait_for("Installation complete", 60)
         finally:

@@ -218,9 +218,9 @@ def boot(here):
     q.dir = here
     try:
         q.wait_boot()
-        q.type("install\n"); q.check("the installer asks about the stick AO OS runs from", q.wait_for("the USB disk, 64 MB", 5) and "Are you sure" in q.screen())
+        q.type("install text\n"); q.check("the installer asks about the stick AO OS runs from", q.wait_for("the USB disk, 64 MB", 5) and "Are you sure" in q.screen())
         q.type("n"); q.check("and takes no for an answer", q.wait_for("Installation cancelled", 5))
-        q.type("install\n"); time.sleep(1); q.type("y"); time.sleep(1); q.type("2"); time.sleep(1)
+        q.type("install text\n"); time.sleep(1); q.type("y"); time.sleep(1); q.type("2"); time.sleep(1)
         q.type("n"); q.check("it installs", q.wait_for("Installation complete", 90))
         time.sleep(5); q.wait_boot()
         q.say("cat welcome.txt", "Welcome to AO OS")

@@ -21,6 +21,7 @@ typedef unsigned long uintptr_t;
 #define AO_WRITE 2              /* make, change and delete files and folders */
 #define AO_START 4              /* start programs */
 #define AO_NET   8              /* the network */
+#define AO_DISK  16             /* install AO OS on a disk (ao/install.h) */
 #define AO_NEEDS(what) const uint32_t ao_needs __attribute__((section(".ao_needs"), used)) = (what)
 
 // Raw syscall: rax=num, rbx=arg1, rcx=arg2, rdx=arg3, returns rax

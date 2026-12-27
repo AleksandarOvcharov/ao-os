@@ -88,14 +88,14 @@ def install(here, kind, found, device, uefi):
     try:
         q.check("UEFI starts AO OS", q.wait_shell())
         q.check("the %s is found" % kind, q.said(found))
-        q.type("write a.txt x\n"); q.type("install\n")
+        q.type("write a.txt x\n"); q.type("install text\n")
         q.check("the installer offers it", q.wait_for("internal storage (%s, 4096 MB)" % kind, 5))
         q.type("2"); q.check("and asks again", q.wait_for("Installing on: the internal " + kind, 5) and "Are you sure" in q.screen())
         q.type("n"); q.wait_for("cancelled", 5)
         with open(chip, "rb") as f:
             start = f.read(len(theirs)); f.seek(size - len(theirs))
             q.check("nothing was written to it so far", start == theirs and f.read() == theirs)
-        q.type("clear\n"); q.type("install\n"); time.sleep(1)
+        q.type("clear\n"); q.type("install text\n"); time.sleep(1)
         for answer in "2y3n": q.type(answer); time.sleep(1)
         done = q.wait_for("Installation complete", 100)
         q.check("it installs", done)
@@ -153,7 +153,7 @@ def beside(here):
         try:
             q.check("UEFI starts AO OS", q.wait_shell())
             if again: q.say("mounts", "/ FAT32"); q.type("write old.txt x\n")
-            q.type("clear\n"); q.type("install\n")
+            q.type("clear\n"); q.type("install text\n")
             if not again:
                 q.check("the free space is offered", q.wait_for("3. Free space on this computer's internal storage (NVMe, 299 MB)", 5))
                 q.type("3")
@@ -161,7 +161,7 @@ def beside(here):
             if not again:
                 q.type("y"); time.sleep(1); q.type("2")
                 q.check("too large for FAT16: refused with nothing written", q.wait_for("choose FAT32", 5) and qemu_usb.read_gpt(disk) == [p[:3] for p in others])
-                q.type("clear\n"); q.type("install\n"); time.sleep(1); q.type("3")
+                q.type("clear\n"); q.type("install text\n"); time.sleep(1); q.type("3")
             for answer in "y3n": time.sleep(1); q.type(answer)
             done = q.wait_for("Installation complete", 60)
             q.check("it installs", done)
@@ -193,13 +193,13 @@ def bad_drives(here):
         q.wait_boot()
         q.check("a drive with other sectors is not used", said("no sectors of 512 bytes"))
         q.check("the next one is", said("NVMe drive found"))
-        q.type("clear\n"); q.type("install\n"); time.sleep(1)
+        q.type("clear\n"); q.type("install text\n"); time.sleep(1)
         for answer in "2y3n": q.type(answer); time.sleep(1)
         end = time.time() + 40
         while time.time() < end and not said("disk preparation failed"): time.sleep(1)
         q.check("one that does not answer is switched off", said("does not answer and is switched off") and said("disk preparation failed"))
         q.type("clear\n"); q.say("cat welcome.txt", "This folder is yours")
-        q.type("install\n"); q.check("and is not offered again", q.wait_for("Are you sure", 5) and "NVMe" not in q.screen()); q.type("n")
+        q.type("install text\n"); q.check("and is not offered again", q.wait_for("Are you sure", 5) and "NVMe" not in q.screen()); q.type("n")
     finally: q.close()
     return q.failed
 
@@ -229,7 +229,7 @@ def ext4(here):
         try:
             q.check("UEFI starts AO OS", q.wait_shell())
             if again: q.say("mounts", "/ ext4\n"); q.say("mounts", "/boot FAT16"); q.type("write old.txt x\n")
-            q.type("clear\n"); q.type("install\n")
+            q.type("clear\n"); q.type("install text\n")
             for answer in "y4n" if again else "2y4n": time.sleep(1); q.type(answer)
             done = q.wait_for("Installation complete", 100)
             q.check("it installs", done)
@@ -266,14 +266,14 @@ def ext4_disk(here):
     q.dir = here
     try:
         q.wait_boot()
-        q.type("install\n")
+        q.type("install text\n")
         for answer in "y4n": time.sleep(1); q.type(answer)
         q.check("it installs", q.wait_for("Installation complete", 100))
         time.sleep(5); q.wait_boot()
         q.say("mounts", "/ ext4\n"); q.say("cat welcome.txt", "This folder is yours")
         q.type("write kept.txt it-is-here\n"); time.sleep(1); q.type("reboot\n"); time.sleep(2); q.wait_boot()
         q.say("cat /user/kept.txt", "it-is-here")
-        q.type("clear\n"); q.type("install\n")
+        q.type("clear\n"); q.type("install text\n")
         for answer in "y2n": time.sleep(1); q.type(answer)
         q.check("and FAT again over it", q.wait_for("Installation complete", 100))
         time.sleep(5); q.wait_boot()
@@ -298,7 +298,7 @@ def users(here):
     try:
         q.wait_boot()
         q.say("user add ana", "Users need AO OS on ext4")
-        q.type("install\n")
+        q.type("install text\n")
         for key in "y4n": time.sleep(1); q.type(key)
         q.check("it installs", q.wait_for("Installation complete", 100))
         time.sleep(5); q.wait_boot()

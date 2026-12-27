@@ -61,6 +61,11 @@ static int write_app(int i, const char* path) {
     return r;
 }
 
+static volatile int written;
+
+int fs_system_percent(void) { return app_count ? written * 100 / app_count : 100; }
+void fs_system_restart(void) { written = 0; }
+
 int fs_system_ready(void) { return ready; }
 
 void system_files_init(void) {
@@ -73,7 +78,7 @@ void system_files_init(void) {
     int first = 0;
     for (int i = 0; i < FOLDERS; i++) first = vfs_mkdir(folders[i]) == 0;       /* fails if it is there; the last is the user's */
     ready = 1;
-    for (int i = 0; i < app_count; i++)
+    for (int i = 0; i < app_count; i++, written = i)
         if (write_app(i, app_path(i, path)) != 0) ready = 0;
     if (first) vfs_create(FS_HOME "/welcome.txt", welcome, sizeof welcome - 1);
     if (!ready || vfs_create(VERSION_FILE, want, len) != 0) {

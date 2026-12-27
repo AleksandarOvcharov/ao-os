@@ -9,6 +9,7 @@ typedef enum {
 } log_level_t;
 
 void klog(log_level_t level, const char* message);
+void klog_only_serial(int on);      /* 1: not on the screen, which belongs to a program now */
 void klog_info(const char* message);
 void klog_warn(const char* message);
 void klog_error(const char* message);

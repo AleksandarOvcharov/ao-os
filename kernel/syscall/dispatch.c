@@ -289,6 +289,9 @@ int64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         case SYS_DESKTOP:
             return sys_desktop((int)arg1, arg2, arg3);
 
+        case SYS_INSTALL:
+            return sys_install((int)arg1, arg2, arg3);
+
         case SYS_GETPID:
             return (int)process_get_current()->pid;
 

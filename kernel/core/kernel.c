@@ -16,14 +16,13 @@
 #include "ahci.h"
 #include "ata.h"
 #include "fs.h"
-#include "installer.h"
+#include "commands.h"
 #include "process.h"
 #include "pci.h"
 #include "net.h"
 #include "crypto.h"
 #include "aob.h"
 #include "aode.h"
-#include "commands.h"
 #include "usb.h"
 #include "mmc.h"
 #include "nvme.h"
@@ -127,11 +126,7 @@ void kernel_main(void) {
     timer_wait(50);
     terminal_writestring("\n");
 
-    uint8_t boot_flag = *BOOT_FLAG_ADDR;
-    if (boot_flag == BOOT_FLAG_REINSTALL) {
-        klog_info("Reinstall requested by bootloader");
-        installer_run();
-    }
+    int reinstall = *BOOT_FLAG_ADDR == BOOT_FLAG_REINSTALL;
 
     smp_init();
     scheduler_start();
@@ -141,6 +136,7 @@ void kernel_main(void) {
     firewall_start();
     netconf_start();
     if (fs_read_at("/etc/services.cfg", 0, 0, 0) == 0) aob_spawn(FS_BIN "service", "service run", 1, 0);
+    if (reinstall) cmd_install("");
     login();
     if (aode_boot_wanted() && !stay_in_shell()) aode_start();
     shell_run();

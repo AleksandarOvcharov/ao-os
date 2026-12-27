@@ -47,7 +47,7 @@ void cmd_lsusb(void);
 void cmd_lspci(void);
 void cmd_volume(const char* args);
 void print_uint32(uint32_t n);
-void cmd_install(void);
+void cmd_install(const char* args);
 void cmd_mkdir(const char* args);
 void cmd_rmdir(const char* args);
 void cmd_cd(const char* args);

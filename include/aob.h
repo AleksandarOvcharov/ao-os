@@ -39,7 +39,8 @@ typedef struct {
 #define AOB_WRITE 2               /* make, change and delete files and folders */
 #define AOB_START 4               /* start programs */
 #define AOB_NET   8               /* the network */
-#define AOB_ALL   15
+#define AOB_DISK  16              /* install AO OS on a disk */
+#define AOB_ALL   31
 
 #define AOB_MAX_FIXED 0x600000    /* code and variables of versions 1 and 2, from USER_CODE_BASE to USER_CODE_END */
 #define AOB_MAX_IMAGE 0x4000000   /* of version 3: 64 MiB */
