@@ -143,9 +143,10 @@ class Qemu:
 
 def slow_disk(img):
     """A disk that takes half a second for each sector is slow, not broken."""
-    q = Qemu(img + ",throttling.iops-total=2")
+    q = Qemu(img)
     try:
-        q.wait_boot()
+        q.wait_boot()                               # the boot menu's program alone is 470 sectors
+        q.cmd("block_set_io_throttle ide0-hd1 0 0 0 2 0 0")
         q.type("echo warmup\n"); time.sleep(2)
         q.type("clear\n"); q.type("write slow.txt it-is-there\n")
         ok = q.wait_for("File written", 60)

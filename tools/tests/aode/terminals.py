@@ -111,8 +111,8 @@ def closing(q):
     q.click(*button(2)); q.type("aode exit\n"); time.sleep(2); q.shot("left")
     q.check("and the desktop can be left from there", q.word("redirected") == 0)
     q.say("echo alone", "\nalone")
-    q.type("aode\n"); time.sleep(2); new(); q.type("reboot\n"); time.sleep(3); q.shot("rebooted")
-    q.check("reboot works from there", q.w != 1024)              # the boot menu is in text mode
+    q.type("aode\n"); time.sleep(2); new(); q.type("reboot\n")
+    q.check("reboot works from there", q.soon("rebooted", lambda: q.w != 1024, 15))      # the loader is in text mode
 
 def cyrillic(q):
     word, page = "\u0437\u0434\u0440\u0430\u0432\u0435\u0439", "\u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0430"

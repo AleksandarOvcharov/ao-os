@@ -7,6 +7,7 @@ Usage: python tools/tests/qemu_uefi.py [stick|no_pit|emmc|nvme|sata|beside|bad_d
 """
 import os, shutil, subprocess, sys, time
 import qemu_aode, qemu_files, qemu_usb
+from aode.bootmenu import chosen
 from aode.screen import Desktop
 from qemu_files import EXE, ROOT, SYMS
 
@@ -35,7 +36,7 @@ class Laptop(Desktop):
     def said(self, text):
         return text in open(self.log, errors="ignore").read()
     def wait_shell(self, seconds=60):
-        """There is no boot menu, so no key is pressed on the way."""
+        """The boot menu starts by itself, or with the Enter here."""
         end = time.time() + seconds
         while time.time() < end:
             time.sleep(1)
@@ -61,6 +62,8 @@ def use(q):
 def stick(here):
     q = Laptop(here, usb_stick(here))
     try:
+        q.check("the boot menu opens", chosen(q, 0, 60, (1280, 800))); q.key("down"); q.key("down"); q.key("down")
+        q.check("without the resolution, which is the firmware's", chosen(q, 2, 6, (1280, 800))); q.key("up"); q.key("up"); q.key("ret")
         use(q)
         q.type("aode\n"); time.sleep(3); q.shot("desktop")
         q.check("the desktop fills the firmware's screen", q.w == 1280 and q.wall(900, 500))

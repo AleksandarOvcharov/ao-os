@@ -1,5 +1,6 @@
 """The installer, and the desktop at boot."""
 import time
+from aode.bootmenu import chosen
 from aode.screen import menu, window
 
 def install(q):
@@ -15,13 +16,10 @@ def install(q):
         if q.wall(900, 300) and q.bar(): break
     q.check("the desktop starts by itself after boot", q.wall(900, 300))
 
-    q.cmd("system_reset")                          # memory survives it, until the kernel clears its own
-    end = time.time() + 60
-    while time.time() < end and q.word("aode_config") != 0: q.key("ret")     # the boot menu
-    while time.time() < end and q.word("aode_config") != 1: q.key("esc")     # it reads the file, then asks
-    q.key("esc"); q.type("\n"); time.sleep(2); q.shot("esc")
-    q.check("it offers the shell before the desktop", "Press Esc for the shell." in q.screen())
-    q.check("Esc at boot stays in the shell", not q.wall(900, 300))
+    q.cmd("system_reset")
+    q.check("the boot menu has the desktop chosen", chosen(q, 1, 60))
+    q.key("up"); q.check("and the command line above it", chosen(q, 0)); q.key("ret"); time.sleep(2); q.shot("shell")
+    q.check("which stays without the desktop", not q.wall(900, 300))
     q.say("cat /etc/aode.cfg", "boot=1")
 
 FULL, SIDE = (192, 164), 150                       # the corner of the installer on the whole screen, and how wide its steps are
@@ -75,9 +73,6 @@ def bad_disk(q):
     q.check("without that drive", q.at(here[0] + 176, here[1] + 113) == (0xF0, 0xF2, 0xF7))
     q.key("esc"); time.sleep(1); q.say("cat welcome.txt", "This folder is yours")
 
-    q.cmd("system_reset"); q.w = 1024; end = time.time() + 30
-    while time.time() < end and q.w == 1024: time.sleep(0.5); q.shot("menu")
-    time.sleep(1)
-    for key in ("down", "ret", "left", "ret"): q.key(key); time.sleep(0.5)
-    q.check("\"Reinstall\" in the boot menu opens it", step(q, FULL, 0, 60))
+    q.cmd("system_reset"); chosen(q, 0, 60); q.key("down"); q.key("down"); q.check("the boot menu has the installer", chosen(q, 2)); q.key("ret")
+    q.check("and opens it", step(q, FULL, 0, 60))
     q.key("esc"); time.sleep(1); q.say("echo back", "back\n")
