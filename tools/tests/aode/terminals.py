@@ -7,14 +7,17 @@ def typing(q):
     q.type("mkdir docs\n"); q.type("write docs/inner.txt deep\n"); q.type("write other.txt one\n"); q.type("write otter.txt two\n")
     def left(n):
         for _ in range(n): q.key("left")
-    def line(): return q.screen().rstrip().split("\n")[-1]
+    def line_ends(text):                            # soon: a busy computer is still at the keys before
+        end = time.time() + 10
+        while not (good := q.screen().rstrip().endswith(text)) and time.time() < end: time.sleep(0.1)
+        return good
     q.type("clear\n"); q.type("ech bc"); left(3); q.type("o"); q.key("right"); q.type("a"); q.key("right"); q.key("backspace"); q.type("B\n")
     q.check("Left and Right move in the line", q.wait_for("\naBc", 5))
     q.type("echo two\n"); q.type("clear\n")
     for _ in range(3): q.key("up")
-    q.check("Up goes back", line().endswith("> echo aBc"))
-    q.key("down"); q.check("and Down forward", line().endswith("> echo two"))
-    q.key("down"); q.key("down"); q.check("to an empty line", line().endswith(">"))
+    q.check("Up goes back", line_ends("> echo aBc"))
+    q.key("down"); q.check("and Down forward", line_ends("> echo two"))
+    q.key("down"); q.key("down"); q.check("to an empty line", line_ends(">"))
 
     q.type("clear\n"); q.type("cho aXbc"); q.key("home"); q.type("e"); q.key("end"); q.type("d"); left(4); q.key("delete"); q.key("end"); q.key("delete"); q.type("\n")
     q.check("Home, End and Delete work in the line", q.wait_for("\nabcd", 5))
@@ -27,26 +30,26 @@ def typing(q):
     q.type("top"); time.sleep(0.5); q.shot("edit"); q.key("pgdn"); q.key("pgdn"); q.key("end"); q.type("bottom"); q.key("esc"); time.sleep(1)
     q.say("cat long.txt", "lastbottom"); q.say("head long.txt 1", "atop")
 
-    q.type("cat oth\t"); q.check("Tab completes a file", line().endswith("> cat other.txt")); q.type("\n")
+    q.type("cat oth\t"); q.check("Tab completes a file", line_ends("> cat other.txt")); q.type("\n")
     q.check("which opens", q.wait_for("\none", 5))
-    q.type("cat DO\t"); q.type("i\t"); q.check("and in a folder, in any case", line().endswith("> cat docs/inner.txt")); q.type("\n")
+    q.type("cat DO\t"); q.type("i\t"); q.check("and in a folder, in any case", line_ends("> cat docs/inner.txt")); q.type("\n")
     q.check("which opens too", q.wait_for("\ndeep", 5))
     q.type("pwd\n"); q.check("the folder is the same after it", q.wait_for("\n/user\n", 5))
-    q.type("clear\n"); q.type("cat o\t"); q.check("Tab stops where names differ", line().endswith("> cat ot"))
-    q.type("\t"); time.sleep(0.5); seen = q.screen()
-    q.check("and then shows them", "other.txt" in seen and "otter.txt" in seen and line().endswith("> cat ot"))
+    q.type("clear\n"); q.type("cat o\t"); q.check("Tab stops where names differ", line_ends("> cat ot"))
+    q.type("\t"); q.check("and then shows them", q.wait_for("otter.txt", 5) and "other.txt" in q.screen() and line_ends("> cat ot"))
     q.type("t\t\n"); q.check("one more letter is enough", q.wait_for("\ntwo", 5))
-    q.type("nslo\t"); q.check("it completes a command", line().endswith("> nslookup"))
+    q.type("nslo\t"); q.check("it completes a command", line_ends("> nslookup"))
     for _ in range(9): q.key("backspace")
-    q.type("echo hi | note\t"); q.check("and a program after a pipe", line().endswith("| notepad.aob"))
+    q.type("echo hi | note\t"); q.check("and a program after a pipe", line_ends("| notepad.aob"))
     for _ in range(25): q.key("backspace")
     q.type("cd do\t\n"); q.check("a folder's name can be used with its /", q.wait_for("AO-OS:/user/docs", 5))
     q.type("cd\n"); q.type("aode\n"); time.sleep(2)
 
     q.type("clear\n"); q.type("echo " + "0123456789" * 8); left(75); q.type("-"); q.key("backspace"); q.type("+"); q.shot("wrapped")
-    q.type("\n"); time.sleep(0.5)
-    text = q.screen().replace("\n", "")
-    q.check("a line longer than the window can be edited", text.count("01234+56789" + "0123456789" * 7) == 2 and "clear" not in text)
+    q.type("\n"); end = time.time() + 15        # a busy computer is still at the keys before
+    def edited(text): return text.count("01234+56789" + "0123456789" * 7) == 2 and "clear" not in text
+    while not edited(q.screen().replace("\n", "")) and time.time() < end: time.sleep(0.3)
+    q.check("a line longer than the window can be edited", edited(q.screen().replace("\n", "")))
 
 def two_terminals(q):
     """The desktop with a second terminal, and what goes to another one, to the first and to the second."""
