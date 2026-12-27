@@ -8,6 +8,7 @@ All notable changes to AO OS will be documented in this file.
 - It starts by itself after five seconds, unless a key is pressed. It replaces "Press Esc for the shell".
 - The chosen resolution is kept for the next starts, in the boot loader's first sector on the disk. Keys 1 to 5 while the computer starts choose one for that start.
 - With users, the installer in the menu asks who it is first.
+- The terminal's status bar stays away while a program in front draws over it: the menu, and every other program on the whole screen.
 - The menu is a part of the desktop's program (`core/bootmenu.c`), started by `kernel/window/bootmenu.c`. The text menu in stage 2 is gone.
 
 ## Unreleased - The installer has a window

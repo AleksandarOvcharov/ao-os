@@ -11,6 +11,7 @@
 int fb_active;
 
 static uint32_t x0, y0, bar_y;
+static volatile int bar_covered;        /* the program in front drew over the bar: not again until it ends */
 
 /* The 16 text-mode colors as 0x00RRGGBB */
 static const uint32_t palette[16] = {
@@ -77,9 +78,12 @@ void fb_cell_at(int x, int y, int* col, int* row) {
     *row = (y - (int)y0) / 16;
 }
 
+void terminal_status_cover(int64_t bottom) { if (bottom > (int64_t)bar_y) bar_covered = 1; }
+
 /* Draws the whole terminal and the status bar again, after a program drew over them */
 void terminal_repaint(void) {
     if (!fb_active) return;
+    bar_covered = 0;
     terminal_t* t = terminal_current();
     show_nothing(t);
     if (t->cell) { render(t); return; }
@@ -105,7 +109,7 @@ static char* put_text(char* p, const char* s) {
 /* Called once a second from the timer interrupt: it only touches the bar's own pixels */
 void terminal_status_update(void) {
     const terminal_t* t = terminal_first();
-    if (!fb_active || t->cell) return;
+    if (!fb_active || t->cell || bar_covered) return;
 
     uint32_t secs = timer_get_ticks() / TIMER_HZ;
     char line[2 * TERM_MAX_WIDTH + 1], *p = line;

@@ -55,6 +55,7 @@ typedef void (*terminal_cell_fn)(void* window, int row, int col, unsigned char c
 void terminal_put_line(int line, const char* text, int len, uint8_t color);
 /* Writes one cell of the screen now, bypassing the history (the next redraw covers it). */
 void terminal_put_cell(int row, int col, uint32_t character, uint8_t color);
+void terminal_status_cover(int64_t bottom);     /* the program in front draws down to this row of pixels */
 void terminal_status_update(void);   /* redraws the status bar of a graphics mode */
 void terminal_cell_at(int x, int y, int* col, int* row);   /* text cell under a pixel (640x400 pixels in text mode) */
 void terminal_repaint(void);         /* draws the whole screen again (graphics mode) */

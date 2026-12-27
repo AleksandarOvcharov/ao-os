@@ -29,10 +29,16 @@ int sys_gfx_info(uint64_t out) {
     return copy_to_user(out, &s, sizeof s);
 }
 
+static void draws_to(int64_t bottom) {
+    process_t* self = process_get_current();
+    gfx_mark_dirty();
+    if (self && process_is_foreground(self->pid)) terminal_status_cover(bottom);
+}
+
 int sys_gfx_fill(uint64_t xy, uint64_t wh, uint32_t rgb) {
     if (!gfx_width()) return -1;
     if (aode_draws()) return aode_fill(lo(xy), hi(xy), lo(wh), hi(wh), rgb & 0xFFFFFF);
-    gfx_mark_dirty();
+    draws_to((int64_t)hi(xy) + hi(wh));
     gfx_fill_rect(lo(xy), hi(xy), lo(wh), hi(wh), rgb & 0xFFFFFF);
     return 0;
 }
@@ -47,7 +53,7 @@ int sys_gfx_text(uint64_t xy, uint64_t text, uint64_t colors) {
     if (len == TEXT_MAX) len = utf8_cut(s, TEXT_MAX - 1);
     s[len] = '\0';
     if (aode_draws()) return aode_text(lo(xy), hi(xy), s, (int)len, (uint32_t)colors & 0xFFFFFF, (uint32_t)(colors >> 32) & 0xFFFFFF);
-    gfx_mark_dirty();
+    draws_to((int64_t)hi(xy) + 16);
     gfx_draw_string(lo(xy), hi(xy), s, (uint32_t)colors & 0xFFFFFF, (uint32_t)(colors >> 32) & 0xFFFFFF);
     return 0;
 }
@@ -57,7 +63,7 @@ int sys_gfx_blit(uint64_t xy, uint64_t wh, uint64_t pixels) {
     if (!gfx_width() || w <= 0 || h <= 0 || w > 4096 || h > 4096) return -1;
     if (!user_buf_ok(pixels, (uint64_t)w * h * 4)) return -1;
     if (aode_draws()) return aode_blit(lo(xy), hi(xy), w, h, (const uint32_t*)(uintptr_t)pixels);
-    gfx_mark_dirty();
+    draws_to((int64_t)hi(xy) + h);
     user_access_begin();
     gfx_blit(lo(xy), hi(xy), w, h, (const uint32_t*)(uintptr_t)pixels);
     user_access_end();
