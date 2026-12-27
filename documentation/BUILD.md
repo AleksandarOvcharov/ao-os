@@ -79,6 +79,9 @@ Without WSL you need these programs in your `PATH`:
 
 Then use `mingw32-make` wherever these documents say `make`.
 
+`.\run.ps1` in PowerShell does the same as `make run`, and finds Git's tools, MinGW in `C:\MinGW` and QEMU by itself.
+`.\run.ps1 run-disk` adds a second, empty disk.
+
 ## Build and run
 
 | Command | What it does |
