@@ -13,7 +13,7 @@ static tls_conn_t conns[TLS_MAX_CONNS];
 /* shortcut: a buffer stays with its place in the table, so the most connections that were ever open at once keep
  * their memory, 36 KB each; give it back in forget() when nothing can still be reading there. */
 #define BUFFER_PAGES ((TLS_RX_SIZE + TLS_TX_SIZE + PAGE_SIZE - 1) / PAGE_SIZE)
-static uint8_t* buffers[TLS_MAX_CONNS];
+static uint8_t* tls_buffers[TLS_MAX_CONNS];
 /* The last failure of each recent owner, for tls_error_for(). */
 static struct { uint64_t owner; const char* why; } notes[NOTES];
 
@@ -48,7 +48,7 @@ int tls_owned(int h, uint64_t owner) {
 }
 
 static void forget(tls_conn_t* c) {
-    memset(buffers[c - conns], 0, TLS_RX_SIZE + TLS_TX_SIZE);       /* what was read is nobody's business */
+    memset(tls_buffers[c - conns], 0, TLS_RX_SIZE + TLS_TX_SIZE);       /* what was read is nobody's business */
     uint64_t fl = net_lock();                        /* or somebody has the place before it is empty */
     memset(c, 0, sizeof(*c));
     net_unlock(fl);
@@ -60,11 +60,11 @@ static int claim_slot(uint64_t owner) {
     uint64_t fl = net_lock();
     for (int i = 0; i < TLS_MAX_CONNS && h < 0; i++) {
         if (conns[i].used) continue;
-        if (!buffers[i]) buffers[i] = (uint8_t*)(uintptr_t)pmm_alloc_pages(BUFFER_PAGES);
-        if (!buffers[i]) { h = -2; break; }
+        if (!tls_buffers[i]) tls_buffers[i] = (uint8_t*)(uintptr_t)pmm_alloc_pages(BUFFER_PAGES);
+        if (!tls_buffers[i]) { h = -2; break; }
         conns[i].used = 1;
-        conns[i].rx = buffers[i];
-        conns[i].tx = buffers[i] + TLS_RX_SIZE;
+        conns[i].rx = tls_buffers[i];
+        conns[i].tx = tls_buffers[i] + TLS_RX_SIZE;
         conns[i].owner = owner;
         h = i;
     }

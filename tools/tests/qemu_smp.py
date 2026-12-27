@@ -77,7 +77,15 @@ def stress(n, seconds):
         nonlocal failed
         failed += not ok
         print(("ok   " if ok else "FAIL ") + "%d processors, stress: %s" % (n, what), flush=True)
-    def free(): return int(re.search(r":\s+(\d+)", q.cmd("xp /1dg 0x%x" % SYMS["free_pages"])).group(1))
+    def kept(name, places, pages):             # the kernel keeps the buffers of the most connections that were ever open at once
+        table = q.cmd("xp /%dxg 0x%x" % (places, SYMS[name]))
+        rows = re.findall(r"^[0-9a-f]+: (.*)", table, re.M)
+        found = [int(x, 16) for row in rows for x in row.split()]
+        assert len(found) == places, table
+        return pages * sum(x != 0 for x in found)
+    def free():
+        pages = int(re.search(r":\s+(\d+)", q.cmd("xp /1dg 0x%x" % SYMS["free_pages"])).group(1))
+        return pages + kept("tcp_buffers", 64, 4) + kept("tls_buffers", 16, 9)
     ports = (echo(), echo(lambda c: server.wrap_socket(c, server_side=True)))
     def go(how_long):
         q.type("clear\n"); q.type("stress.aob %d %d 10.0.2.2 %d %d\n" % ((how_long, 2 * n + 4) + ports))
@@ -88,14 +96,14 @@ def stress(n, seconds):
             time.sleep(1)
     try:
         q.wait_boot(); q.type("cd /\n"); time.sleep(1)
-        go(10); time.sleep(5)                  # what is kept for the next time is there now: buffers of connections, the heap's
+        go(10); time.sleep(5)                  # what is kept for the next time is there now: the heap's
         before = free()
         m = go(seconds)
         check("%d s, %s turns, nothing went wrong" % (seconds, m.group(1) if m else "?"), m and m.group(2) == "0")
         if not m or m.group(2) != "0": print(q.screen())
         time.sleep(5)
         after = free()
-        check("all memory came back (%d pages free, %d before)" % (after, before), before - after < 64)     # one more connection at once: 4 to 9 pages that stay
+        check("all memory came back (%d pages free or in buffers, %d before)" % (after, before), before - after < 16)     # the heap may have grown
         q.type("clear\n"); q.type("echo still-here\n")
         check("the shell answers", q.wait_for("\nstill-here", 10))
     finally: q.close()
